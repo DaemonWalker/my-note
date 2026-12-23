@@ -212,6 +212,7 @@ public partial class EditorTabViewModel : ViewModelBase
         }
 
         Document.UndoStack.Undo();
+        IsDirty = !Document.UndoStack.IsOriginalFile;
         return true;
     }
 

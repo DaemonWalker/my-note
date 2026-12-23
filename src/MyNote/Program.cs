@@ -66,6 +66,8 @@ public static class Program
         services.AddSingleton<ISettingsStore>(sp => new SettingsStore(paths, sp.GetService<IAppLogger>()));
         services.AddSingleton<ModelProfileManager>(sp => new ModelProfileManager(sp.GetRequiredService<ISettingsStore>()));
         services.AddSingleton<IChatClient>(sp => new ChatClient(sp.GetService<IAppLogger>()));
+        services.AddSingleton<ChatDatabaseStore>(sp => new ChatDatabaseStore(paths.ChatDatabaseFile, logger));
+        services.AddSingleton<IChatDialogService>(sp => new ChatDialogService());
         services.AddSingleton<IClipboardService>(sp => new AvaloniaClipboardService(() =>
             (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow?.Clipboard));
         services.AddSingleton<ISettingsWindowService>(sp => new SettingsWindowService(() => new SettingsWindow()));
@@ -131,6 +133,28 @@ public static class Program
                     }
                 });
             }));
+        services.AddSingleton<QaChatViewModel>(sp => new QaChatViewModel(
+            sp.GetRequiredService<WorkspaceViewModel>(),
+            sp.GetRequiredService<ChatDatabaseStore>(),
+            sp.GetRequiredService<ISemanticSearchService>(),
+            sp.GetRequiredService<IChatClient>(),
+            sp.GetRequiredService<ModelProfileManager>(),
+            sp.GetRequiredService<ISettingsStore>(),
+            sp.GetRequiredService<IClipboardService>(),
+            logger,
+            paths,
+            sp.GetRequiredService<IChatDialogService>()));
+        services.AddSingleton<ExpansionChatViewModel>(sp => new ExpansionChatViewModel(
+            sp.GetRequiredService<WorkspaceViewModel>(),
+            sp.GetRequiredService<ChatDatabaseStore>(),
+            sp.GetRequiredService<ISemanticSearchService>(),
+            sp.GetRequiredService<IChatClient>(),
+            sp.GetRequiredService<ModelProfileManager>(),
+            sp.GetRequiredService<ISettingsStore>(),
+            sp.GetRequiredService<IClipboardService>(),
+            logger,
+            paths,
+            sp.GetRequiredService<IChatDialogService>()));
         services.AddSingleton<MainWindowViewModel>(sp => new MainWindowViewModel(
             sp.GetRequiredService<WorkspaceViewModel>(),
             sp.GetRequiredService<SettingsViewModel>(),
@@ -139,7 +163,9 @@ public static class Program
             sp.GetRequiredService<IClipboardService>(),
             logger,
             modelSetup: sp.GetRequiredService<ModelDownloadViewModel>(),
-            searchPanel: sp.GetRequiredService<SearchViewModel>()));
+            searchPanel: sp.GetRequiredService<SearchViewModel>(),
+            qaChat: sp.GetRequiredService<QaChatViewModel>(),
+            expansionChat: sp.GetRequiredService<ExpansionChatViewModel>()));
         services.AddTransient<MainWindow>(sp => new MainWindow
         {
             DataContext = sp.GetRequiredService<MainWindowViewModel>()

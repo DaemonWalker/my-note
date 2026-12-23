@@ -26,6 +26,7 @@ public sealed class AppPaths
         LogsDirectory = Path.Combine(Root, "logs");
         SettingsFile = Path.Combine(ConfigDirectory, "settings.json");
         IndexDatabaseFile = Path.Combine(DataDirectory, "index.db");
+        ChatDatabaseFile = Path.Combine(DataDirectory, "chat.db");
     }
 
     public string Root { get; }
@@ -38,6 +39,7 @@ public sealed class AppPaths
     public string LogsDirectory { get; }
     public string SettingsFile { get; }
     public string IndexDatabaseFile { get; }
+    public string ChatDatabaseFile { get; }
 
     public IReadOnlyList<string> AllManagedDirectories =>
     [

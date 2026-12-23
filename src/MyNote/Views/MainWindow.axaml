@@ -89,7 +89,7 @@
                                    Foreground="{StaticResource SolarizedBase01Brush}" />
                     </Border>
 
-                    <Panel Grid.Row="1">
+                    <Panel Grid.Row="1" x:Name="LeftPanelsHost">
                         <!-- 笔记列表面板：非搜索列表容器 NotesListContainer 与 M3 搜索态共存 -->
                         <StackPanel x:Name="NotesPanel" IsVisible="{Binding IsNotesPanelVisible}" Spacing="4" Margin="10">
                             <StackPanel Spacing="5">
@@ -333,30 +333,298 @@
                             </Border>
                         </StackPanel>
 
-                        <!-- AI 问答面板（M5 接入正式问答，保留纯文本气泡组件） -->
-                        <StackPanel x:Name="ChatPanel" Spacing="10" Margin="12" IsVisible="{Binding IsChatPanelVisible}">
-                            <TextBox x:Name="ChatInputBox" Text="{Binding ChatInputDraft, Mode=TwoWay}"
-                                     PlaceholderText="输入问题（AI 问答 M5 接入）" AcceptsReturn="True" MinHeight="64" />
-                            <TextBlock Text="纯文本气泡展示（SelectableTextBlock，M5 接入正式问答）："
-                                       FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" TextWrapping="Wrap" />
-                            <Border Padding="10" Background="{StaticResource SolarizedBubbleFillBrush}"
-                                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
-                                <SelectableTextBlock x:Name="BubbleSampleTextBlock" Text="{Binding BubbleSampleText}"
-                                                     TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase00Brush}"
-                                                     SelectionBrush="{StaticResource SolarizedSelectionBrush}" />
-                            </Border>
-                            <Button Content="复制气泡全文" Command="{Binding CopyBubbleSampleCommand}"
-                                    HorizontalAlignment="Left" Padding="10,5" />
-                            <TextBlock Text="{Binding BubbleCopyStatus}" FontSize="12" TextWrapping="Wrap"
-                                       Foreground="{StaticResource SolarizedCyanBrush}" />
+                        <!-- AI 问答正式面板（M5） -->
+                        <StackPanel x:Name="ChatPanel" IsVisible="{Binding IsChatPanelVisible}"
+                                    Height="{Binding #LeftPanelsHost.Bounds.Height}">
+                            <Grid RowDefinitions="Auto,*,Auto" Height="{Binding #LeftPanelsHost.Bounds.Height}">
+                                <Border Grid.Row="0" Padding="10,8,8,6" BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="0,0,0,1">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0" Text="单会话问答（RAG 参考本地笔记）" FontSize="12" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource SolarizedBase01Brush}" />
+                                        <Button Grid.Column="1" x:Name="QaClearChatButton" Content="清空/新对话"
+                                                Command="{Binding QaChat.ClearChatCommand}" IsEnabled="{Binding QaChat.CanInteract}" Padding="8,4" FontSize="12"
+                                                AutomationProperties.AutomationId="QaClearChatButton" />
+                                    </Grid>
+                                </Border>
+
+                                <Grid Grid.Row="1" RowDefinitions="Auto,*">
+                                    <StackPanel Grid.Row="0" Margin="8,6,8,0" Spacing="4">
+                                        <Border IsVisible="{Binding QaChat.HasErrorText}" Background="#FDF6E3"
+                                                BorderBrush="#DC322F" BorderThickness="1" CornerRadius="4" Padding="8,5"
+                                                AutomationProperties.AutomationId="QaErrorBanner">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Grid.Column="0" x:Name="QaChatErrorText" Text="{Binding QaChat.ErrorText}"
+                                                           TextWrapping="Wrap" FontSize="12" Foreground="#DC322F"
+                                                           AutomationProperties.AutomationId="QaChatErrorText" />
+                                                <Button Grid.Column="1" Content="×" Padding="6,0" FontSize="11"
+                                                        Command="{Binding QaChat.ClearErrorCommand}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border IsVisible="{Binding QaChat.HasNoticeText}" Background="{StaticResource SolarizedBase3Brush}"
+                                                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4"
+                                                AutomationProperties.AutomationId="QaNoticeBanner">
+                                            <TextBlock x:Name="QaChatNoticeText" Text="{Binding QaChat.NoticeText}" TextWrapping="Wrap"
+                                                       FontSize="12" Foreground="{StaticResource SolarizedBlueBrush}"
+                                                       AutomationProperties.AutomationId="QaChatNoticeText" />
+                                        </Border>
+                                    </StackPanel>
+
+                                    <ScrollViewer Grid.Row="1" x:Name="QaMessagesScrollViewer" VerticalScrollBarVisibility="Auto" Margin="8,4,8,2">
+                                        <ItemsControl x:Name="QaMessagesItemsControl" ItemsSource="{Binding QaChat.Messages}"
+                                                      AutomationProperties.AutomationId="QaMessagesItemsControl">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ChatMessageItemViewModel">
+                                                    <StackPanel Margin="0,3,0,6" Spacing="4">
+                                                        <Border IsVisible="{Binding IsUser}" Padding="8"
+                                                                Background="{StaticResource SolarizedBubbleFillBrush}"
+                                                                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
+                                                            <StackPanel Spacing="5">
+                                                                <Border IsVisible="{Binding HasQuotedText}" Padding="6" Background="{StaticResource SolarizedBase3Brush}"
+                                                                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
+                                                                    <StackPanel Spacing="3">
+                                                                        <TextBlock Text="{Binding QuotedSourceLabel}" FontSize="11" Foreground="{StaticResource SolarizedBlueBrush}" />
+                                                                        <SelectableTextBlock Background="Transparent" Text="{Binding QuotedText}" TextWrapping="Wrap" FontSize="12"
+                                                                                             SelectionBrush="{StaticResource SolarizedSelectionBrush}" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                                <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13"
+                                                                                     IsVisible="{Binding ShowNormalBody}" Foreground="{StaticResource SolarizedBase00Brush}"
+                                                                                     SelectionBrush="{StaticResource SolarizedSelectionBrush}"
+                                                                                     AutomationProperties.AutomationId="QaUserMessageText" />
+                                                                <StackPanel IsVisible="{Binding ShowEditor}" Spacing="5">
+                                                                    <TextBox Text="{Binding EditDraft, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True"
+                                                                             MinHeight="54" AutomationProperties.AutomationId="QaEditInputBox" />
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                        <Button Content="确认" Command="{Binding ConfirmEditCommand}" IsEnabled="{Binding ActionButtonsEnabled}" Padding="10,3" FontSize="12" Classes="accent"
+                                                                                AutomationProperties.AutomationId="QaEditConfirmButton" />
+                                                                        <Button Content="取消" Command="{Binding CancelEditCommand}" Padding="10,3" FontSize="12"
+                                                                                AutomationProperties.AutomationId="QaEditCancelButton" />
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                                <Button Content="编辑" Command="{Binding BeginEditCommand}" IsEnabled="{Binding ActionButtonsEnabled}" IsVisible="{Binding ShowEditButton}"
+                                                                        HorizontalAlignment="Left" Padding="10,3" FontSize="12"
+                                                                        AutomationProperties.AutomationId="QaEditButton" />
+                                                            </StackPanel>
+                                                        </Border>
+
+                                                        <StackPanel IsVisible="{Binding IsAssistant}" Spacing="4">
+                                                            <Border x:Name="QaAssistantBubbleBorder" Padding="8" Background="{StaticResource SolarizedBubbleFillBrush}"
+                                                                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6"
+                                                                    AutomationProperties.AutomationId="QaAssistantBubble">
+                                                                <StackPanel Spacing="6">
+                                                                    <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13"
+                                                                                         Foreground="{StaticResource SolarizedBase00Brush}"
+                                                                                         SelectionBrush="{StaticResource SolarizedSelectionBrush}"
+                                                                                         AutomationProperties.AutomationId="QaAssistantMessageText" />
+                                                                    <TextBlock Text="已停止" FontSize="11" Foreground="#DC322F" IsVisible="{Binding IsStopped}"
+                                                                               AutomationProperties.AutomationId="QaStoppedBadge" />
+                                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                        <Button Content="复制" Command="{Binding CopyCommand}" Padding="12,3" FontSize="12"
+                                                                                AutomationProperties.AutomationId="QaCopyButton" />
+                                                                        <Button Content="重新生成" Command="{Binding RegenerateCommand}" IsEnabled="{Binding ActionButtonsEnabled}" Padding="12,3" FontSize="12"
+                                                                                AutomationProperties.AutomationId="QaRegenerateButton" />
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                            </Border>
+                                                            <StackPanel IsVisible="{Binding HasReferences}" Spacing="2" Margin="2,0,0,0">
+                                                                <TextBlock Text="参考来源（点击打开并定位）：" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
+                                                                <ItemsControl ItemsSource="{Binding References}">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate x:DataType="vm:ChatReferenceItemViewModel">
+                                                                            <Button Content="{Binding DisplayLabel}" Command="{Binding OpenCommand}"
+                                                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                                    Padding="6,4" Margin="0,1" FontSize="11" BorderThickness="1"
+                                                                                    AutomationProperties.AutomationId="QaReferenceOpenButton" />
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+
+                                <StackPanel Grid.Row="2" Margin="8,4,8,8" Spacing="6">
+                                    <TextBox x:Name="ChatInputBox" Text="{Binding QaChat.InputPrompt, Mode=TwoWay}"
+                                             PlaceholderText="输入问题（支持多轮上下文与本地参考检索）" AcceptsReturn="True"
+                                             TextWrapping="Wrap" MinHeight="64" MaxHeight="140"
+                                             AutomationProperties.AutomationId="ChatInputBox" />
+                                    <Grid>
+                                        <Button x:Name="QaSendButton" Content="发送" Command="{Binding QaChat.SendCommand}"
+                                                IsVisible="{Binding QaChat.IsNotGenerating}" HorizontalAlignment="Stretch"
+                                                Padding="10,6" Classes="accent" AutomationProperties.AutomationId="QaSendButton" />
+                                        <Button x:Name="QaStopButton" Content="停止生成" Command="{Binding QaChat.StopGenerationCommand}"
+                                                IsVisible="{Binding QaChat.IsGenerating}" HorizontalAlignment="Stretch"
+                                                Padding="10,6" Background="#DC322F" Foreground="#FDF6E3"
+                                                AutomationProperties.AutomationId="QaStopButton" />
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
 
-                        <!-- 扩写面板 -->
-                        <StackPanel x:Name="ExpansionPanel" Spacing="10" Margin="12" IsVisible="{Binding IsExpansionPanelVisible}">
-                            <TextBox x:Name="ExpansionInputBox" Text="{Binding ExpansionInputDraft, Mode=TwoWay}"
-                                     PlaceholderText="输入扩写要求（M5 接入）" AcceptsReturn="True" MinHeight="80" />
-                            <TextBlock Text="上下文扩写（引用选区卡、参考本地笔记、三按钮写回）将在 M5 接入。此处仅占位。"
-                                       TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase00Brush}" />
+                        <!-- 扩写正式面板（M5） -->
+                        <StackPanel x:Name="ExpansionPanel" IsVisible="{Binding IsExpansionPanelVisible}"
+                                    Height="{Binding #LeftPanelsHost.Bounds.Height}">
+                            <Grid RowDefinitions="Auto,*,Auto" Height="{Binding #LeftPanelsHost.Bounds.Height}">
+                                <Border Grid.Row="0" Padding="10,8,8,6" BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="0,0,0,1">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <CheckBox Grid.Column="0" Content="参考本地笔记" IsChecked="{Binding ExpansionChat.ReferenceNotesEnabled, Mode=TwoWay}"
+                                                  VerticalAlignment="Center" FontSize="12" x:Name="ReferenceNotesToggle"
+                                                  AutomationProperties.AutomationId="ReferenceNotesToggle" />
+                                        <Button Grid.Column="1" x:Name="ExpansionNewChatButton" Content="新对话"
+                                                Command="{Binding ExpansionChat.NewConversationCommand}" IsEnabled="{Binding ExpansionChat.CanInteract}" Padding="10,4" FontSize="12"
+                                                AutomationProperties.AutomationId="ExpansionNewChatButton" />
+                                    </Grid>
+                                </Border>
+
+                                <Grid Grid.Row="1" RowDefinitions="Auto,*">
+                                    <StackPanel Grid.Row="0" Margin="8,6,8,0" Spacing="4">
+                                        <Border IsVisible="{Binding ExpansionChat.HasErrorText}" Background="#FDF6E3"
+                                                BorderBrush="#DC322F" BorderThickness="1" CornerRadius="4" Padding="8,5"
+                                                AutomationProperties.AutomationId="ExpansionErrorBanner">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Grid.Column="0" x:Name="ExpansionChatErrorText" Text="{Binding ExpansionChat.ErrorText}"
+                                                           TextWrapping="Wrap" FontSize="12" Foreground="#DC322F"
+                                                           AutomationProperties.AutomationId="ExpansionChatErrorText" />
+                                                <Button Grid.Column="1" Content="×" Padding="6,0" FontSize="11"
+                                                        Command="{Binding ExpansionChat.ClearErrorCommand}" />
+                                            </Grid>
+                                        </Border>
+                                        <Border IsVisible="{Binding ExpansionChat.HasNoticeText}" Background="{StaticResource SolarizedBase3Brush}"
+                                                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4"
+                                                AutomationProperties.AutomationId="ExpansionNoticeBanner">
+                                            <TextBlock x:Name="ExpansionChatNoticeText" Text="{Binding ExpansionChat.NoticeText}" TextWrapping="Wrap"
+                                                       FontSize="12" Foreground="{StaticResource SolarizedBlueBrush}"
+                                                       AutomationProperties.AutomationId="ExpansionChatNoticeText" />
+                                        </Border>
+                                    </StackPanel>
+
+                                    <ScrollViewer Grid.Row="1" x:Name="ExpansionMessagesScrollViewer" VerticalScrollBarVisibility="Auto" Margin="8,4,8,2">
+                                        <ItemsControl x:Name="ExpansionMessagesItemsControl" ItemsSource="{Binding ExpansionChat.Messages}"
+                                                      AutomationProperties.AutomationId="ExpansionMessagesItemsControl">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ChatMessageItemViewModel">
+                                                    <StackPanel Margin="0,3,0,6" Spacing="4">
+                                                        <Border IsVisible="{Binding IsUser}" Padding="8"
+                                                                Background="{StaticResource SolarizedBubbleFillBrush}"
+                                                                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
+                                                            <StackPanel Spacing="5">
+                                                                <Border IsVisible="{Binding HasQuotedText}" Padding="6" Background="{StaticResource SolarizedBase3Brush}"
+                                                                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
+                                                                    <StackPanel Spacing="3">
+                                                                        <TextBlock Text="{Binding QuotedSourceLabel}" FontSize="11" Foreground="{StaticResource SolarizedBlueBrush}" />
+                                                                        <SelectableTextBlock Background="Transparent" Text="{Binding QuotedText}" TextWrapping="Wrap" FontSize="12"
+                                                                                             SelectionBrush="{StaticResource SolarizedSelectionBrush}" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                                <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13"
+                                                                                     IsVisible="{Binding ShowNormalBody}" Foreground="{StaticResource SolarizedBase00Brush}"
+                                                                                     SelectionBrush="{StaticResource SolarizedSelectionBrush}"
+                                                                                     AutomationProperties.AutomationId="ExpansionUserMessageText" />
+                                                                <StackPanel IsVisible="{Binding ShowEditor}" Spacing="5">
+                                                                    <TextBox Text="{Binding EditDraft, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True"
+                                                                             MinHeight="54" AutomationProperties.AutomationId="ExpansionEditInputBox" />
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                        <Button Content="确认" Command="{Binding ConfirmEditCommand}" IsEnabled="{Binding ActionButtonsEnabled}" Padding="10,3" FontSize="12" Classes="accent"
+                                                                                AutomationProperties.AutomationId="ExpansionEditConfirmButton" />
+                                                                        <Button Content="取消" Command="{Binding CancelEditCommand}" Padding="10,3" FontSize="12"
+                                                                                AutomationProperties.AutomationId="ExpansionEditCancelButton" />
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                                <Button Content="编辑" Command="{Binding BeginEditCommand}" IsEnabled="{Binding ActionButtonsEnabled}" IsVisible="{Binding ShowEditButton}"
+                                                                        HorizontalAlignment="Left" Padding="10,3" FontSize="12"
+                                                                        AutomationProperties.AutomationId="ExpansionEditButton" />
+                                                            </StackPanel>
+                                                        </Border>
+
+                                                        <StackPanel IsVisible="{Binding IsAssistant}" Spacing="4">
+                                                            <Border x:Name="ExpansionAssistantBubbleBorder" Padding="8" Background="{StaticResource SolarizedBubbleFillBrush}"
+                                                                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6"
+                                                                    AutomationProperties.AutomationId="ExpansionAssistantBubble">
+                                                                <StackPanel Spacing="6">
+                                                                    <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13"
+                                                                                         Foreground="{StaticResource SolarizedBase00Brush}"
+                                                                                         SelectionBrush="{StaticResource SolarizedSelectionBrush}"
+                                                                                         AutomationProperties.AutomationId="ExpansionAssistantMessageText" />
+                                                                    <TextBlock Text="已停止" FontSize="11" Foreground="#DC322F" IsVisible="{Binding IsStopped}"
+                                                                               AutomationProperties.AutomationId="ExpansionStoppedBadge" />
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                        <Button Content="插入到光标后" Command="{Binding InsertCommand}" Padding="6,3" FontSize="11"
+                                                                                AutomationProperties.AutomationId="ExpansionInsertButton" />
+                                                                        <Button Content="替换选中内容" Command="{Binding ReplaceSelectedCommand}" IsEnabled="{Binding CanReplaceSelected}" Padding="6,3" FontSize="11"
+                                                                                ToolTip.Tip="{Binding ReplaceButtonToolTip}"
+                                                                                AutomationProperties.AutomationId="ExpansionReplaceButton" />
+                                                                        <Button Content="复制 Markdown" Command="{Binding CopyCommand}" Padding="6,3" FontSize="11"
+                                                                                AutomationProperties.AutomationId="ExpansionCopyButton" />
+                                                                    </StackPanel>
+                                                                </StackPanel>
+                                                            </Border>
+                                                            <StackPanel IsVisible="{Binding HasReferences}" Spacing="2" Margin="2,0,0,0">
+                                                                <TextBlock Text="本轮生效参考（点击打开并定位）：" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
+                                                                <ItemsControl ItemsSource="{Binding References}">
+                                                                    <ItemsControl.ItemTemplate>
+                                                                        <DataTemplate x:DataType="vm:ChatReferenceItemViewModel">
+                                                                            <Button Content="{Binding DisplayLabel}" Command="{Binding OpenCommand}"
+                                                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                                    Padding="6,4" Margin="0,1" FontSize="11" BorderThickness="1"
+                                                                                    AutomationProperties.AutomationId="ExpansionReferenceOpenButton" />
+                                                                        </DataTemplate>
+                                                                    </ItemsControl.ItemTemplate>
+                                                                </ItemsControl>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+
+                                <StackPanel Grid.Row="2" Margin="8,4,8,8" Spacing="5">
+                                    <TextBlock Text="{Binding ExpansionChat.SourceSummaryLabel}" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{StaticResource SolarizedBase1Brush}" />
+                                    <TextBlock x:Name="ExpansionQuoteDisabledHint" Text="{Binding ExpansionChat.QuoteDisabledHint}"
+                                               IsVisible="{Binding ExpansionChat.ShowQuoteDisabledHint}" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{StaticResource SolarizedCyanBrush}" AutomationProperties.AutomationId="ExpansionQuoteDisabledHint" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button x:Name="QuoteCurrentSelectionButton" Content="引用当前选区"
+                                                Command="{Binding ExpansionChat.QuoteCurrentSelectionCommand}" IsEnabled="{Binding ExpansionChat.CanQuoteSelection}"
+                                                Padding="10,4" FontSize="12" AutomationProperties.AutomationId="QuoteCurrentSelectionButton" />
+                                    </StackPanel>
+                                    <Border IsVisible="{Binding ExpansionChat.HasDraftQuoteCard}" x:Name="DraftQuoteCard"
+                                            Padding="6" Background="{StaticResource SolarizedBubbleFillBrush}"
+                                            BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4"
+                                            AutomationProperties.AutomationId="DraftQuoteCard">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="{Binding ExpansionChat.DraftSourceHeaderText}" FontSize="11" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource SolarizedBlueBrush}" />
+                                            <SelectableTextBlock Background="Transparent" Text="{Binding ExpansionChat.DraftQuotedText}" TextWrapping="Wrap" FontSize="12"
+                                                                 SelectionBrush="{StaticResource SolarizedSelectionBrush}" AutomationProperties.AutomationId="DraftQuoteTextBlock" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Button Content="重新引用" Command="{Binding ExpansionChat.RequoteSelectionCommand}"
+                                                        Padding="8,3" FontSize="11" AutomationProperties.AutomationId="RequoteSelectionButton" />
+                                                <Button Content="清除引用" Command="{Binding ExpansionChat.ClearDraftQuoteCommand}"
+                                                        Padding="8,3" FontSize="11" AutomationProperties.AutomationId="ClearDraftQuoteButton" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBox x:Name="ExpansionInputBox" Text="{Binding ExpansionChat.InputPrompt, Mode=TwoWay}"
+                                             PlaceholderText="输入扩写要求或追问内容" AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="68" MaxHeight="130" AutomationProperties.AutomationId="ExpansionInputBox" />
+                                    <Grid>
+                                        <Button x:Name="ExpansionSendButton" Content="发送" Command="{Binding ExpansionChat.SendCommand}"
+                                                IsVisible="{Binding ExpansionChat.IsNotGenerating}" HorizontalAlignment="Stretch"
+                                                Padding="10,6" Classes="accent" AutomationProperties.AutomationId="ExpansionSendButton" />
+                                        <Button x:Name="ExpansionStopButton" Content="停止生成" Command="{Binding ExpansionChat.StopGenerationCommand}"
+                                                IsVisible="{Binding ExpansionChat.IsGenerating}" HorizontalAlignment="Stretch"
+                                                Padding="10,6" Background="#DC322F" Foreground="#FDF6E3"
+                                                AutomationProperties.AutomationId="ExpansionStopButton" />
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </Panel>
                 </Grid>

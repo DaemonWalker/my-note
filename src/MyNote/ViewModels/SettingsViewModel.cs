@@ -199,9 +199,12 @@ public partial class SettingsViewModel : ViewModelBase
 
     private void RefreshActiveMarkers(string? activeId)
     {
-        foreach (ModelProfileListItemViewModel item in ProfileItems)
+        foreach (ModelProfileListItemViewModel? item in ProfileItems.ToList())
         {
-            item.IsActive = string.Equals(item.Id, activeId, StringComparison.Ordinal);
+            if (item != null)
+            {
+                item.IsActive = string.Equals(item.Id, activeId, StringComparison.Ordinal);
+            }
         }
     }
 

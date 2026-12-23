@@ -1,0 +1,190 @@
+using System.Text.Json.Serialization;
+using MyNote.Services;
+
+namespace MyNote.Models;
+
+public static class ChatSessionIds
+{
+    public const string Qa = "qa";
+    public const string Expansion = "expansion";
+}
+
+public static class ChatRoles
+{
+    public const string User = "user";
+    public const string Assistant = "assistant";
+}
+
+public sealed class ReferenceSnapshot
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string NoteRelativePath { get; set; } = string.Empty;
+    public string NoteTitle { get; set; } = string.Empty;
+    public string HeadingPath { get; set; } = string.Empty;
+    public int StartOffset { get; set; }
+    public int EndOffset { get; set; }
+    public string Text { get; set; } = string.Empty;
+    public double Score { get; set; }
+    public int LineHint { get; set; }
+    public string ContentHash { get; set; } = string.Empty;
+    public List<long> SourceChunkIds { get; set; } = new();
+
+    [JsonIgnore]
+    public int Length => Math.Max(0, EndOffset - StartOffset);
+
+    public string NoteFileName
+    {
+        get
+        {
+            string normalized = NoteRelativePath.Replace('\\', '/');
+            int slash = normalized.LastIndexOf('/');
+            return slash >= 0 && slash + 1 < normalized.Length ? normalized[(slash + 1)..] : normalized;
+        }
+    }
+
+    public static ReferenceSnapshot FromSearchItem(SearchResultItem item)
+    {
+        return new ReferenceSnapshot
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            NoteRelativePath = item.RelativePath.Replace('\\', '/'),
+            NoteTitle = item.NoteTitle,
+            HeadingPath = item.HeadingPath ?? string.Empty,
+            StartOffset = item.MergedStartOffset,
+            EndOffset = item.MergedEndOffset,
+            Text = item.Text,
+            Score = item.RepresentativeScore,
+            LineHint = item.LineHint,
+            ContentHash = SafeFileWriter.ComputeSha256Hex(SafeFileWriter.Utf8NoBom.GetBytes(item.Text)),
+            SourceChunkIds = item.SourceChunks.Select(c => c.ChunkId).ToList()
+        };
+    }
+
+    public ReferenceSnapshot Clone()
+    {
+        return new ReferenceSnapshot
+        {
+            Id = Id,
+            NoteRelativePath = NoteRelativePath,
+            NoteTitle = NoteTitle,
+            HeadingPath = HeadingPath,
+            StartOffset = StartOffset,
+            EndOffset = EndOffset,
+            Text = Text,
+            Score = Score,
+            LineHint = LineHint,
+            ContentHash = ContentHash,
+            SourceChunkIds = new List<long>(SourceChunkIds)
+        };
+    }
+}
+
+public sealed class ChatMessageData
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string SessionId { get; set; } = string.Empty;
+    public string Role { get; set; } = ChatRoles.User;
+    public string Content { get; set; } = string.Empty;
+    public string? QuotedText { get; set; }
+    public bool HasSourceSelection { get; set; }
+    public string? SourceNoteRelativePath { get; set; }
+    public int? SourceStartOffset { get; set; }
+    public int? SourceEndOffset { get; set; }
+    public string? SourceTextSnapshot { get; set; }
+    public long Sequence { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public bool IsStopped { get; set; }
+    public List<ReferenceSnapshot> References { get; set; } = new();
+    public List<string> AddedReferenceIds { get; set; } = new();
+
+    [JsonIgnore]
+    public bool IsUser => Role == ChatRoles.User;
+
+    [JsonIgnore]
+    public bool IsAssistant => Role == ChatRoles.Assistant;
+
+    public ChatMessageData Clone()
+    {
+        return new ChatMessageData
+        {
+            Id = Id,
+            SessionId = SessionId,
+            Role = Role,
+            Content = Content,
+            QuotedText = QuotedText,
+            HasSourceSelection = HasSourceSelection,
+            SourceNoteRelativePath = SourceNoteRelativePath,
+            SourceStartOffset = SourceStartOffset,
+            SourceEndOffset = SourceEndOffset,
+            SourceTextSnapshot = SourceTextSnapshot,
+            Sequence = Sequence,
+            CreatedAt = CreatedAt,
+            IsStopped = IsStopped,
+            References = References.Select(r => r.Clone()).ToList(),
+            AddedReferenceIds = new List<string>(AddedReferenceIds)
+        };
+    }
+}
+
+public sealed class ChatSessionData
+{
+    public string SessionId { get; set; } = string.Empty;
+    public List<ChatMessageData> Messages { get; set; } = new();
+    public bool ReferenceNotesEnabled { get; set; } = true;
+    public string InitialKnowledgeText { get; set; } = string.Empty;
+    public string InitialPrompt { get; set; } = string.Empty;
+    public string? SourceNoteRelativePath { get; set; }
+    public int? SourceStartOffset { get; set; }
+    public int? SourceEndOffset { get; set; }
+    public string? SourceTextSnapshot { get; set; }
+    public List<ReferenceSnapshot> OriginalReferences { get; set; } = new();
+    public List<ReferenceSnapshot> AccumulatedReferences { get; set; } = new();
+
+    [JsonIgnore]
+    public bool HasSourceSelection => !string.IsNullOrWhiteSpace(SourceNoteRelativePath);
+
+    public string? ResolveSourceNotePath(string notesDirectory)
+    {
+        if (!HasSourceSelection)
+        {
+            return null;
+        }
+
+        return NotePathUtility.ResolveFromNotesRelativePath(notesDirectory, SourceNoteRelativePath!);
+    }
+
+    public void ClearExpansionHistoryAndSource(bool resetReferenceSwitch = true)
+    {
+        Messages.Clear();
+        InitialKnowledgeText = string.Empty;
+        InitialPrompt = string.Empty;
+        SourceNoteRelativePath = null;
+        SourceStartOffset = null;
+        SourceEndOffset = null;
+        SourceTextSnapshot = null;
+        OriginalReferences = new List<ReferenceSnapshot>();
+        AccumulatedReferences = new List<ReferenceSnapshot>();
+        if (resetReferenceSwitch)
+        {
+            ReferenceNotesEnabled = true;
+        }
+    }
+
+    public ChatSessionData Clone()
+    {
+        return new ChatSessionData
+        {
+            SessionId = SessionId,
+            Messages = Messages.OrderBy(m => m.Sequence).Select(m => m.Clone()).ToList(),
+            ReferenceNotesEnabled = ReferenceNotesEnabled,
+            InitialKnowledgeText = InitialKnowledgeText,
+            InitialPrompt = InitialPrompt,
+            SourceNoteRelativePath = SourceNoteRelativePath,
+            SourceStartOffset = SourceStartOffset,
+            SourceEndOffset = SourceEndOffset,
+            SourceTextSnapshot = SourceTextSnapshot,
+            OriginalReferences = OriginalReferences.Select(r => r.Clone()).ToList(),
+            AccumulatedReferences = AccumulatedReferences.Select(r => r.Clone()).ToList()
+        };
+    }
+}

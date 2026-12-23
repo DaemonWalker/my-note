@@ -67,12 +67,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        vm.ModelSetup?.CancelActiveDownload();
-        if (!vm.Workspace.IsDraftCacheEnabled || _allowCloseAfterDraftWrite)
+        if (_allowCloseAfterDraftWrite)
         {
             return;
         }
 
+        vm.ModelSetup?.CancelActiveDownload();
         e.Cancel = true;
         if (_closingInProgress)
         {
@@ -82,12 +82,16 @@ public partial class MainWindow : Window
         _closingInProgress = true;
         try
         {
-            await vm.Workspace.PersistOnExitAsync().ConfigureAwait(false);
+            await vm.ShutdownChatAsync().ConfigureAwait(false);
+            if (vm.Workspace.IsDraftCacheEnabled)
+            {
+                await vm.Workspace.PersistOnExitAsync().ConfigureAwait(false);
+            }
         }
         catch (Exception ex)
         {
             (App.Services?.GetService(typeof(IAppLogger)) as IAppLogger)
-                ?.Log(AppLogLevel.Error, "退出时写入草稿缓存失败", ex);
+                ?.Log(AppLogLevel.Error, "退出时写入草稿/会话缓存失败", ex);
         }
         finally
         {

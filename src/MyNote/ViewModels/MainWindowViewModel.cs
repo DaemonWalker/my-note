@@ -14,6 +14,8 @@ public partial class MainWindowViewModel : ViewModelBase
     private readonly IAppLogger? _logger;
     private readonly string _runtimeText;
     private readonly TaskCompletionSource _initializationCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private Task? _chatInitTask;
+    private readonly object _chatInitSync = new();
 
     public MainWindowViewModel(
         WorkspaceViewModel workspace,
@@ -24,7 +26,9 @@ public partial class MainWindowViewModel : ViewModelBase
         IAppLogger? logger = null,
         string? runtimeTextOverride = null,
         ModelDownloadViewModel? modelSetup = null,
-        SearchViewModel? searchPanel = null)
+        SearchViewModel? searchPanel = null,
+        QaChatViewModel? qaChat = null,
+        ExpansionChatViewModel? expansionChat = null)
     {
         Workspace = workspace;
         Workspace.StatusChanged += message => StatusMessage = message;
@@ -46,6 +50,8 @@ public partial class MainWindowViewModel : ViewModelBase
         _clipboardService = clipboardService;
         _logger = logger;
         _runtimeText = runtimeTextOverride ?? RuntimeInformation.FrameworkDescription;
+        QaChat = qaChat ?? new QaChatViewModel(workspace);
+        ExpansionChat = expansionChat ?? new ExpansionChatViewModel(workspace);
         ModelSetup = modelSetup;
         IsMainInterfaceVisible = modelSetup == null;
         IsModelSetupVisible = modelSetup != null;
@@ -69,6 +75,29 @@ public partial class MainWindowViewModel : ViewModelBase
     public SettingsViewModel Settings { get; }
 
     public SearchViewModel SearchPanel { get; }
+
+    public QaChatViewModel QaChat { get; }
+
+    public ExpansionChatViewModel ExpansionChat { get; }
+
+    public Task EnsureChatPanelsInitializedAsync()
+    {
+        lock (_chatInitSync)
+        {
+            return _chatInitTask ??= InitializeChatPanelsCoreAsync();
+        }
+    }
+
+    private async Task InitializeChatPanelsCoreAsync()
+    {
+        await QaChat.InitializeAsync();
+        await ExpansionChat.InitializeAsync();
+    }
+
+    public async Task ShutdownChatAsync()
+    {
+        await Task.WhenAll(QaChat.ShutdownAsync(), ExpansionChat.ShutdownAsync());
+    }
 
     public string RuntimeText => _runtimeText + " · 固定 Solarized Light";
 
@@ -141,6 +170,7 @@ public partial class MainWindowViewModel : ViewModelBase
             if (IsMainInterfaceVisible)
             {
                 await EnsureWorkspaceInitializedAsync();
+                await EnsureChatPanelsInitializedAsync();
                 await StartIndexCoordinatorSafeAsync();
             }
         }
@@ -201,6 +231,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private async Task InitializeWorkspaceAndIndexAsync()
     {
         await EnsureWorkspaceInitializedAsync().ConfigureAwait(false);
+        await EnsureChatPanelsInitializedAsync().ConfigureAwait(false);
         await StartIndexCoordinatorSafeAsync().ConfigureAwait(false);
     }
 
