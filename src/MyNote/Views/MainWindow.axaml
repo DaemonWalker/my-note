@@ -1,0 +1,234 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MyNote.ViewModels"
+        xmlns:ae="using:AvaloniaEdit"
+        xmlns:edit="using:AvaloniaEdit.Editing"
+        xmlns:conv="using:MyNote.Views.Converters"
+        x:Class="MyNote.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="MyNote"
+        Width="1280" Height="780"
+        MinWidth="980" MinHeight="600"
+        Background="{StaticResource SolarizedBase3Brush}"
+        Foreground="{StaticResource SolarizedBase00Brush}">
+
+    <Window.Resources>
+        <conv:BoolBrushConverter x:Key="BoolBrushConverter" />
+    </Window.Resources>
+    <Window.Styles>
+        <Style Selector="edit|TextArea">
+            <Setter Property="SelectionBrush" Value="{StaticResource SolarizedSelectionBrush}" />
+            <Setter Property="SelectionCornerRadius" Value="0" />
+        </Style>
+        <Style Selector="ae|TextEditor">
+            <Setter Property="ShowLineNumbers" Value="True" />
+            <Setter Property="WordWrap" Value="False" />
+            <Setter Property="Background" Value="{StaticResource SolarizedBase3Brush}" />
+            <Setter Property="Foreground" Value="{StaticResource SolarizedBase00Brush}" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="*,Auto">
+        <Grid Grid.Row="0" ColumnDefinitions="48,280,*">
+
+            <!-- 1. 48px 活动栏（纯矢量图标 + 当前项高亮 + 左侧指示条） -->
+            <Border Grid.Column="0" Background="{StaticResource SolarizedBase2Brush}" x:Name="ActivityBar">
+                <StackPanel Orientation="Vertical" Spacing="6" Margin="0,10,0,0">
+                    <Button x:Name="ActivityNotesButton" Width="44" Height="44" Padding="0"
+                            Background="Transparent" BorderThickness="0"
+                            HorizontalAlignment="Center"
+                            Command="{Binding SelectNotesCommand}" ToolTip.Tip="笔记列表">
+                        <Panel>
+                            <Border Width="3" Height="26" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    Background="{StaticResource SolarizedBlueBrush}"
+                                    IsVisible="{Binding IsNotesActive}" />
+                            <Path Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Data="M19,3H5C3.89,3 3,3.9 3,5V19C3,20.1 3.89,21 5,21H19C20.11,21 21,20.1 21,19V5C21,3.9 20.11,3 19,3M9,17H7V15H9V17M9,13H7V11H9V13M9,9H7V7H9V9M17,17H11V15H17V17M17,13H11V11H17V13M17,9H11V7H17V9Z"
+                                  Fill="{Binding IsNotesActive, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#586E75|#268BD2}" />
+                        </Panel>
+                    </Button>
+
+                    <Button x:Name="ActivityChatButton" Width="44" Height="44" Padding="0"
+                            Background="Transparent" BorderThickness="0"
+                            HorizontalAlignment="Center"
+                            Command="{Binding SelectChatCommand}" ToolTip.Tip="AI 问答">
+                        <Panel>
+                            <Border Width="3" Height="26" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    Background="{StaticResource SolarizedBlueBrush}"
+                                    IsVisible="{Binding IsChatActive}" />
+                            <Path Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Data="M4,2H20A2,2 0 0,1 22,4V16A2,2 0 0,1 20,18H6L2,22V4A2,2 0 0,1 4,2Z"
+                                  Fill="{Binding IsChatActive, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#586E75|#268BD2}" />
+                        </Panel>
+                    </Button>
+
+                    <Button x:Name="ActivityExpansionButton" Width="44" Height="44" Padding="0"
+                            Background="Transparent" BorderThickness="0"
+                            HorizontalAlignment="Center"
+                            Command="{Binding SelectExpansionCommand}" ToolTip.Tip="扩写">
+                        <Panel>
+                            <Border Width="3" Height="26" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    Background="{StaticResource SolarizedBlueBrush}"
+                                    IsVisible="{Binding IsExpansionActive}" />
+                            <Path Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Data="M12,2L9,9L2,12L9,15L12,22L15,15L22,12L15,9L12,2Z"
+                                  Fill="{Binding IsExpansionActive, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#586E75|#268BD2}" />
+                        </Panel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. 左侧三视图面板（会话内保持状态，顶部显示当前简体中文标题） -->
+            <Border Grid.Column="1" Background="{StaticResource SolarizedBase2Brush}"
+                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Padding="14,12,12,10" Background="{StaticResource SolarizedBase2Brush}">
+                        <TextBlock x:Name="LeftPanelTitleText" Text="{Binding LeftPanelTitle}" FontSize="16" FontWeight="SemiBold"
+                                   Foreground="{StaticResource SolarizedBase01Brush}" />
+                    </Border>
+
+                    <Panel Grid.Row="1">
+                        <!-- 笔记列表面板 -->
+                        <StackPanel x:Name="NotesPanel" Spacing="10" Margin="12" IsVisible="{Binding IsNotesPanelVisible}">
+                            <TextBox x:Name="NotesSearchBox" Text="{Binding NotesSearchInput, Mode=TwoWay}"
+                                     PlaceholderText="搜索文件名或正文（M3 接入）" />
+                            <TextBlock Text="关键词 | 语义切换将于 M3 接入，当前仅占位。" TextWrapping="Wrap"
+                                       Foreground="{StaticResource SolarizedBase1Brush}" FontSize="12" />
+                            <Border Padding="12" Background="{StaticResource SolarizedBase3Brush}"
+                                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
+                                <TextBlock Text="笔记列表将在 M2 接入（按 YYYY-MM 月份倒序分组，仅手动保存正文）。此处为 M0 视图占位，不写入任何笔记文件。"
+                                           TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase00Brush}" />
+                            </Border>
+                        </StackPanel>
+
+                        <!-- AI 问答面板（含 M0 SelectableTextBlock 纯文本气泡冒烟） -->
+                        <StackPanel x:Name="ChatPanel" Spacing="10" Margin="12" IsVisible="{Binding IsChatPanelVisible}">
+                            <TextBox x:Name="ChatInputBox" Text="{Binding ChatInputDraft, Mode=TwoWay}"
+                                     PlaceholderText="输入问题（AI 问答 M5 接入）" AcceptsReturn="True" MinHeight="64" />
+                            <TextBlock Text="M0 SelectableTextBlock 纯文本冒烟气泡（M5 正式问答替换）："
+                                       FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" TextWrapping="Wrap" />
+                            <Border Padding="10" Background="{StaticResource SolarizedBubbleFillBrush}"
+                                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
+                                <SelectableTextBlock x:Name="BubbleSampleTextBlock" Text="{Binding BubbleSampleText}"
+                                                     TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase00Brush}"
+                                                     SelectionBrush="{StaticResource SolarizedSelectionBrush}" />
+                            </Border>
+                            <Button Content="复制气泡全文（验证 DataTransfer）" Command="{Binding CopyBubbleSampleCommand}"
+                                    HorizontalAlignment="Left" Padding="10,5" />
+                            <TextBlock Text="{Binding BubbleCopyStatus}" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{StaticResource SolarizedCyanBrush}" />
+                        </StackPanel>
+
+                        <!-- 扩写面板 -->
+                        <StackPanel x:Name="ExpansionPanel" Spacing="10" Margin="12" IsVisible="{Binding IsExpansionPanelVisible}">
+                            <TextBox x:Name="ExpansionInputBox" Text="{Binding ExpansionInputDraft, Mode=TwoWay}"
+                                     PlaceholderText="输入扩写要求（M5 接入）" AcceptsReturn="True" MinHeight="80" />
+                            <TextBlock Text="上下文扩写（引用选区卡、参考本地笔记、三按钮写回）将在 M5 接入。此处仅占位。"
+                                       TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase00Brush}" />
+                        </StackPanel>
+                    </Panel>
+                </Grid>
+            </Border>
+
+            <!-- 3. 常驻编辑器工作区（切换左侧视图不卸载/不重建） -->
+            <Border Grid.Column="2" x:Name="EditorWorkspaceHost" Background="{StaticResource SolarizedBase3Brush}">
+                <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+
+                    <!-- 右上角：激活档案占位下拉 + 设置按钮 -->
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,8,12,4">
+                        <TextBlock Grid.Column="0" Text="编辑器工作区（M0 冒烟验证载体，M2 替换为正式笔记编辑器）"
+                                   FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource SolarizedBase01Brush}"
+                                   VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                            <ComboBox x:Name="ActiveProfileComboBox" Width="210" SelectedIndex="0"
+                                      ToolTip.Tip="全局激活档案（M4 接入）">
+                                <ComboBoxItem Content="无激活档案（M4 接入）" />
+                            </ComboBox>
+                            <Button x:Name="OpenSettingsButton" Content="设置" Command="{Binding OpenSettingsCommand}"
+                                    Padding="14,5" MinWidth="64" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- M0 冒烟操作工具区（正式 11 项格式化工具栏在 M2 接入） -->
+                    <WrapPanel Grid.Row="1" Margin="12,2,12,4" Orientation="Horizontal">
+                        <Button x:Name="SaveActiveButton" Content="保存 (Ctrl+S)" Command="{Binding Workspace.SaveActiveTabCommand}"
+                                Margin="0,2,6,2" Padding="10,5" Classes="accent" />
+                        <Button Content="选区定位高亮" Command="{Binding Workspace.HighlightSampleSelectionCommand}" Margin="0,2,6,2" Padding="10,5" />
+                        <Button Content="** 包裹" Command="{Binding Workspace.WrapBoldOnceCommand}" Margin="0,2,6,2" Padding="10,5" />
+                        <Button Content="程序化写回" Command="{Binding Workspace.WritebackOnceCommand}" Margin="0,2,6,2" Padding="10,5" />
+                        <Button Content="撤销 (Ctrl+Z)" Command="{Binding Workspace.UndoActiveOnceCommand}" Margin="0,2,6,2" Padding="10,5" />
+                        <Button Content="复制选区" Command="{Binding Workspace.CopyActiveSelectionCommand}" Margin="0,2,6,2" Padding="10,5" />
+                        <Button Content="粘贴剪贴板" Command="{Binding Workspace.PasteIntoActiveCommand}" Margin="0,2,6,2" Padding="10,5" />
+                        <TextBlock Text="（11 项格式化工具栏于 M2 接入）" VerticalAlignment="Center" Margin="4,0,0,0"
+                                   FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" />
+                    </WrapPanel>
+
+                    <!-- Tab 区（自定义标签条 + 非虚拟化 Panel 保证 TextEditor 实例常驻） -->
+                    <Border Grid.Row="2" Background="{StaticResource SolarizedBase2Brush}" BorderThickness="0,0,0,1"
+                            BorderBrush="{StaticResource SolarizedBubbleBorderBrush}">
+                        <ItemsControl ItemsSource="{Binding Workspace.Tabs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:EditorTabViewModel">
+                                    <Button Command="{Binding ActivateTabCommand}" Margin="2,4,0,0" Padding="12,5"
+                                            Background="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}"
+                                            BorderBrush="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#268BD2}"
+                                            BorderThickness="0,2,1,1" CornerRadius="4,4,0,0">
+                                        <TextBlock Text="{Binding Title}" FontSize="13"
+                                                   Foreground="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#657B83|#268BD2}" />
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+
+                    <!-- 编辑器区：每个 Tab 独立 TextEditor + TextDocument 实例 -->
+                    <ItemsControl Grid.Row="3" x:Name="EditorsItemsControl" ItemsSource="{Binding Workspace.Tabs}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Panel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EditorTabViewModel">
+                                <ae:TextEditor Document="{Binding Document, Mode=OneWay}"
+                                               IsVisible="{Binding IsActiveTab}"
+                                               FontFamily="Consolas, Microsoft YaHei UI"
+                                               DataContextChanged="OnEditorDataContextChanged"
+                                               DetachedFromVisualTree="OnEditorDetachedFromVisualTree" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- 最近激活笔记 Tab 跟踪状态行 -->
+                    <Border Grid.Row="4" Padding="12,5" Background="{StaticResource SolarizedBase2Brush}" BorderThickness="0,1,0,0"
+                            BorderBrush="{StaticResource SolarizedBubbleBorderBrush}">
+                        <StackPanel Orientation="Horizontal" Spacing="20">
+                            <TextBlock x:Name="RecentNoteTabText" Text="{Binding Workspace.RecentNoteTabDisplay}" FontSize="12"
+                                       Foreground="{StaticResource SolarizedBase01Brush}" />
+                            <TextBlock Text="{Binding Workspace.ActiveTabDisplay}" FontSize="12"
+                                       Foreground="{StaticResource SolarizedBase1Brush}" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 4. 底部横贯状态栏 -->
+        <Border Grid.Row="1" Background="{StaticResource SolarizedBase2Brush}"
+                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="0,1,0,0" Padding="12,4">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="18">
+                <TextBlock Grid.Column="0" Text="{Binding IndexStatusText}" FontSize="12" Foreground="{StaticResource SolarizedBase01Brush}" />
+                <TextBlock Grid.Column="1" Text="进度：—" FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" />
+                <TextBlock Grid.Column="2" Text="{Binding StatusMessage}" FontSize="12" TextTrimming="CharacterEllipsis"
+                           Foreground="{StaticResource SolarizedBase00Brush}" />
+                <TextBlock Grid.Column="3" x:Name="RuntimeTextBlock" Text="{Binding RuntimeText}" FontSize="12"
+                           Foreground="{StaticResource SolarizedBase1Brush}" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

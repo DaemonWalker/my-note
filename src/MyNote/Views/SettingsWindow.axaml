@@ -1,0 +1,78 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MyNote.ViewModels"
+        x:Class="MyNote.Views.SettingsWindow"
+        x:DataType="vm:SettingsViewModel"
+        Title="设置"
+        Width="720" Height="600"
+        MinWidth="520" MinHeight="420"
+        Background="{StaticResource SolarizedBase3Brush}"
+        Foreground="{StaticResource SolarizedBase00Brush}">
+
+    <ScrollViewer>
+        <StackPanel Margin="20" Spacing="16">
+            <TextBlock Text="统一设置" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource SolarizedBase01Brush}" />
+            <TextBlock Text="检索设置、模型下载源与模型档案共用本容器与同一个 config/settings.json。"
+                       TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase1Brush}" />
+
+            <Border IsVisible="{Binding HasCorruptionNotice}"
+                    Padding="12" Background="{StaticResource SolarizedBubbleFillBrush}"
+                    BorderBrush="#D3C9B4" BorderThickness="1" CornerRadius="4">
+                <TextBlock Text="{Binding CorruptionNotice}" TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase01Brush}" />
+            </Border>
+
+            <!-- 检索设置区（M3 扩展同区） -->
+            <Border Padding="16" Background="{StaticResource SolarizedBubbleFillBrush}"
+                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="检索设置（M0 初版字段，M3 校准扩展）" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource SolarizedBase01Brush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Text="Top-K（1～100）：" VerticalAlignment="Center" Width="120" />
+                        <TextBox x:Name="TopKTextBox" Width="120" Text="{Binding TopKText, Mode=TwoWay}" />
+                    </StackPanel>
+                    <CheckBox Content="启用相似度阈值过滤" IsChecked="{Binding SimilarityThresholdEnabled, Mode=TwoWay}" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Text="相似度阈值（0～1）：" VerticalAlignment="Center" Width="130" />
+                        <TextBox x:Name="SimilarityThresholdTextBox" Width="120" Text="{Binding SimilarityThresholdText, Mode=TwoWay}" />
+                        <TextBlock Text="默认值为 M0 工程占位，M3 校准更新" VerticalAlignment="Center" FontSize="12"
+                                   Foreground="{StaticResource SolarizedBase1Brush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 自定义模型下载根地址（仅设置页提供） -->
+            <Border Padding="16" Background="{StaticResource SolarizedBubbleFillBrush}"
+                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="自定义模型下载根地址" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource SolarizedBase01Brush}" />
+                    <TextBox x:Name="CustomModelUrlTextBox" Text="{Binding CustomModelDownloadBaseUrl, Mode=TwoWay}"
+                             PlaceholderText="例如 https://example.com/models/...（留空使用内置源）" />
+                    <TextBlock Text="{Binding CustomModelUrlHint}" FontSize="12" TextWrapping="Wrap"
+                               Foreground="{StaticResource SolarizedBase1Brush}" />
+                </StackPanel>
+            </Border>
+
+            <!-- 档案设置预留区（M4 填充） -->
+            <Border Padding="16" Background="{StaticResource SolarizedBubbleFillBrush}"
+                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="档案设置（M4 预留）" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource SolarizedBase01Brush}" />
+                    <TextBlock Text="{Binding ArchivePlaceholderText}" TextWrapping="Wrap"
+                               Foreground="{StaticResource SolarizedBase00Brush}" />
+                    <TextBlock Text="{Binding ProfilesSummaryText}" FontSize="12"
+                               Foreground="{StaticResource SolarizedBase1Brush}" />
+                </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button x:Name="SaveSettingsButton" Content="保存设置" Command="{Binding SaveSettingsCommand}"
+                        Padding="16,6" Classes="accent" />
+                <TextBlock Text="{Binding SaveStatusText}" VerticalAlignment="Center" TextWrapping="Wrap"
+                           Foreground="{StaticResource SolarizedBlueBrush}" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

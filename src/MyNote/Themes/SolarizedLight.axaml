@@ -1,0 +1,110 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <SolidColorBrush x:Key="SolarizedBase3Brush" Color="#FDF6E3" />
+    <SolidColorBrush x:Key="SolarizedBase2Brush" Color="#EEE8D5" />
+    <SolidColorBrush x:Key="SolarizedBase00Brush" Color="#657B83" />
+    <SolidColorBrush x:Key="SolarizedBase01Brush" Color="#586E75" />
+    <SolidColorBrush x:Key="SolarizedBase1Brush" Color="#93A1A1" />
+    <SolidColorBrush x:Key="SolarizedBlueBrush" Color="#268BD2" />
+    <SolidColorBrush x:Key="SolarizedGreenBrush" Color="#859900" />
+    <SolidColorBrush x:Key="SolarizedCyanBrush" Color="#2AA198" />
+    <SolidColorBrush x:Key="SolarizedSelectionBrush" Color="#DDD6C1" />
+    <SolidColorBrush x:Key="SolarizedBubbleFillBrush" Color="#F5EEDC" />
+    <SolidColorBrush x:Key="SolarizedBubbleBorderBrush" Color="#D3C9B4" />
+
+    <Color x:Key="TextControlSelectionHighlightColor">#DDD6C1</Color>
+    <Color x:Key="SystemControlHighlightListAccentHighBrushColor">#DDD6C1</Color>
+
+    <!-- Backgrounds -->
+    <StaticResource x:Key="SystemControlBackgroundChromeMediumLowBrush" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="SystemControlBackgroundBaseLowBrush" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="SystemControlBackgroundBaseMediumLowBrush" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="SystemControlBackgroundBaseMediumBrush" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="SystemControlBackgroundAltMediumBrush" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="SystemControlTransientBackgroundBrush" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="SystemControlBackgroundListLowBrush" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="SystemControlBackgroundListMediumBrush" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="MenuFlyoutPresenterBackground" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="MenuFlyoutPresenterBorderBrush" ResourceKey="SolarizedBubbleBorderBrush" />
+    <StaticResource x:Key="ToolTipBackground" ResourceKey="SolarizedBubbleFillBrush" />
+    <StaticResource x:Key="ToolTipBorderBrush" ResourceKey="SolarizedBubbleBorderBrush" />
+    <StaticResource x:Key="ToolTipForeground" ResourceKey="SolarizedBase01Brush" />
+
+    <!-- Foregrounds -->
+    <StaticResource x:Key="SystemControlForegroundBaseHighBrush" ResourceKey="SolarizedBase00Brush" />
+    <StaticResource x:Key="SystemControlForegroundBaseMediumBrush" ResourceKey="SolarizedBase00Brush" />
+    <StaticResource x:Key="SystemControlForegroundBaseMediumHighBrush" ResourceKey="SolarizedBase01Brush" />
+    <StaticResource x:Key="SystemControlDescriptionTextForegroundBrush" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="SystemControlForegroundBaseMediumLowBrush" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="SystemControlForegroundChromeDisabledLowBrush" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="SystemControlDisabledBaseHighBrush" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="SystemControlForegroundAccentBrush" ResourceKey="SolarizedBlueBrush" />
+    <StaticResource x:Key="SystemControlHyperlinkTextBrush" ResourceKey="SolarizedBlueBrush" />
+
+    <!-- TextBox / ComboBox -->
+    <StaticResource x:Key="TextControlBackground" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="TextControlBackgroundDisabled" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="TextControlForeground" ResourceKey="SolarizedBase00Brush" />
+    <StaticResource x:Key="TextControlForegroundPointerOver" ResourceKey="SolarizedBase01Brush" />
+    <StaticResource x:Key="TextControlForegroundFocused" ResourceKey="SolarizedBase01Brush" />
+    <StaticResource x:Key="TextControlForegroundDisabled" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="TextControlPlaceholderForeground" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="TextControlPlaceholderForegroundFocused" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="TextControlPlaceholderForegroundDisabled" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="TextControlBorderBrush" ResourceKey="SolarizedBubbleBorderBrush" />
+    <StaticResource x:Key="TextControlBorderBrushPointerOver" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="TextControlBorderBrushFocused" ResourceKey="SolarizedBlueBrush" />
+    <StaticResource x:Key="TextControlBorderBrushDisabled" ResourceKey="SolarizedBase2Brush" />
+
+    <StaticResource x:Key="ComboBoxBackground" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="ComboBoxItemBackground" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="ComboBoxItemBackgroundPointerOver" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="ComboBoxItemBackgroundSelected" ResourceKey="SolarizedSelectionBrush" />
+    <StaticResource x:Key="ComboBoxItemForeground" ResourceKey="SolarizedBase00Brush" />
+    <StaticResource x:Key="ComboBoxItemForegroundSelected" ResourceKey="SolarizedBase01Brush" />
+
+    <!-- Buttons -->
+    <StaticResource x:Key="ButtonBackground" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="SolarizedSelectionBrush" />
+    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="SolarizedSelectionBrush" />
+    <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="ButtonForeground" ResourceKey="SolarizedBase01Brush" />
+    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="SolarizedBlueBrush" />
+    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="SolarizedBlueBrush" />
+    <StaticResource x:Key="ButtonForegroundDisabled" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="ButtonBorderBrush" ResourceKey="SolarizedBubbleBorderBrush" />
+    <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="SolarizedBlueBrush" />
+    <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SolarizedBubbleBorderBrush" />
+
+    <StaticResource x:Key="AccentButtonBackground" ResourceKey="SolarizedBlueBrush" />
+    <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="SolarizedBlueBrush" />
+    <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="SolarizedCyanBrush" />
+    <StaticResource x:Key="AccentButtonForeground" ResourceKey="SolarizedBase3Brush" />
+
+    <!-- Tab / List / Selection -->
+    <StaticResource x:Key="TabItemHeaderBackgroundUnselected" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="TabItemHeaderBackgroundSelected" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="TabItemHeaderBackgroundSelectedPointerOver" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="TabItemHeaderBackgroundSelectedPressed" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="TabItemHeaderBackgroundDisabled" ResourceKey="SolarizedBase2Brush" />
+    <StaticResource x:Key="TabItemHeaderForegroundUnselected" ResourceKey="SolarizedBase00Brush" />
+    <StaticResource x:Key="TabItemHeaderForegroundSelected" ResourceKey="SolarizedBlueBrush" />
+    <StaticResource x:Key="TabItemHeaderForegroundDisabled" ResourceKey="SolarizedBase1Brush" />
+    <StaticResource x:Key="TabItemHeaderSelectedPipeFill" ResourceKey="SolarizedBlueBrush" />
+    <StaticResource x:Key="MenuFlyoutItemBackground" ResourceKey="SolarizedBase3Brush" />
+    <StaticResource x:Key="MenuFlyoutItemBackgroundPointerOver" ResourceKey="SolarizedSelectionBrush" />
+    <StaticResource x:Key="MenuFlyoutItemForeground" ResourceKey="SolarizedBase00Brush" />
+
+    <!-- ScrollBar -->
+    <SolidColorBrush x:Key="FluentScrollBarThumb" Color="#93A1A1" />
+    <SolidColorBrush x:Key="FluentScrollBarLineButton" Color="#EEE8D5" />
+    <SolidColorBrush x:Key="FluentScrollBarPageButton" Color="#EEE8D5" />
+    <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#FDF6E3" />
+    <SolidColorBrush x:Key="ScrollBarTrackStroke" Color="#EEE8D5" />
+</ResourceDictionary>
