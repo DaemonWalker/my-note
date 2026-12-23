@@ -5,6 +5,8 @@ namespace MyNote.Models;
 
 public sealed class AppSettings
 {
+    public const double DefaultSimilarityThresholdValue = 0.52;
+
     [JsonPropertyName("TopK")]
     public int TopK { get; set; } = 5;
 
@@ -12,7 +14,7 @@ public sealed class AppSettings
     public bool SimilarityThresholdEnabled { get; set; } = true;
 
     [JsonPropertyName("SimilarityThreshold")]
-    public double SimilarityThreshold { get; set; } = 0.5;
+    public double SimilarityThreshold { get; set; } = DefaultSimilarityThresholdValue;
 
     [JsonPropertyName("CustomModelDownloadBaseUrl")]
     public string CustomModelDownloadBaseUrl { get; set; } = string.Empty;
@@ -34,15 +36,15 @@ public sealed class AppSettings
 
     public IEnumerable<string> Validate()
     {
-        if (TopK < 1 || TopK > 100)
+        if (TopK < 1)
         {
-            yield return $"TopK={TopK} 超出合法范围（1～100）。";
+            yield return $"TopK={TopK} 必须为正整数（>=1）。";
         }
 
         if (double.IsNaN(SimilarityThreshold) || double.IsInfinity(SimilarityThreshold)
-            || SimilarityThreshold < 0 || SimilarityThreshold > 1)
+            || SimilarityThreshold < -1.0 || SimilarityThreshold > 1.0)
         {
-            yield return $"SimilarityThreshold={SimilarityThreshold} 超出合法范围（0～1）。";
+            yield return $"SimilarityThreshold={SimilarityThreshold} 超出合法范围（-1.0～1.0）。";
         }
 
         if (CustomModelDownloadBaseUrl is null)

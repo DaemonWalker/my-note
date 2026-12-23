@@ -1,0 +1,168 @@
+{
+  "datasetRelativePath": "tests/MyNote.Tests/Fixtures/retrieval_calibration",
+  "topK": 5,
+  "noteCount": 10,
+  "chunkCount": 50,
+  "inDomainQueryCount": 16,
+  "outOfDomainQueryCount": 4,
+  "selectedThreshold": 0.52,
+  "selectionRationale": "工程校准选定值 0.52：在 10 篇通用主题笔记（50 个片段）与 16 条人工标注正样本查询 + 4 条域外查询上，0.52 是保持 Recall@5=1.0000（16/16 命中）的最高候选阈值（0.53 起 Recall 降至 0.9375）；此时域外查询误召回率为 0.0000（域外 Top-1 最高分 0.4318，远低于阈值），非目标片段占主结果返回项比例降至 0.1579（平均每条查询 0.1875 个非目标项）。目标分数分布 min=0.5441、median=0.6772，非目标 Top-5 分数 median=0.3993。该值为真实 BGE 模型上的工程校准结果，非需求拍死值，用户可在设置页或搜索栏随时调整或关闭。",
+  "targetScoreDistribution": {
+    "count": 16,
+    "min": 0.5441,
+    "p10": 0.6002,
+    "median": 0.6772,
+    "mean": 0.668,
+    "p90": 0.7257,
+    "max": 0.7478
+  },
+  "outOfDomainTop1ScoreDistribution": {
+    "count": 4,
+    "min": 0.3079,
+    "p10": 0.3275,
+    "median": 0.4004,
+    "mean": 0.3851,
+    "p90": 0.4304,
+    "max": 0.4318
+  },
+  "unthresholdedTop5NonTargetScoreDistribution": {
+    "count": 64,
+    "min": 0.2978,
+    "p10": 0.3279,
+    "median": 0.3993,
+    "mean": 0.4043,
+    "p90": 0.4874,
+    "max": 0.5934
+  },
+  "unthresholdedTargetRecallAtK": 1,
+  "thresholds": [
+    {
+      "threshold": 0.2,
+      "recallAtK": 1,
+      "hitQueries": 16,
+      "falsePositiveItemRatio": 0.8,
+      "falsePositiveItemsPerQuery": 4,
+      "outOfDomainFalseRecallRate": 1
+    },
+    {
+      "threshold": 0.25,
+      "recallAtK": 1,
+      "hitQueries": 16,
+      "falsePositiveItemRatio": 0.8,
+      "falsePositiveItemsPerQuery": 4,
+      "outOfDomainFalseRecallRate": 1
+    },
+    {
+      "threshold": 0.3,
+      "recallAtK": 1,
+      "hitQueries": 16,
+      "falsePositiveItemRatio": 0.7975,
+      "falsePositiveItemsPerQuery": 3.9375,
+      "outOfDomainFalseRecallRate": 1
+    },
+    {
+      "threshold": 0.35,
+      "recallAtK": 1,
+      "hitQueries": 16,
+      "falsePositiveItemRatio": 0.7538,
+      "falsePositiveItemsPerQuery": 3.0625,
+      "outOfDomainFalseRecallRate": 0.75
+    },
+    {
+      "threshold": 0.4,
+      "recallAtK": 1,
+      "hitQueries": 16,
+      "falsePositiveItemRatio": 0.6863,
+      "falsePositiveItemsPerQuery": 2.1875,
+      "outOfDomainFalseRecallRate": 0.5
+    },
+    {
+      "threshold": 0.45,
+      "recallAtK": 1,
+      "hitQueries": 16,
+      "falsePositiveItemRatio": 0.5556,
+      "falsePositiveItemsPerQuery": 1.25,
+      "outOfDomainFalseRecallRate": 0
+    },
+    {
+      "threshold": 0.46,
+      "recallAtK": 1,
+      "hitQueries": 16,
+      "falsePositiveItemRatio": 0.5,
+      "falsePositiveItemsPerQuery": 1,
+      "outOfDomainFalseRecallRate": 0
+    },
+    {
+      "threshold": 0.48,
+      "recallAtK": 1,
+      "hitQueries": 16,
+      "falsePositiveItemRatio": 0.3846,
+      "falsePositiveItemsPerQuery": 0.625,
+      "outOfDomainFalseRecallRate": 0
+    },
+    {
+      "threshold": 0.5,
+      "recallAtK": 1,
+      "hitQueries": 16,
+      "falsePositiveItemRatio": 0.3333,
+      "falsePositiveItemsPerQuery": 0.5,
+      "outOfDomainFalseRecallRate": 0
+    },
+    {
+      "threshold": 0.52,
+      "recallAtK": 1,
+      "hitQueries": 16,
+      "falsePositiveItemRatio": 0.1579,
+      "falsePositiveItemsPerQuery": 0.1875,
+      "outOfDomainFalseRecallRate": 0
+    },
+    {
+      "threshold": 0.53,
+      "recallAtK": 0.9375,
+      "hitQueries": 15,
+      "falsePositiveItemRatio": 0.25,
+      "falsePositiveItemsPerQuery": 0.3125,
+      "outOfDomainFalseRecallRate": 0
+    },
+    {
+      "threshold": 0.54,
+      "recallAtK": 0.9375,
+      "hitQueries": 15,
+      "falsePositiveItemRatio": 0.2857,
+      "falsePositiveItemsPerQuery": 0.375,
+      "outOfDomainFalseRecallRate": 0
+    },
+    {
+      "threshold": 0.55,
+      "recallAtK": 0.875,
+      "hitQueries": 14,
+      "falsePositiveItemRatio": 0.2632,
+      "falsePositiveItemsPerQuery": 0.3125,
+      "outOfDomainFalseRecallRate": 0
+    },
+    {
+      "threshold": 0.6,
+      "recallAtK": 0.875,
+      "hitQueries": 14,
+      "falsePositiveItemRatio": 0.2632,
+      "falsePositiveItemsPerQuery": 0.3125,
+      "outOfDomainFalseRecallRate": 0
+    },
+    {
+      "threshold": 0.65,
+      "recallAtK": 0.6875,
+      "hitQueries": 11,
+      "falsePositiveItemRatio": 0,
+      "falsePositiveItemsPerQuery": 0,
+      "outOfDomainFalseRecallRate": 0
+    },
+    {
+      "threshold": 0.7,
+      "recallAtK": 0.3125,
+      "hitQueries": 5,
+      "falsePositiveItemRatio": 0.1667,
+      "falsePositiveItemsPerQuery": 0.0625,
+      "outOfDomainFalseRecallRate": 0
+    }
+  ]
+}

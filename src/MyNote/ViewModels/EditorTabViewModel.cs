@@ -134,6 +134,10 @@ public partial class EditorTabViewModel : ViewModelBase
         _selectAndFocusInView = selectAndFocus;
         _focusEditorInView = focusEditor;
         _readSelectionInView = readSelection;
+        if (SelectionLength > 0)
+        {
+            _selectAndFocusInView?.Invoke(SelectionStart, SelectionLength);
+        }
     }
 
     public void DetachViewHandlers()

@@ -140,6 +140,20 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnNotesSearchBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || DataContext is not MainWindowViewModel vm)
+        {
+            return;
+        }
+
+        if (!vm.SearchPanel.IsSearching)
+        {
+            e.Handled = true;
+            _ = vm.SearchPanel.SearchCommand.ExecuteAsync(null);
+        }
+    }
+
     private void OnWindowKeyDownTunnel(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.S && (e.KeyModifiers & KeyModifiers.Control) != 0)

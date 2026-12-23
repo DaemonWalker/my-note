@@ -233,6 +233,7 @@ public sealed class ModelDownloadService : IModelDownloadService, IDisposable
                 long offset = spec.SupportsResume ? GetExistingPartLength(tempPath, spec.ExpectedSize) : 0;
 
                 using var request = new HttpRequestMessage(HttpMethod.Get, url) { Version = HttpVersion.Version11 };
+                request.Headers.TryAddWithoutValidation("User-Agent", "MyNote/1.0");
                 if (spec.SupportsResume && offset > 0)
                 {
                     request.Headers.TryAddWithoutValidation("Range", $"bytes={offset}-");
@@ -312,6 +313,7 @@ public sealed class ModelDownloadService : IModelDownloadService, IDisposable
                         }
 
                         await fileStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                        await fileStream.FlushAsync(cancellationToken).ConfigureAwait(false);
                         downloaded += read;
 
                         long now = Stopwatch.GetTimestamp();

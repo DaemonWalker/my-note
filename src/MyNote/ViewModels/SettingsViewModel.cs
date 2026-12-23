@@ -21,7 +21,7 @@ public partial class SettingsViewModel : ViewModelBase
     private bool _similarityThresholdEnabled = true;
 
     [ObservableProperty]
-    private string _similarityThresholdText = "0.5";
+    private string _similarityThresholdText = Models.AppSettings.DefaultSimilarityThresholdValue.ToString("0.###", CultureInfo.InvariantCulture);
 
     [ObservableProperty]
     private string _customModelDownloadBaseUrl = string.Empty;
@@ -42,9 +42,11 @@ public partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasCorruptionNotice));
     }
 
-    public string CustomModelUrlHint => "留空时使用内置 ModelScope（首选）/ hf-mirror（备用）源；自定义根地址仅在本设置页配置，供 M1 下载使用。";
+    public string CustomModelUrlHint => "留空时使用内置 ModelScope（首选）/ hf-mirror（备用）源；自定义根地址仅在本设置页配置，供模型下载使用。";
 
     public string ArchivePlaceholderText => "模型档案设置（DeepSeek / Kimi / 自定义厂商、BaseUrl、API Key、高级参数）将在 M4 填充到本统一容器。";
+
+    public string ThresholdRangeHint => "阈值开启时合法范围 -1.0～1.0（余弦相似度，非概率）；关闭后不限制相似度。";
 
     public void LoadFromStore()
     {
@@ -61,18 +63,36 @@ public partial class SettingsViewModel : ViewModelBase
 
     [RelayCommand]
     private async Task SaveSettingsAsync()
+        => await SaveCoreAsync(includeCustomModelUrl: true).ConfigureAwait(false);
+
+    [RelayCommand]
+    private async Task SaveRetrievalSettingsAsync()
+        => await SaveCoreAsync(includeCustomModelUrl: false).ConfigureAwait(false);
+
+    private async Task SaveCoreAsync(bool includeCustomModelUrl)
     {
-        if (!int.TryParse(TopKText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int topK) || topK < 1 || topK > 100)
+        if (!int.TryParse(TopKText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int topK) || topK < 1)
         {
-            SaveStatusText = "保存失败：Top-K 必须是 1～100 之间的整数。";
+            SaveStatusText = "保存失败：Top-K 必须是大于等于 1 的正整数。";
             return;
         }
 
-        if (!double.TryParse(SimilarityThresholdText, NumberStyles.Float, CultureInfo.InvariantCulture, out double threshold)
-            || double.IsNaN(threshold) || threshold < 0 || threshold > 1)
+        double thresholdToSave = _settingsStore.Current.SimilarityThreshold;
+        if (SimilarityThresholdEnabled)
         {
-            SaveStatusText = "保存失败：相似度阈值必须是 0～1 之间的小数。";
-            return;
+            if (!double.TryParse(SimilarityThresholdText, NumberStyles.Float, CultureInfo.InvariantCulture, out double threshold)
+                || double.IsNaN(threshold) || double.IsInfinity(threshold) || threshold < -1.0 || threshold > 1.0)
+            {
+                SaveStatusText = "保存失败：启用相似度阈值时，阈值必须是 -1.0～1.0 之间的小数。";
+                return;
+            }
+
+            thresholdToSave = threshold;
+        }
+        else if (double.TryParse(SimilarityThresholdText, NumberStyles.Float, CultureInfo.InvariantCulture, out double disabledThreshold)
+            && !double.IsNaN(disabledThreshold) && disabledThreshold >= -1.0 && disabledThreshold <= 1.0)
+        {
+            thresholdToSave = disabledThreshold;
         }
 
         try
@@ -82,12 +102,18 @@ public partial class SettingsViewModel : ViewModelBase
             {
                 s.TopK = topK;
                 s.SimilarityThresholdEnabled = SimilarityThresholdEnabled;
-                s.SimilarityThreshold = threshold;
-                s.CustomModelDownloadBaseUrl = customUrl;
+                s.SimilarityThreshold = thresholdToSave;
+                if (includeCustomModelUrl)
+                {
+                    s.CustomModelDownloadBaseUrl = customUrl;
+                }
+
                 return s;
-            });
+            }).ConfigureAwait(false);
+
             SaveStatusText = "设置已原子保存到 config/settings.json。";
             CorruptionNotice = string.Empty;
+            LoadFromStore();
         }
         catch (Exception ex)
         {

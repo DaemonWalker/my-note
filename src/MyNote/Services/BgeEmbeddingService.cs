@@ -215,6 +215,15 @@ public sealed class BgeEmbeddingService : IDisposable
 
 internal static class OnnxRuntimeNativeLoader
 {
+    private const uint LoadLibrarySearchDllLoadDir = 0x00000100;
+    private const uint LoadWithAlteredSearchPath = 0x00000008;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibraryEx(string lpFileName, IntPtr hFile, uint dwFlags);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr AddDllDirectory(string NewDirectory);
+
     private static readonly object Gate = new();
     private static readonly List<IntPtr> LoadedHandles = new();
     private static bool _loaded;
@@ -252,11 +261,13 @@ internal static class OnnxRuntimeNativeLoader
                 }
 
                 string nativeDir = Path.GetDirectoryName(nativeDll)!;
+                AddDllDirectory(nativeDir);
+
                 string[] vcNames =
                 [
                     "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll",
-                    "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll",
-                    "msvcp140_codecvt_ids.dll", "concrt140.dll", "vcomp140.dll"
+                    "concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+                    "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "vcomp140.dll"
                 ];
 
                 foreach (string name in vcNames)
@@ -264,12 +275,10 @@ internal static class OnnxRuntimeNativeLoader
                     string candidate = Path.Combine(nativeDir, name);
                     if (File.Exists(candidate))
                     {
-                        try
+                        IntPtr h = LoadLibraryEx(candidate, IntPtr.Zero, LoadWithAlteredSearchPath);
+                        if (h != IntPtr.Zero)
                         {
-                            LoadedHandles.Add(NativeLibrary.Load(candidate));
-                        }
-                        catch (Exception) when (!name.Equals("msvcp140.dll", StringComparison.OrdinalIgnoreCase))
-                        {
+                            LoadedHandles.Add(h);
                         }
                     }
                 }
@@ -280,31 +289,31 @@ internal static class OnnxRuntimeNativeLoader
                     LoadedHandles.Add(systemMsvc);
                 }
 
+                // 必须先加载 onnxruntime.dll 主库（指定 LOAD_WITH_ALTERED_SEARCH_PATH 使其在同目录解析依赖），
+                // 再加载依赖它的 onnxruntime_providers_shared.dll，避免按完整路径预加载时找不到同目录依赖。
+                IntPtr ortHandle = LoadLibraryEx(nativeDll, IntPtr.Zero, LoadWithAlteredSearchPath);
+                if (ortHandle == IntPtr.Zero)
+                {
+                    int err = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                    throw new DllNotFoundException(
+                        $"加载本地 ONNX Runtime 原生库失败（路径 {nativeDll}，Win32Error={err}）。程序目录应同时包含 onnxruntime.dll 与 VC 运行库 DLL（msvcp140.dll、vcruntime140.dll 等）。");
+                }
+
+                LoadedHandles.Add(ortHandle);
+                LoadedOnnxRuntimePath = Path.GetFullPath(nativeDll);
+
                 string providersShared = Path.Combine(nativeDir, "onnxruntime_providers_shared.dll");
                 if (File.Exists(providersShared))
                 {
-                    try
+                    IntPtr provHandle = LoadLibraryEx(providersShared, IntPtr.Zero, LoadWithAlteredSearchPath);
+                    if (provHandle == IntPtr.Zero)
                     {
-                        LoadedHandles.Add(NativeLibrary.Load(providersShared));
+                        int err = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                        throw new DllNotFoundException($"加载 ONNX 依赖库失败（Win32Error={err}）：{providersShared}");
                     }
-                    catch (Exception ex)
-                    {
-                        throw new DllNotFoundException($"加载 ONNX 依赖库失败：{providersShared}", ex);
-                    }
-                }
 
-                try
-                {
-                    LoadedHandles.Add(NativeLibrary.Load(nativeDll));
+                    LoadedHandles.Add(provHandle);
                 }
-                catch (Exception ex)
-                {
-                    throw new DllNotFoundException(
-                        $"加载本地 ONNX Runtime 原生库失败（路径 {nativeDll}）。请确认已安装 Microsoft Visual C++ 2015-2022 x64 可再发行组件或程序目录内包含对应运行库 DLL：{ex.Message}",
-                        ex);
-                }
-
-                LoadedOnnxRuntimePath = Path.GetFullPath(nativeDll);
             }
 
             _loaded = true;

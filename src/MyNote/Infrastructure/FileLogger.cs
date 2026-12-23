@@ -90,6 +90,15 @@ public sealed class FileLogger : IAppLogger, IDisposable
                 if (exception != null)
                 {
                     string exText = $"{exception.GetType().FullName}: {LogSanitizer.Redact(exception.Message)}";
+                    Exception? inner = exception.InnerException;
+                    int depth = 0;
+                    while (inner != null && depth < 4)
+                    {
+                        exText += $" | Inner({depth}): {inner.GetType().FullName}: {LogSanitizer.Redact(inner.Message)}";
+                        inner = inner.InnerException;
+                        depth++;
+                    }
+
                     line += " | " + exText;
                     if (exception.StackTrace != null)
                     {

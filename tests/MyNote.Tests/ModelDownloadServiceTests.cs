@@ -443,7 +443,15 @@ public sealed class ModelDownloadServiceTests
             Task<ModelDownloadResult> task = service.DownloadMissingAsync(dir, cancellationToken: cts.Token);
 
             string partPath = Path.Combine(dir, "model.onnx.part");
-            await TestWait.UntilAsync(() => File.Exists(partPath) && new FileInfo(partPath).Length >= 262144, TimeSpan.FromSeconds(10));
+            try
+            {
+                await TestWait.UntilAsync(() => File.Exists(partPath) && new FileInfo(partPath).Length >= 262144, TimeSpan.FromSeconds(10));
+            }
+            catch (TimeoutException)
+            {
+                long lenAtTimeout = File.Exists(partPath) ? new FileInfo(partPath).Length : -1;
+                throw new TimeoutException($"等待 .part 写入超时：exists={File.Exists(partPath)} len={lenAtTimeout} taskStatus={task.Status} requests={server.Requests.Count} ranges={string.Join(";", server.Requests.Select(r => r.GetHeader("Range") ?? "none"))}");
+            }
             cts.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
 

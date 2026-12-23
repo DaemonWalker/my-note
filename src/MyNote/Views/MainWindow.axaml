@@ -92,11 +92,86 @@
                     <Panel Grid.Row="1">
                         <!-- 笔记列表面板：非搜索列表容器 NotesListContainer 与 M3 搜索态共存 -->
                         <StackPanel x:Name="NotesPanel" IsVisible="{Binding IsNotesPanelVisible}" Spacing="4" Margin="10">
-                            <StackPanel Spacing="6">
-                                <TextBox x:Name="NotesSearchBox" Text="{Binding NotesSearchInput, Mode=TwoWay}"
-                                         PlaceholderText="搜索文件名或正文（M3 接入）" />
-                                <TextBlock Text="关键词 | 语义搜索于 M3 接入，当前展示全部月份笔记。"
-                                           TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase1Brush}" FontSize="11" />
+                            <StackPanel Spacing="5">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                                    <TextBox Grid.Column="0" x:Name="NotesSearchBox" Text="{Binding NotesSearchInput, Mode=TwoWay}"
+                                             PlaceholderText="搜索文件名、正文或语义描述"
+                                             AutomationProperties.AutomationId="NotesSearchBox"
+                                             KeyDown="OnNotesSearchBoxKeyDown" />
+                                    <Button Grid.Column="1" x:Name="NotesSearchButton" Content="搜索"
+                                            Command="{Binding SearchPanel.SearchCommand}"
+                                            AutomationProperties.AutomationId="NotesSearchButton"
+                                            Padding="8,4" />
+                                    <Button Grid.Column="2" x:Name="NotesClearSearchButton" Content="清空"
+                                            Command="{Binding SearchPanel.ClearSearchCommand}"
+                                            AutomationProperties.AutomationId="NotesClearSearchButton"
+                                            Padding="8,4" />
+                                </Grid>
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="KeywordModeButton" Content="关键词"
+                                            Command="{Binding SearchPanel.SetSearchModeCommand}" CommandParameter="Keyword"
+                                            AutomationProperties.AutomationId="KeywordModeButton"
+                                            Padding="10,4" Margin="0,0,2,2" BorderThickness="0"
+                                            Background="{Binding SearchPanel.IsKeywordMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#268BD2}"
+                                            Foreground="{Binding SearchPanel.IsKeywordMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#586E75|#FDF6E3}" />
+                                    <Button x:Name="SemanticModeButton" Content="语义"
+                                            Command="{Binding SearchPanel.SetSearchModeCommand}" CommandParameter="Semantic"
+                                            AutomationProperties.AutomationId="SemanticModeButton"
+                                            Padding="10,4" Margin="0,0,6,2" BorderThickness="0"
+                                            Background="{Binding SearchPanel.IsSemanticMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#268BD2}"
+                                            Foreground="{Binding SearchPanel.IsSemanticMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#586E75|#FDF6E3}" />
+                                    <Button x:Name="RetrievalSettingsButton" Content="检索设置"
+                                            Command="{Binding SearchPanel.ToggleRetrievalSettingsCommand}"
+                                            AutomationProperties.AutomationId="RetrievalSettingsButton"
+                                            Padding="8,4" Margin="0,0,4,2" FontSize="12" />
+                                    <Button x:Name="CancelSearchButton" Content="取消搜索"
+                                            Command="{Binding SearchPanel.CancelSearchCommand}"
+                                            AutomationProperties.AutomationId="CancelSearchButton"
+                                            IsVisible="{Binding SearchPanel.IsCancelSearchVisible}"
+                                            Padding="8,4" Margin="0,0,0,2" FontSize="12" />
+                                </WrapPanel>
+                                <TextBlock Text="关键词 | 语义" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
+
+                                <!-- 检索设置弹层：与右上角设置页共享同一个 SettingsViewModel 与 ISettingsStore -->
+                                <Border x:Name="RetrievalSettingsPanel" IsVisible="{Binding SearchPanel.IsRetrievalSettingsOpen}"
+                                        Padding="8" Background="{StaticResource SolarizedBubbleFillBrush}"
+                                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4"
+                                        AutomationProperties.AutomationId="RetrievalSettingsPanel">
+                                    <StackPanel Spacing="6">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Top-K：" VerticalAlignment="Center" FontSize="12" />
+                                            <TextBox x:Name="RetrievalTopKBox" Width="64" FontSize="12"
+                                                     Text="{Binding SearchPanel.Settings.TopKText, Mode=TwoWay}"
+                                                     AutomationProperties.AutomationId="RetrievalTopKBox" />
+                                        </StackPanel>
+                                        <CheckBox x:Name="RetrievalThresholdEnabledBox" Content="启用相似度阈值"
+                                                  IsChecked="{Binding SearchPanel.Settings.SimilarityThresholdEnabled, Mode=TwoWay}"
+                                                  AutomationProperties.AutomationId="RetrievalThresholdEnabledBox" FontSize="12" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="阈值：" VerticalAlignment="Center" FontSize="12" />
+                                            <TextBox x:Name="RetrievalThresholdBox" Width="80" FontSize="12"
+                                                     Text="{Binding SearchPanel.Settings.SimilarityThresholdText, Mode=TwoWay}"
+                                                     AutomationProperties.AutomationId="RetrievalThresholdBox" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding SearchPanel.Settings.ThresholdRangeHint}" FontSize="11" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource SolarizedBase1Brush}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button x:Name="RetrievalSettingsSaveButton" Content="应用检索设置"
+                                                    Command="{Binding SearchPanel.Settings.SaveRetrievalSettingsCommand}"
+                                                    AutomationProperties.AutomationId="RetrievalSettingsSaveButton"
+                                                    Padding="10,4" FontSize="12" Classes="accent" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding SearchPanel.Settings.SaveStatusText}" FontSize="11" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource SolarizedBlueBrush}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock Text="{Binding SearchPanel.KeywordStatusText}" FontSize="11" TextWrapping="Wrap"
+                                           IsVisible="{Binding SearchPanel.KeywordResultsVisible}"
+                                           Foreground="{StaticResource SolarizedBase01Brush}" />
+                                <TextBlock x:Name="SemanticStatusTextBlock" Text="{Binding SearchPanel.SemanticStatusText}"
+                                           FontSize="11" TextWrapping="Wrap" IsVisible="{Binding SearchPanel.IsSemanticMode}"
+                                           Foreground="{StaticResource SolarizedBase01Brush}" />
                             </StackPanel>
 
                             <StackPanel Spacing="5" Margin="0,6,0,0">
@@ -160,6 +235,102 @@
                                     </ItemsControl>
                                 </Grid>
                             </ScrollViewer>
+
+                            <!-- M3-4 关键词搜索结果列表 -->
+                            <Border x:Name="KeywordSearchResultsContainer" IsVisible="{Binding SearchPanel.KeywordResultsVisible}"
+                                    AutomationProperties.AutomationId="KeywordSearchResultsContainer">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="360">
+                                    <ItemsControl x:Name="KeywordResultsItemsControl" ItemsSource="{Binding SearchPanel.KeywordResults}"
+                                                  AutomationProperties.AutomationId="KeywordResultsItemsControl">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:KeywordResultItemViewModel">
+                                                <Button x:Name="KeywordResultOpenButton" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Left" Padding="8,6" Margin="0,2" BorderThickness="0"
+                                                        AutomationProperties.AutomationId="KeywordResultOpenButton"
+                                                        AutomationProperties.Name="{Binding FileName}"
+                                                        Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="13"
+                                                                   Foreground="{StaticResource SolarizedBase01Brush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Month}" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
+                                                        <TextBlock Text="{Binding Snippet}" FontSize="12" TextWrapping="Wrap"
+                                                                   Foreground="{StaticResource SolarizedBase00Brush}" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+
+                            <!-- M3-4 语义搜索结果列表与低分展开区 -->
+                            <Border x:Name="SemanticSearchResultsContainer" IsVisible="{Binding SearchPanel.SemanticResultsVisible}"
+                                    AutomationProperties.AutomationId="SemanticSearchResultsContainer">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="400">
+                                    <StackPanel Spacing="4">
+                                        <ItemsControl x:Name="SemanticMainResultsItemsControl" ItemsSource="{Binding SearchPanel.SemanticResults}"
+                                                      AutomationProperties.AutomationId="SemanticMainResultsItemsControl">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:SemanticResultItemViewModel">
+                                                    <Button x:Name="SemanticResultOpenButton" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Left" Padding="8,6" Margin="0,2" BorderThickness="0"
+                                                            AutomationProperties.AutomationId="SemanticResultOpenButton"
+                                                            AutomationProperties.Name="{Binding FileName}"
+                                                            Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}">
+                                                        <StackPanel Spacing="2">
+                                                            <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="13"
+                                                                       Foreground="{StaticResource SolarizedBase01Brush}" TextWrapping="Wrap" />
+                                                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                                                <TextBlock Text="{Binding Month}" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
+                                                                <TextBlock Text="{Binding ScoreText}" FontSize="11" Foreground="{StaticResource SolarizedBlueBrush}" />
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap"
+                                                                       Foreground="{StaticResource SolarizedBase00Brush}" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock x:Name="SemanticEmptyStateText" Text="{Binding SearchPanel.EmptyStateText}"
+                                                   IsVisible="{Binding SearchPanel.ShowSemanticEmptyState}"
+                                                   TextWrapping="Wrap" FontSize="13" Margin="4,8"
+                                                   AutomationProperties.AutomationId="SemanticEmptyStateText"
+                                                   Foreground="{StaticResource SolarizedBase01Brush}" />
+
+                                        <StackPanel IsVisible="{Binding SearchPanel.IsLowScoreSectionVisible}" Margin="0,4,0,0">
+                                            <Button x:Name="LowScoreToggleButton" Content="{Binding SearchPanel.LowScoreToggleText}"
+                                                    Command="{Binding SearchPanel.ToggleLowScoreResultsCommand}"
+                                                    AutomationProperties.AutomationId="LowScoreToggleButton"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                    Padding="8,5" FontSize="12" Background="Transparent"
+                                                    Foreground="{StaticResource SolarizedBlueBrush}" />
+                                            <ItemsControl x:Name="SemanticLowScoreItemsControl" ItemsSource="{Binding SearchPanel.SemanticLowScoreResults}"
+                                                          IsVisible="{Binding SearchPanel.IsLowScoreExpanded}"
+                                                          AutomationProperties.AutomationId="SemanticLowScoreItemsControl">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:SemanticResultItemViewModel">
+                                                        <Button x:Name="SemanticLowScoreOpenButton" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Left" Padding="8,6" Margin="0,2" BorderThickness="0"
+                                                                AutomationProperties.AutomationId="SemanticLowScoreOpenButton"
+                                                                AutomationProperties.Name="{Binding FileName}"
+                                                                Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}">
+                                                            <StackPanel Spacing="2">
+                                                                <TextBlock Text="{Binding FileName}" FontSize="12"
+                                                                           Foreground="{StaticResource SolarizedBase01Brush}" TextWrapping="Wrap" />
+                                                                <TextBlock Text="{Binding ScoreText}" FontSize="11"
+                                                                           Foreground="{StaticResource SolarizedBlueBrush}" />
+                                                                <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap"
+                                                                           Foreground="{StaticResource SolarizedBase00Brush}" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
                         </StackPanel>
 
                         <!-- AI 问答面板（M5 接入正式问答，保留纯文本气泡组件） -->
@@ -327,8 +498,9 @@
         <Border Grid.Row="1" Background="{StaticResource SolarizedBase2Brush}"
                 BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="0,1,0,0" Padding="12,4">
             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="18">
-                <TextBlock Grid.Column="0" Text="{Binding IndexStatusText}" FontSize="12" Foreground="{StaticResource SolarizedBase01Brush}" />
-                <TextBlock Grid.Column="1" Text="进度：—" FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" />
+                <TextBlock Grid.Column="0" x:Name="IndexStatusTextBlock" Text="{Binding IndexStatusText}" FontSize="12"
+                           AutomationProperties.AutomationId="IndexStatusTextBlock" Foreground="{StaticResource SolarizedBase01Brush}" />
+                <TextBlock Grid.Column="1" Text="（本地索引）" FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" />
                 <TextBlock Grid.Column="2" Text="{Binding StatusMessage}" FontSize="12" TextTrimming="CharacterEllipsis"
                            Foreground="{StaticResource SolarizedBase00Brush}" />
                 <TextBlock Grid.Column="3" x:Name="RuntimeTextBlock" Text="{Binding RuntimeText}" FontSize="12"

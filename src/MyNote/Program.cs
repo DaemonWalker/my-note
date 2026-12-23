@@ -83,6 +83,34 @@ public static class Program
         services.AddSingleton<SettingsViewModel>(sp => new SettingsViewModel(sp.GetRequiredService<ISettingsStore>()));
         services.AddSingleton<IModelDownloadService>(sp => new ModelDownloadService(
             sp.GetRequiredService<ISettingsStore>(), logger, ModelManifest.BgeSmallZhV15));
+        services.AddSingleton(sp => new BgeTextEncoder(paths.EmbeddingModelDirectory));
+        services.AddSingleton(sp => new BgeEmbeddingService(paths.EmbeddingModelDirectory, logger));
+        services.AddSingleton<ITextEmbedder>(sp => new BgeTextEmbedder(sp.GetRequiredService<BgeEmbeddingService>()));
+        services.AddSingleton(sp => new SqliteIndexStore(paths.IndexDatabaseFile, logger));
+        services.AddSingleton<NoteIndexCoordinator>(sp => new NoteIndexCoordinator(
+            paths,
+            sp.GetRequiredService<INoteChangeNotifier>(),
+            sp.GetRequiredService<ITextEmbedder>(),
+            sp.GetRequiredService<BgeTextEncoder>(),
+            logger,
+            null,
+            sp.GetRequiredService<SqliteIndexStore>()));
+        services.AddSingleton<IIndexCoordinator>(sp => sp.GetRequiredService<NoteIndexCoordinator>());
+        services.AddSingleton<ISemanticSearchService>(sp => new SemanticSearchService(
+            sp.GetRequiredService<IIndexCoordinator>(),
+            () => sp.GetRequiredService<ITextEmbedder>(),
+            paths,
+            sp.GetRequiredService<ISettingsStore>()));
+        services.AddSingleton<IKeywordSearchService>(sp => new KeywordSearchService(paths, logger));
+        services.AddSingleton(sp => new SearchViewModel(
+            sp.GetRequiredService<WorkspaceViewModel>(),
+            sp.GetRequiredService<SettingsViewModel>(),
+            sp.GetRequiredService<ISettingsStore>(),
+            sp.GetRequiredService<IKeywordSearchService>(),
+            null,
+            () => sp.GetRequiredService<IIndexCoordinator>(),
+            logger,
+            () => sp.GetRequiredService<ISemanticSearchService>()));
         services.AddSingleton<ModelDownloadViewModel>(sp => new ModelDownloadViewModel(
             sp.GetRequiredService<IModelDownloadService>(),
             paths.EmbeddingModelDirectory,
@@ -105,7 +133,8 @@ public static class Program
             sp.GetRequiredService<ISettingsWindowService>(),
             sp.GetRequiredService<IClipboardService>(),
             logger,
-            modelSetup: sp.GetRequiredService<ModelDownloadViewModel>()));
+            modelSetup: sp.GetRequiredService<ModelDownloadViewModel>(),
+            searchPanel: sp.GetRequiredService<SearchViewModel>()));
         services.AddTransient<MainWindow>(sp => new MainWindow
         {
             DataContext = sp.GetRequiredService<MainWindowViewModel>()

@@ -1,0 +1,212 @@
+{
+  "description": "MyNote V1 M3 非个人隐私检索阈值校准集：10 篇通用知识笔记，16 条人工标注正样本查询 + 4 条域外无相关笔记查询。",
+  "topK": 5,
+  "candidateThresholds": [
+    0.2,
+    0.25,
+    0.3,
+    0.35,
+    0.4,
+    0.45,
+    0.46,
+    0.48,
+    0.5,
+    0.52,
+    0.53,
+    0.54,
+    0.55,
+    0.6,
+    0.65,
+    0.7
+  ],
+  "queries": [
+    {
+      "id": "q01",
+      "query": "数据库写事务很多时怎样避免读者和写者互相等待锁？",
+      "expectedRelativePath": "2026-12/SQLite与WAL日志.md",
+      "expectedChunkKeywords": [
+        "预写日志文件",
+        "阻塞写者"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q02",
+      "query": "数据库突然断电重启后，SQLite 怎么保证已提交事务不丢、未提交事务不生效？",
+      "expectedRelativePath": "2026-12/SQLite与WAL日志.md",
+      "expectedChunkKeywords": [
+        "校验和不连续",
+        "原子提交"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q03",
+      "query": "多列联合索引为什么要注意字段先后顺序，怎样查看 SQL 的扫描计划？",
+      "expectedRelativePath": "2026-12/SQLite与WAL日志.md",
+      "expectedChunkKeywords": [
+        "复合索引的列顺序",
+        "EXPLAIN QUERY PLAN"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q04",
+      "query": "为什么 Promise.then 的回调总是比 setTimeout 定时器先执行？",
+      "expectedRelativePath": "2026-12/JavaScript事件循环与Promise.md",
+      "expectedChunkKeywords": [
+        "宏任务队列和微任务队列",
+        "全部清空"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q05",
+      "query": "并发请求一批接口时希望失败的请求不影响成功结果汇总，应该用哪个方法？",
+      "expectedRelativePath": "2026-12/JavaScript事件循环与Promise.md",
+      "expectedChunkKeywords": [
+        "Promise.allSettled",
+        "最终状态"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q06",
+      "query": "喜欢明亮花果酸香的浅度咖啡，一般在一爆后什么时机下豆？",
+      "expectedRelativePath": "2026-12/咖啡豆烘焙与风味曲线.md",
+      "expectedChunkKeywords": [
+        "第一次爆裂刚结束时出锅",
+        "花果酸香"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q07",
+      "query": "手冲咖啡研磨太细为什么会又苦又堵滤纸？",
+      "expectedRelativePath": "2026-12/咖啡豆烘焙与风味曲线.md",
+      "expectedChunkKeywords": [
+        "细白砂糖颗粒为参考",
+        "水流阻力过大"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q08",
+      "query": "提高耐力抗乳酸能力的节奏跑和间歇跑，训练强度是怎么定的？",
+      "expectedRelativePath": "2026-12/马拉松训练与配速策略.md",
+      "expectedChunkKeywords": [
+        "乳酸产生与清除大致平衡",
+        "节奏跑"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q09",
+      "query": "跑全程马拉松中途该怎么补能量胶，起跑时配速怎么压？",
+      "expectedRelativePath": "2026-12/马拉松训练与配速策略.md",
+      "expectedChunkKeywords": [
+        "碳水化合物能量胶",
+        "前十分钟刻意压低配速"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q10",
+      "query": "像斧头劈柴一样刚硬的皴法适合画什么质地的山石？",
+      "expectedRelativePath": "2026-12/宋代山水画皴法研究.md",
+      "expectedChunkKeywords": [
+        "斧劈皴侧锋横扫",
+        "花岗岩断崖"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q11",
+      "query": "冰川退缩后碎石头堆成的天然堤坝拦住融水会形成什么湖？",
+      "expectedRelativePath": "2026-12/冰川地貌与冰碛湖形成.md",
+      "expectedChunkKeywords": [
+        "终碛垄",
+        "天然大坝"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q12",
+      "query": "Docker 容器里的服务端口怎样映射到宿主机外部访问？",
+      "expectedRelativePath": "2026-12/Docker容器网络与命名空间.md",
+      "expectedChunkKeywords": [
+        "DNAT",
+        "8080"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q13",
+      "query": "容器内存超限被系统直接杀掉进程，是什么内核机制在管内存上限？",
+      "expectedRelativePath": "2026-12/Docker容器网络与命名空间.md",
+      "expectedChunkKeywords": [
+        "cgroups",
+        "OOM Killer"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q14",
+      "query": "乏力食少、大便不成形这类脾气虚表现常用什么经典补气方调理？",
+      "expectedRelativePath": "2026-12/中医脾胃食疗与节气.md",
+      "expectedChunkKeywords": [
+        "人参、白术、茯苓、炙甘草",
+        "脾气虚"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q15",
+      "query": "家里养了两只猫总是打架抢厕所，猫砂盆和食碗应该怎么摆？",
+      "expectedRelativePath": "2026-12/猫咪行为学与应激管理.md",
+      "expectedChunkKeywords": [
+        "猫的数量加一的法则",
+        "不同房间"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "q16",
+      "query": "光伏电池板的输出功率最高点是怎么通过实时调节电压找到的？",
+      "expectedRelativePath": "2026-12/光伏逆变器与最大功率点跟踪.md",
+      "expectedChunkKeywords": [
+        "最大功率点跟踪",
+        "扰动观察法"
+      ],
+      "isOutOfDomain": false
+    },
+    {
+      "id": "o01",
+      "query": "火箭涡轮泵叶轮高速动平衡试验的配重方法",
+      "expectedRelativePath": null,
+      "expectedChunkKeywords": [],
+      "isOutOfDomain": true
+    },
+    {
+      "id": "o02",
+      "query": "圣书体象形文字的辅音字母表和语法规则",
+      "expectedRelativePath": null,
+      "expectedChunkKeywords": [],
+      "isOutOfDomain": true
+    },
+    {
+      "id": "o03",
+      "query": "大提琴低音弦松香擦拭频率与弓毛保养",
+      "expectedRelativePath": null,
+      "expectedChunkKeywords": [],
+      "isOutOfDomain": true
+    },
+    {
+      "id": "o04",
+      "query": "深海热液喷口盲虾共生细菌的化能合成途径",
+      "expectedRelativePath": null,
+      "expectedChunkKeywords": [],
+      "isOutOfDomain": true
+    }
+  ]
+}

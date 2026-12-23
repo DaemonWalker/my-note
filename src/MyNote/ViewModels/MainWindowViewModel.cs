@@ -23,11 +23,24 @@ public partial class MainWindowViewModel : ViewModelBase
         IClipboardService? clipboardService = null,
         IAppLogger? logger = null,
         string? runtimeTextOverride = null,
-        ModelDownloadViewModel? modelSetup = null)
+        ModelDownloadViewModel? modelSetup = null,
+        SearchViewModel? searchPanel = null)
     {
         Workspace = workspace;
         Workspace.StatusChanged += message => StatusMessage = message;
         Settings = settings;
+        SearchPanel = searchPanel ?? new SearchViewModel(workspace, settings, settingsStore);
+        SearchPanel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SearchPanel.CurrentQuery))
+            {
+                OnPropertyChanged(nameof(NotesSearchInput));
+            }
+            else if (e.PropertyName == nameof(SearchPanel.IndexStatusText))
+            {
+                IndexStatusText = SearchPanel.IndexStatusText;
+            }
+        };
         _settingsStore = settingsStore;
         _settingsWindowService = settingsWindowService;
         _clipboardService = clipboardService;
@@ -55,6 +68,8 @@ public partial class MainWindowViewModel : ViewModelBase
 
     public SettingsViewModel Settings { get; }
 
+    public SearchViewModel SearchPanel { get; }
+
     public string RuntimeText => _runtimeText + " · 固定 Solarized Light";
 
     [ObservableProperty]
@@ -63,8 +78,11 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private string _leftPanelTitle = "笔记列表";
 
-    [ObservableProperty]
-    private string _notesSearchInput = string.Empty;
+    public string NotesSearchInput
+    {
+        get => SearchPanel.CurrentQuery;
+        set => SearchPanel.CurrentQuery = value;
+    }
 
     [ObservableProperty]
     private string _chatInputDraft = string.Empty;
@@ -76,7 +94,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _statusMessage = "就绪（正文手动保存 Ctrl+S，未保存草稿自动防抖缓存）";
 
     [ObservableProperty]
-    private string _indexStatusText = "索引状态：未建立索引（M3 接入）";
+    private string _indexStatusText = NoteIndexCoordinator.InitialStatusText;
 
     [ObservableProperty]
     private string _bubbleCopyStatus = string.Empty;
@@ -123,6 +141,7 @@ public partial class MainWindowViewModel : ViewModelBase
             if (IsMainInterfaceVisible)
             {
                 await EnsureWorkspaceInitializedAsync();
+                await StartIndexCoordinatorSafeAsync();
             }
         }
         finally
@@ -142,13 +161,31 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
+    private async Task StartIndexCoordinatorSafeAsync()
+    {
+        if (!SearchPanel.CanStartIndexCoordinator)
+        {
+            return;
+        }
+
+        try
+        {
+            await SearchPanel.StartIndexCoordinatorAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger?.Log(AppLogLevel.Error, "索引协调器启动失败", ex);
+            IndexStatusText = "索引启动失败：" + ex.Message;
+        }
+    }
+
     private void OnModelSetupReady()
     {
         void Apply()
         {
             IsModelSetupVisible = false;
             IsMainInterfaceVisible = true;
-            _ = EnsureWorkspaceInitializedAsync();
+            _ = InitializeWorkspaceAndIndexAsync();
         }
 
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
@@ -159,6 +196,12 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(Apply).GetAwaiter().GetResult();
         }
+    }
+
+    private async Task InitializeWorkspaceAndIndexAsync()
+    {
+        await EnsureWorkspaceInitializedAsync().ConfigureAwait(false);
+        await StartIndexCoordinatorSafeAsync().ConfigureAwait(false);
     }
 
     [RelayCommand]

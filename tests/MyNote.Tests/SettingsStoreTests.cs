@@ -34,7 +34,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(5, loaded.TopK);
         Assert.True(loaded.SimilarityThresholdEnabled);
-        Assert.Equal(0.5, loaded.SimilarityThreshold);
+        Assert.Equal(AppSettings.DefaultSimilarityThresholdValue, loaded.SimilarityThreshold);
         Assert.Equal(string.Empty, loaded.CustomModelDownloadBaseUrl);
         Assert.Empty(loaded.Profiles);
         Assert.Null(loaded.ActiveProfileId);

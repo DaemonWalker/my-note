@@ -123,6 +123,8 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
 
     public bool IsDraftCacheEnabled => _draftStore != null;
 
+    internal AppPaths? Paths => _paths;
+
     [ObservableProperty]
     private EditorTabViewModel? _selectedTab;
 
@@ -406,6 +408,8 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         {
             return new NoteNavigationResult(false, false, NoteLocationMode.FileNotFound, null, 0, 0, "笔记文件不存在或无法打开。");
         }
+
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded).GetTask();
 
         return await RunOnUiAsync(() => LocateInTab(tab, startOffset, length, fallbackText, lineHint)).ConfigureAwait(false);
     }

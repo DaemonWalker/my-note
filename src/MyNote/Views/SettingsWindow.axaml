@@ -21,23 +21,25 @@
                 <TextBlock Text="{Binding CorruptionNotice}" TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase01Brush}" />
             </Border>
 
-            <!-- 检索设置区（M3 扩展同区） -->
+            <!-- 检索设置区 -->
             <Border Padding="16" Background="{StaticResource SolarizedBubbleFillBrush}"
                     BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="检索设置（M0 初版字段，M3 校准扩展）" FontSize="15" FontWeight="SemiBold"
+                    <TextBlock Text="检索设置" FontSize="15" FontWeight="SemiBold"
                                Foreground="{StaticResource SolarizedBase01Brush}" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                        <TextBlock Text="Top-K（1～100）：" VerticalAlignment="Center" Width="120" />
-                        <TextBox x:Name="TopKTextBox" Width="120" Text="{Binding TopKText, Mode=TwoWay}" />
+                        <TextBlock Text="Top-K（正整数）：" VerticalAlignment="Center" Width="120" />
+                        <TextBox x:Name="TopKTextBox" Width="120" Text="{Binding TopKText, Mode=TwoWay}"
+                                 AutomationProperties.AutomationId="TopKTextBox" />
                     </StackPanel>
-                    <CheckBox Content="启用相似度阈值过滤" IsChecked="{Binding SimilarityThresholdEnabled, Mode=TwoWay}" />
+                    <CheckBox x:Name="SimilarityThresholdEnabledBox" Content="启用相似度阈值过滤" IsChecked="{Binding SimilarityThresholdEnabled, Mode=TwoWay}" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                        <TextBlock Text="相似度阈值（0～1）：" VerticalAlignment="Center" Width="130" />
-                        <TextBox x:Name="SimilarityThresholdTextBox" Width="120" Text="{Binding SimilarityThresholdText, Mode=TwoWay}" />
-                        <TextBlock Text="默认值为 M0 工程占位，M3 校准更新" VerticalAlignment="Center" FontSize="12"
-                                   Foreground="{StaticResource SolarizedBase1Brush}" />
+                        <TextBlock Text="相似度阈值（-1.0～1.0）：" VerticalAlignment="Center" Width="150" />
+                        <TextBox x:Name="SimilarityThresholdTextBox" Width="120" Text="{Binding SimilarityThresholdText, Mode=TwoWay}"
+                                 AutomationProperties.AutomationId="SimilarityThresholdTextBox" />
                     </StackPanel>
+                    <TextBlock Text="{Binding ThresholdRangeHint}" FontSize="12" TextWrapping="Wrap"
+                               Foreground="{StaticResource SolarizedBase1Brush}" />
                     <Border Height="1" Background="{StaticResource SolarizedBubbleBorderBrush}" Margin="0,4" />
                     <TextBlock Text="检索 / 模型下载源：自定义模型下载根地址（按 onnx/model.onnx、vocab.txt 等远端相对路径拼接）"
                                FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"
