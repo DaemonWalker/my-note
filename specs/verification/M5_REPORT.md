@@ -394,3 +394,9 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 - `specs/verification/M5_REPORT.md`
 
 `publish/MyNote/` 自包含发布产物在 `.gitignore` 中排除；仓库根 `models/bge-small-zh-v1.5/` 为唯一长期模型目录；未新增任何 NuGet 包，无残留临时测试目录。
+
+## 附：验收阶段追加修复（主 agent 独立验收发现）
+
+- 全量并发跑批时发现 `NoteIndexCoordinator.WaitForIdleAsync` 偶发超时（报错时 `_pendingCount` 已为 0）。根因为 worker `finally` 中先 `SignalProgressLocked()`、后在锁外 `Interlocked.Decrement(ref _pendingCount)`，被唤醒的等待者仍看到 `_pendingCount=1` 后订阅新 TCS，队列已空再无信号导致丢失唤醒。
+- 修复：`_lastCompletedSequence` 更新、`_pendingCount` 递减、状态栏文案计算与 `SignalProgressLocked()` 统一放入同一个 `_completionSync` 锁内原子完成。
+- 验证：修复后连续两轮完整 `dotnet test MyNote.sln -c Debug` 均 `239/239` 通过；M5 发布进程冒烟通过。

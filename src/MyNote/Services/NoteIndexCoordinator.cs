@@ -463,13 +463,8 @@ public sealed class NoteIndexCoordinator : IIndexCoordinator, IDisposable
                     lock (_completionSync)
                     {
                         _lastCompletedSequence = Math.Max(_lastCompletedSequence, item.Sequence);
-                        SignalProgressLocked();
-                    }
-
-                    Interlocked.Decrement(ref _pendingCount);
-                    lock (_completionSync)
-                    {
-                        if (!_reconcileInProgress && Volatile.Read(ref _pendingCount) == 0)
+                        Interlocked.Decrement(ref _pendingCount);
+                        if (!_reconcileInProgress && _pendingCount == 0)
                         {
                             string target = _failedPaths.IsEmpty ? ReadyStatusText : $"部分笔记索引失败（{_failedPaths.Count} 个文件）";
                             if (!string.Equals(_statusText, target, StringComparison.Ordinal))
@@ -478,6 +473,8 @@ public sealed class NoteIndexCoordinator : IIndexCoordinator, IDisposable
                                 statusToRaise = target;
                             }
                         }
+
+                        SignalProgressLocked();
                     }
 
                     if (statusToRaise != null)
