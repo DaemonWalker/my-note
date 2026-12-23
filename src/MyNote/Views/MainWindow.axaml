@@ -10,430 +10,562 @@
         Title="MyNote"
         Width="1280" Height="780"
         MinWidth="980" MinHeight="600"
-        Background="{StaticResource SolarizedBase3Brush}"
-        Foreground="{StaticResource SolarizedBase00Brush}">
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="36"
+        Background="{StaticResource CanvasBrush}"
+        Foreground="{StaticResource TextBodyBrush}">
 
     <Window.Resources>
         <conv:BoolBrushConverter x:Key="BoolBrushConverter" />
+        <conv:BoolGridLengthConverter x:Key="BoolGridLengthConverter" />
     </Window.Resources>
     <Window.Styles>
         <Style Selector="edit|TextArea">
             <Setter Property="SelectionBrush" Value="{StaticResource SolarizedSelectionBrush}" />
-            <Setter Property="SelectionCornerRadius" Value="0" />
+            <Setter Property="SelectionCornerRadius" Value="2" />
         </Style>
         <Style Selector="ae|TextEditor">
-            <Setter Property="ShowLineNumbers" Value="True" />
-            <Setter Property="WordWrap" Value="False" />
-            <Setter Property="Background" Value="{StaticResource SolarizedBase3Brush}" />
-            <Setter Property="Foreground" Value="{StaticResource SolarizedBase00Brush}" />
+            <Setter Property="ShowLineNumbers" Value="False" />
+            <Setter Property="WordWrap" Value="True" />
+            <Setter Property="Background" Value="{StaticResource CanvasBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontFamily" Value="Consolas, Microsoft YaHei UI" />
+            <Setter Property="Padding" Value="24,16,24,20" />
+        </Style>
+        <Style Selector="Button.activity">
+            <Setter Property="Width" Value="42" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="MinHeight" Value="42" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="{StaticResource TransparentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource TransparentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style Selector="Button.activity:pointerover">
+            <Setter Property="Background" Value="{StaticResource SubtleFillBrush}" />
         </Style>
     </Window.Styles>
 
-    <Panel>
-        <Grid x:Name="MainShellGrid" RowDefinitions="*,Auto" IsVisible="{Binding IsMainInterfaceVisible}">
-        <Grid Grid.Row="0" ColumnDefinitions="48,300,*">
+    <Grid RowDefinitions="Auto,*">
+        <Grid x:Name="TitleBar" Grid.Row="0" Height="36" Background="{StaticResource SidebarBrush}"
+              ColumnDefinitions="Auto,*,Auto" PointerPressed="OnTitleBarPointerPressed">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+                <Path Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"
+                      Data="M5,3 H19 C19.55,3 20,3.45 20,4 V20 C20,20.55 19.55,21 19,21 H5 C4.45,21 4,20.55 4,20 V4 C4,3.45 4.45,3 5,3 Z M7,6 H17 V8 H7 Z M7,11 H15 V12.5 H7 Z M7,14.5 H13 V16 H7 Z"
+                      Fill="{StaticResource AccentBrush}" />
+                <TextBlock Text="MyNote" FontSize="12.5" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Workspace.SelectedTab.Title}" FontSize="12" Margin="6,0,0,0"
+                           Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" MaxWidth="360" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="本地 Markdown 笔记" FontSize="11.5"
+                       Foreground="{StaticResource TextMutedBrush}" Opacity="0.75"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button x:Name="TitleBarMinimizeButton" Classes="caption"
+                        Click="OnTitleBarMinimizeButtonClick"
+                        ToolTip.Tip="最小化" AutomationProperties.Name="最小化"
+                        AutomationProperties.AutomationId="TitleBarMinimizeButton">
+                    <Path Width="13" Height="13" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.4" StrokeLineCap="Round" Data="M4,12 H20" />
+                </Button>
+                <Button x:Name="TitleBarMaximizeButton" Classes="caption"
+                        Click="OnTitleBarMaximizeButtonClick"
+                        ToolTip.Tip="最大化" AutomationProperties.Name="最大化"
+                        AutomationProperties.AutomationId="TitleBarMaximizeButton">
+                    <Panel>
+                        <Path x:Name="MaximizeIcon" Width="13" Height="13" Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.4" Data="M5,5 H19 V19 H5 Z" />
+                        <Path x:Name="RestoreIcon" Width="13" Height="13" Stretch="Uniform" IsVisible="False"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.4" Data="M7,8 V4 H20 V17 H16 M4,8 H16 V20 H4 Z" />
+                    </Panel>
+                </Button>
+                <Button x:Name="TitleBarCloseButton" Classes="caption caption-close"
+                        Click="OnTitleBarCloseButtonClick"
+                        ToolTip.Tip="关闭" AutomationProperties.Name="关闭"
+                        AutomationProperties.AutomationId="TitleBarCloseButton">
+                    <Path Width="13" Height="13" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.4" StrokeLineCap="Round" Data="M5,5 L19,19 M19,5 L5,19" />
+                </Button>
+            </StackPanel>
+            <Rectangle Grid.ColumnSpan="3" Height="1" VerticalAlignment="Bottom"
+                       Fill="{StaticResource BorderSubtleBrush}" IsHitTestVisible="False" />
+        </Grid>
 
-            <!-- 1. 48px 活动栏（纯矢量图标 + 当前项高亮 + 左侧指示条） -->
-            <Border Grid.Column="0" Background="{StaticResource SolarizedBase2Brush}" x:Name="ActivityBar">
-                <StackPanel Orientation="Vertical" Spacing="6" Margin="0,10,0,0">
-                    <Button x:Name="ActivityNotesButton" Width="44" Height="44" Padding="0"
-                            Background="Transparent" BorderThickness="0"
+        <Grid x:Name="MainShellGrid" Grid.Row="1" RowDefinitions="*,Auto" IsVisible="{Binding IsMainInterfaceVisible}">
+        <Grid x:Name="ShellColumnsGrid" Grid.Row="0">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="48" />
+            <ColumnDefinition Width="{Binding IsLeftPanelCollapsed, Converter={StaticResource BoolGridLengthConverter}, ConverterParameter=292}" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+            <!-- 1. 48px 活动栏 -->
+            <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" x:Name="ActivityBar">
+                <Grid RowDefinitions="*,Auto">
+                <StackPanel Orientation="Vertical" Spacing="8" Margin="0,12,0,0">
+                    <Button x:Name="ActivityNotesButton" Classes="activity"
                             HorizontalAlignment="Center"
                             Command="{Binding SelectNotesCommand}" ToolTip.Tip="笔记列表">
                         <Panel>
-                            <Border Width="3" Height="26" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                    Background="{StaticResource SolarizedBlueBrush}"
+                            <Border Width="3" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    Margin="-1,0,0,0" CornerRadius="0,2,2,0"
+                                    Background="{StaticResource AccentBrush}"
                                     IsVisible="{Binding IsNotesActive}" />
-                            <Path Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            <Path Width="21" Height="21" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                                   Data="M19,3H5C3.89,3 3,3.9 3,5V19C3,20.1 3.89,21 5,21H19C20.11,21 21,20.1 21,19V5C21,3.9 20.11,3 19,3M9,17H7V15H9V17M9,13H7V11H9V13M9,9H7V7H9V9M17,17H11V15H17V17M17,13H11V11H17V13M17,9H11V7H17V9Z"
-                                  Fill="{Binding IsNotesActive, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#586E75|#268BD2}" />
+                                  Fill="{Binding IsNotesActive, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TextMutedBrush|AccentBrush}" />
                         </Panel>
                     </Button>
 
-                    <Button x:Name="ActivityChatButton" Width="44" Height="44" Padding="0"
-                            Background="Transparent" BorderThickness="0"
+                    <Button x:Name="ActivityChatButton" Classes="activity"
                             HorizontalAlignment="Center"
                             Command="{Binding SelectChatCommand}" ToolTip.Tip="AI 问答">
                         <Panel>
-                            <Border Width="3" Height="26" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                    Background="{StaticResource SolarizedBlueBrush}"
+                            <Border Width="3" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    Margin="-1,0,0,0" CornerRadius="0,2,2,0"
+                                    Background="{StaticResource AccentBrush}"
                                     IsVisible="{Binding IsChatActive}" />
-                            <Path Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            <Path Width="21" Height="21" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                                   Data="M4,2H20A2,2 0 0,1 22,4V16A2,2 0 0,1 20,18H6L2,22V4A2,2 0 0,1 4,2Z"
-                                  Fill="{Binding IsChatActive, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#586E75|#268BD2}" />
+                                  Fill="{Binding IsChatActive, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TextMutedBrush|AccentBrush}" />
                         </Panel>
                     </Button>
 
-                    <Button x:Name="ActivityExpansionButton" Width="44" Height="44" Padding="0"
-                            Background="Transparent" BorderThickness="0"
+                    <Button x:Name="ActivityExpansionButton" Classes="activity"
                             HorizontalAlignment="Center"
                             Command="{Binding SelectExpansionCommand}" ToolTip.Tip="扩写">
                         <Panel>
-                            <Border Width="3" Height="26" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                    Background="{StaticResource SolarizedBlueBrush}"
+                            <Border Width="3" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                    Margin="-1,0,0,0" CornerRadius="0,2,2,0"
+                                    Background="{StaticResource AccentBrush}"
                                     IsVisible="{Binding IsExpansionActive}" />
-                            <Path Width="22" Height="22" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            <Path Width="21" Height="21" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                                   Data="M12,2L9,9L2,12L9,15L12,22L15,15L22,12L15,9L12,2Z"
-                                  Fill="{Binding IsExpansionActive, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#586E75|#268BD2}" />
+                                  Fill="{Binding IsExpansionActive, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TextMutedBrush|AccentBrush}" />
                         </Panel>
                     </Button>
                 </StackPanel>
+                <Button Grid.Row="1" x:Name="ExpandLeftPanelButton" Classes="activity"
+                        HorizontalAlignment="Center" Margin="0,0,0,12"
+                        IsVisible="{Binding IsLeftPanelCollapsed}"
+                        Command="{Binding ToggleLeftPanelCommand}"
+                        ToolTip.Tip="展开侧边栏 (Ctrl+B)" AutomationProperties.Name="展开侧边栏"
+                        AutomationProperties.AutomationId="ExpandLeftPanelButton">
+                    <Path Width="20" Height="20" Stretch="Uniform"
+                          Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8"
+                          StrokeLineCap="Round" StrokeJoin="Round"
+                          Data="M8,5 L15,12 L8,19 M14,5 L21,12 L14,19" />
+                </Button>
+                </Grid>
             </Border>
 
-            <!-- 2. 左侧三视图面板（会话内保持状态，顶部显示当前简体中文标题） -->
-            <Border Grid.Column="1" Background="{StaticResource SolarizedBase2Brush}"
-                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="0,0,1,0">
+            <!-- 2. 左侧三视图面板 -->
+            <Border Grid.Column="1" Background="{StaticResource SidebarBrush}" x:Name="LeftPanelBorder"
+                    MinWidth="0" ClipToBounds="True"
+                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,1,0">
                 <Grid RowDefinitions="Auto,*">
-                    <Border Padding="14,12,12,10" Background="{StaticResource SolarizedBase2Brush}">
-                        <TextBlock x:Name="LeftPanelTitleText" Text="{Binding LeftPanelTitle}" FontSize="16" FontWeight="SemiBold"
-                                   Foreground="{StaticResource SolarizedBase01Brush}" />
+                    <Border Padding="16,10,10,10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" x:Name="LeftPanelTitleText" Text="{Binding LeftPanelTitle}" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" x:Name="CollapseLeftPanelButton" Classes="ghost"
+                                    Width="28" Height="28" MinWidth="28" MinHeight="28" Padding="0"
+                                    Command="{Binding ToggleLeftPanelCommand}"
+                                    ToolTip.Tip="收起侧边栏 (Ctrl+B)" AutomationProperties.Name="收起侧边栏"
+                                    AutomationProperties.AutomationId="CollapseLeftPanelButton">
+                                <Path Width="15" Height="15" Stretch="Uniform"
+                                      Stroke="{StaticResource TextMutedBrush}" StrokeThickness="1.8"
+                                      StrokeLineCap="Round" StrokeJoin="Round"
+                                      Data="M10,5 L3,12 L10,19 M17,5 L10,12 L17,19" />
+                            </Button>
+                        </Grid>
                     </Border>
 
                     <Panel Grid.Row="1" x:Name="LeftPanelsHost">
-                        <!-- 笔记列表面板：非搜索列表容器 NotesListContainer 与 M3 搜索态共存 -->
-                        <StackPanel x:Name="NotesPanel" IsVisible="{Binding IsNotesPanelVisible}" Spacing="4" Margin="10">
-                            <StackPanel Spacing="5">
-                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                                    <TextBox Grid.Column="0" x:Name="NotesSearchBox" Text="{Binding NotesSearchInput, Mode=TwoWay}"
-                                             PlaceholderText="搜索文件名、正文或语义描述"
-                                             AutomationProperties.AutomationId="NotesSearchBox"
-                                             KeyDown="OnNotesSearchBoxKeyDown" />
-                                    <Button Grid.Column="1" x:Name="NotesSearchButton" Content="搜索"
-                                            Command="{Binding SearchPanel.SearchCommand}"
-                                            AutomationProperties.AutomationId="NotesSearchButton"
-                                            Padding="8,4" />
-                                    <Button Grid.Column="2" x:Name="NotesClearSearchButton" Content="清空"
-                                            Command="{Binding SearchPanel.ClearSearchCommand}"
-                                            AutomationProperties.AutomationId="NotesClearSearchButton"
-                                            Padding="8,4" />
-                                </Grid>
-                                <WrapPanel Orientation="Horizontal">
-                                    <Button x:Name="KeywordModeButton" Content="关键词"
-                                            Command="{Binding SearchPanel.SetSearchModeCommand}" CommandParameter="Keyword"
-                                            AutomationProperties.AutomationId="KeywordModeButton"
-                                            Padding="10,4" Margin="0,0,2,2" BorderThickness="0"
-                                            Background="{Binding SearchPanel.IsKeywordMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#268BD2}"
-                                            Foreground="{Binding SearchPanel.IsKeywordMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#586E75|#FDF6E3}" />
-                                    <Button x:Name="SemanticModeButton" Content="语义"
-                                            Command="{Binding SearchPanel.SetSearchModeCommand}" CommandParameter="Semantic"
-                                            AutomationProperties.AutomationId="SemanticModeButton"
-                                            Padding="10,4" Margin="0,0,6,2" BorderThickness="0"
-                                            Background="{Binding SearchPanel.IsSemanticMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#268BD2}"
-                                            Foreground="{Binding SearchPanel.IsSemanticMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#586E75|#FDF6E3}" />
-                                    <Button x:Name="RetrievalSettingsButton" Content="检索设置"
-                                            Command="{Binding SearchPanel.ToggleRetrievalSettingsCommand}"
-                                            AutomationProperties.AutomationId="RetrievalSettingsButton"
-                                            Padding="8,4" Margin="0,0,4,2" FontSize="12" />
-                                    <Button x:Name="CancelSearchButton" Content="取消搜索"
-                                            Command="{Binding SearchPanel.CancelSearchCommand}"
-                                            AutomationProperties.AutomationId="CancelSearchButton"
-                                            IsVisible="{Binding SearchPanel.IsCancelSearchVisible}"
-                                            Padding="8,4" Margin="0,0,0,2" FontSize="12" />
-                                </WrapPanel>
-                                <TextBlock Text="关键词 | 语义" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
+                        <!-- 笔记列表面板 -->
+                        <StackPanel x:Name="NotesPanel" IsVisible="{Binding IsNotesPanelVisible}" Spacing="0">
+                            <Grid Height="{Binding #LeftPanelsHost.Bounds.Height}" RowDefinitions="Auto,*">
+                                <StackPanel Grid.Row="0" Margin="12,0,12,6" Spacing="9">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                                        <TextBox Grid.Column="0" x:Name="NotesSearchBox" Text="{Binding NotesSearchInput, Mode=TwoWay}"
+                                                 PlaceholderText="搜索文件名或正文"
+                                                 AutomationProperties.AutomationId="NotesSearchBox"
+                                                 KeyDown="OnNotesSearchBoxKeyDown" />
+                                        <Button Grid.Column="1" x:Name="NotesSearchButton" Content="搜索"
+                                                Command="{Binding SearchPanel.SearchCommand}"
+                                                AutomationProperties.AutomationId="NotesSearchButton"
+                                                Padding="11,5" MinWidth="50" />
+                                        <Button Grid.Column="2" x:Name="NotesClearSearchButton" Content="清空"
+                                                Command="{Binding SearchPanel.ClearSearchCommand}"
+                                                AutomationProperties.AutomationId="NotesClearSearchButton"
+                                                Classes="ghost" Padding="8,5" />
+                                    </Grid>
 
-                                <!-- 检索设置弹层：与右上角设置页共享同一个 SettingsViewModel 与 ISettingsStore -->
-                                <Border x:Name="RetrievalSettingsPanel" IsVisible="{Binding SearchPanel.IsRetrievalSettingsOpen}"
-                                        Padding="8" Background="{StaticResource SolarizedBubbleFillBrush}"
-                                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4"
-                                        AutomationProperties.AutomationId="RetrievalSettingsPanel">
-                                    <StackPanel Spacing="6">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <TextBlock Text="Top-K：" VerticalAlignment="Center" FontSize="12" />
-                                            <TextBox x:Name="RetrievalTopKBox" Width="64" FontSize="12"
-                                                     Text="{Binding SearchPanel.Settings.TopKText, Mode=TwoWay}"
-                                                     AutomationProperties.AutomationId="RetrievalTopKBox" />
-                                        </StackPanel>
-                                        <CheckBox x:Name="RetrievalThresholdEnabledBox" Content="启用相似度阈值"
-                                                  IsChecked="{Binding SearchPanel.Settings.SimilarityThresholdEnabled, Mode=TwoWay}"
-                                                  AutomationProperties.AutomationId="RetrievalThresholdEnabledBox" FontSize="12" />
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <TextBlock Text="阈值：" VerticalAlignment="Center" FontSize="12" />
-                                            <TextBox x:Name="RetrievalThresholdBox" Width="80" FontSize="12"
-                                                     Text="{Binding SearchPanel.Settings.SimilarityThresholdText, Mode=TwoWay}"
-                                                     AutomationProperties.AutomationId="RetrievalThresholdBox" />
-                                        </StackPanel>
-                                        <TextBlock Text="{Binding SearchPanel.Settings.ThresholdRangeHint}" FontSize="11" TextWrapping="Wrap"
-                                                   Foreground="{StaticResource SolarizedBase1Brush}" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <WrapPanel Orientation="Horizontal">
+                                        <Border Background="{StaticResource SubtleFillBrush}" CornerRadius="8" Padding="2" Margin="0,0,4,0">
+                                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                                <Button x:Name="KeywordModeButton" Content="关键词"
+                                                        Command="{Binding SearchPanel.SetSearchModeCommand}" CommandParameter="Keyword"
+                                                        AutomationProperties.AutomationId="KeywordModeButton"
+                                                        Classes="segment" MinWidth="56"
+                                                        Background="{Binding SearchPanel.IsKeywordMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TransparentBrush|CardBrush}"
+                                                        Foreground="{Binding SearchPanel.IsKeywordMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TextBodyBrush|AccentBrush}" />
+                                                <Button x:Name="SemanticModeButton" Content="语义"
+                                                        Command="{Binding SearchPanel.SetSearchModeCommand}" CommandParameter="Semantic"
+                                                        AutomationProperties.AutomationId="SemanticModeButton"
+                                                        Classes="segment" MinWidth="48"
+                                                        Background="{Binding SearchPanel.IsSemanticMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TransparentBrush|CardBrush}"
+                                                        Foreground="{Binding SearchPanel.IsSemanticMode, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TextBodyBrush|AccentBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Button x:Name="RetrievalSettingsButton" Content="检索设置"
+                                                Command="{Binding SearchPanel.ToggleRetrievalSettingsCommand}"
+                                                AutomationProperties.AutomationId="RetrievalSettingsButton"
+                                                Padding="8,4" MinHeight="28" FontSize="12" Classes="ghost" Margin="0,0,4,2" />
+                                        <Button x:Name="CancelSearchButton" Content="取消搜索"
+                                                Command="{Binding SearchPanel.CancelSearchCommand}"
+                                                AutomationProperties.AutomationId="CancelSearchButton"
+                                                IsVisible="{Binding SearchPanel.IsCancelSearchVisible}"
+                                                Padding="8,4" MinHeight="28" FontSize="12" Classes="danger-ghost" Margin="0,0,0,2" />
+                                    </WrapPanel>
+
+                                    <Border x:Name="RetrievalSettingsPanel" IsVisible="{Binding SearchPanel.IsRetrievalSettingsOpen}"
+                                            Padding="12" Background="{StaticResource CardBrush}"
+                                            BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8"
+                                            AutomationProperties.AutomationId="RetrievalSettingsPanel">
+                                        <StackPanel Spacing="8">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="Top-K" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource TextBodyBrush}" Width="52" />
+                                                <TextBox x:Name="RetrievalTopKBox" Width="72" FontSize="12" MinHeight="30" Padding="8,4"
+                                                         Text="{Binding SearchPanel.Settings.TopKText, Mode=TwoWay}"
+                                                         AutomationProperties.AutomationId="RetrievalTopKBox" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="RetrievalThresholdEnabledBox" Content="启用相似度阈值"
+                                                      IsChecked="{Binding SearchPanel.Settings.SimilarityThresholdEnabled, Mode=TwoWay}"
+                                                      AutomationProperties.AutomationId="RetrievalThresholdEnabledBox" FontSize="12" />
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="阈值" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource TextBodyBrush}" Width="52" />
+                                                <TextBox x:Name="RetrievalThresholdBox" Width="88" FontSize="12" MinHeight="30" Padding="8,4"
+                                                         Text="{Binding SearchPanel.Settings.SimilarityThresholdText, Mode=TwoWay}"
+                                                         AutomationProperties.AutomationId="RetrievalThresholdBox" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding SearchPanel.Settings.ThresholdRangeHint}" FontSize="11" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource TextMutedBrush}" />
                                             <Button x:Name="RetrievalSettingsSaveButton" Content="应用检索设置"
                                                     Command="{Binding SearchPanel.Settings.SaveRetrievalSettingsCommand}"
                                                     AutomationProperties.AutomationId="RetrievalSettingsSaveButton"
-                                                    Padding="10,4" FontSize="12" Classes="accent" />
+                                                    Padding="10,4" FontSize="12" Classes="accent" HorizontalAlignment="Left" />
+                                            <TextBlock Text="{Binding SearchPanel.Settings.SaveStatusText}" FontSize="11" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource AccentBrush}" />
                                         </StackPanel>
-                                        <TextBlock Text="{Binding SearchPanel.Settings.SaveStatusText}" FontSize="11" TextWrapping="Wrap"
-                                                   Foreground="{StaticResource SolarizedBlueBrush}" />
+                                    </Border>
+
+                                    <TextBlock Text="{Binding SearchPanel.KeywordStatusText}" FontSize="11" TextWrapping="Wrap"
+                                               Margin="2,-4,2,0"
+                                               IsVisible="{Binding SearchPanel.KeywordResultsVisible}"
+                                               Foreground="{StaticResource TextMutedBrush}" />
+                                    <TextBlock x:Name="SemanticStatusTextBlock" Text="{Binding SearchPanel.SemanticStatusText}"
+                                               FontSize="11" TextWrapping="Wrap" IsVisible="{Binding SearchPanel.IsSemanticMode}"
+                                               Margin="2,-4,2,0"
+                                               Foreground="{StaticResource TextMutedBrush}" />
+
+                                    <StackPanel Spacing="6" Margin="0,2,0,0">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                            <TextBox Grid.Column="0" x:Name="NewNoteNameBox" Text="{Binding Workspace.Notes.NewNoteName, Mode=TwoWay}"
+                                                     AutomationProperties.AutomationId="NewNoteNameBox"
+                                                     PlaceholderText="输入文件名（自动补 .md）"
+                                                     FontSize="12.5" MinHeight="30" Padding="9,5"
+                                                     KeyDown="OnNewNoteNameBoxKeyDown" />
+                                            <Button Grid.Column="1" x:Name="NewNoteButton" Content="新建笔记" Command="{Binding Workspace.Notes.CreateNewNoteCommand}"
+                                                    AutomationProperties.AutomationId="NewNoteButton"
+                                                    Padding="10,4" MinHeight="30" FontSize="12" Classes="accent" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="{Binding Workspace.Notes.SelectedMonthDisplay}" FontSize="11.5"
+                                                       VerticalAlignment="Center"
+                                                       TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" />
+                                            <Button Grid.Column="1" x:Name="RefreshNotesButton" Content="刷新" Command="{Binding Workspace.Notes.RefreshNotesCommand}"
+                                                    Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost" />
+                                        </Grid>
                                     </StackPanel>
-                                </Border>
 
-                                <TextBlock Text="{Binding SearchPanel.KeywordStatusText}" FontSize="11" TextWrapping="Wrap"
-                                           IsVisible="{Binding SearchPanel.KeywordResultsVisible}"
-                                           Foreground="{StaticResource SolarizedBase01Brush}" />
-                                <TextBlock x:Name="SemanticStatusTextBlock" Text="{Binding SearchPanel.SemanticStatusText}"
-                                           FontSize="11" TextWrapping="Wrap" IsVisible="{Binding SearchPanel.IsSemanticMode}"
-                                           Foreground="{StaticResource SolarizedBase01Brush}" />
-                            </StackPanel>
-
-                            <StackPanel Spacing="5" Margin="0,6,0,0">
-                                <TextBox x:Name="NewNoteNameBox" Text="{Binding Workspace.Notes.NewNoteName, Mode=TwoWay}"
-                                         AutomationProperties.AutomationId="NewNoteNameBox"
-                                         PlaceholderText="输入文件名（自动补 .md）" />
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Button x:Name="NewNoteButton" Content="新建笔记" Command="{Binding Workspace.Notes.CreateNewNoteCommand}"
-                                            AutomationProperties.AutomationId="NewNoteButton"
-                                            Padding="10,4" Classes="accent" />
-                                    <Button x:Name="RefreshNotesButton" Content="刷新" Command="{Binding Workspace.Notes.RefreshNotesCommand}"
-                                            Padding="10,4" />
+                                    <Border Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource BorderSubtleBrush}"
+                                            BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,2,0,0">
+                                        <StackPanel Spacing="6">
+                                            <TextBox x:Name="RenameNoteNameBox" Text="{Binding Workspace.Notes.RenameInput, Mode=TwoWay}"
+                                                     AutomationProperties.AutomationId="RenameNoteNameBox"
+                                                     PlaceholderText="新文件名（重命名选中笔记）"
+                                                     FontSize="12" MinHeight="30" Padding="8,4" />
+                                            <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                                <Button Grid.Column="0" x:Name="RenameNoteButton" Content="重命名" Command="{Binding Workspace.Notes.RenameSelectedNoteCommand}"
+                                                        AutomationProperties.AutomationId="RenameNoteButton"
+                                                        Padding="8,4" MinHeight="30" FontSize="12" HorizontalAlignment="Stretch" />
+                                                <Button Grid.Column="1" x:Name="DeleteNoteButton" Content="删除" Command="{Binding Workspace.Notes.DeleteSelectedNoteCommand}"
+                                                        AutomationProperties.AutomationId="DeleteNoteButton"
+                                                        Classes="danger-ghost" Padding="8,4" MinHeight="30" FontSize="12" HorizontalAlignment="Stretch" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
-                                <TextBlock Text="{Binding Workspace.Notes.SelectedMonthDisplay}" FontSize="11"
-                                           TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase01Brush}" />
-                            </StackPanel>
 
-                            <StackPanel Spacing="5" Margin="0,4,0,2">
-                                <TextBox x:Name="RenameNoteNameBox" Text="{Binding Workspace.Notes.RenameInput, Mode=TwoWay}"
-                                         AutomationProperties.AutomationId="RenameNoteNameBox"
-                                         PlaceholderText="新文件名（重命名选中笔记）" />
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Button x:Name="RenameNoteButton" Content="重命名" Command="{Binding Workspace.Notes.RenameSelectedNoteCommand}"
-                                            AutomationProperties.AutomationId="RenameNoteButton"
-                                            Padding="10,4" />
-                                    <Button x:Name="DeleteNoteButton" Content="删除" Command="{Binding Workspace.Notes.DeleteSelectedNoteCommand}"
-                                            AutomationProperties.AutomationId="DeleteNoteButton"
-                                            Padding="10,4" />
-                                </StackPanel>
-                            </StackPanel>
-
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="320">
-                                <Grid x:Name="NotesListContainer" IsVisible="{Binding Workspace.Notes.IsNoteListContainerVisible}">
-                                    <ItemsControl x:Name="MonthGroupsItemsControl" ItemsSource="{Binding Workspace.Notes.MonthGroups}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:MonthGroupViewModel">
-                                                <StackPanel Margin="0,2,0,4">
-                                                    <Button Command="{Binding SelectMonthCommand}" HorizontalAlignment="Stretch"
-                                                            HorizontalContentAlignment="Left" Padding="8,4" BorderThickness="0"
-                                                            Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#FDF6E3|#D3E5F3}">
-                                                        <TextBlock Text="{Binding HeaderText}" FontWeight="SemiBold" FontSize="13"
-                                                                   Foreground="{StaticResource SolarizedBase01Brush}" />
-                                                    </Button>
-                                                    <ItemsControl ItemsSource="{Binding Notes}" Margin="10,1,0,0">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate x:DataType="vm:NoteListItemViewModel">
-                                                                <Button Command="{Binding OpenNoteCommand}" HorizontalAlignment="Stretch"
-                                                                        HorizontalContentAlignment="Left" Padding="8,4" Margin="0,1" BorderThickness="0"
-                                                                        Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}"
-                                                                        ToolTip.Tip="{Binding FileName}">
-                                                                    <TextBlock Text="{Binding FileName}" FontSize="13"
-                                                                               TextTrimming="CharacterEllipsis"
-                                                                               Foreground="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#657B83|#268BD2}" />
-                                                                </Button>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </Grid>
-                            </ScrollViewer>
-
-                            <!-- M3-4 关键词搜索结果列表 -->
-                            <Border x:Name="KeywordSearchResultsContainer" IsVisible="{Binding SearchPanel.KeywordResultsVisible}"
-                                    AutomationProperties.AutomationId="KeywordSearchResultsContainer">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="360">
-                                    <ItemsControl x:Name="KeywordResultsItemsControl" ItemsSource="{Binding SearchPanel.KeywordResults}"
-                                                  AutomationProperties.AutomationId="KeywordResultsItemsControl">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:KeywordResultItemViewModel">
-                                                <Button x:Name="KeywordResultOpenButton" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch"
-                                                        HorizontalContentAlignment="Left" Padding="8,6" Margin="0,2" BorderThickness="0"
-                                                        AutomationProperties.AutomationId="KeywordResultOpenButton"
-                                                        AutomationProperties.Name="{Binding FileName}"
-                                                        Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}">
-                                                    <StackPanel Spacing="2">
-                                                        <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="13"
-                                                                   Foreground="{StaticResource SolarizedBase01Brush}" TextWrapping="Wrap" />
-                                                        <TextBlock Text="{Binding Month}" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
-                                                        <TextBlock Text="{Binding Snippet}" FontSize="12" TextWrapping="Wrap"
-                                                                   Foreground="{StaticResource SolarizedBase00Brush}" />
-                                                    </StackPanel>
-                                                </Button>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                            </Border>
-
-                            <!-- M3-4 语义搜索结果列表与低分展开区 -->
-                            <Border x:Name="SemanticSearchResultsContainer" IsVisible="{Binding SearchPanel.SemanticResultsVisible}"
-                                    AutomationProperties.AutomationId="SemanticSearchResultsContainer">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="400">
-                                    <StackPanel Spacing="4">
-                                        <ItemsControl x:Name="SemanticMainResultsItemsControl" ItemsSource="{Binding SearchPanel.SemanticResults}"
-                                                      AutomationProperties.AutomationId="SemanticMainResultsItemsControl">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:SemanticResultItemViewModel">
-                                                    <Button x:Name="SemanticResultOpenButton" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch"
-                                                            HorizontalContentAlignment="Left" Padding="8,6" Margin="0,2" BorderThickness="0"
-                                                            AutomationProperties.AutomationId="SemanticResultOpenButton"
-                                                            AutomationProperties.Name="{Binding FileName}"
-                                                            Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}">
-                                                        <StackPanel Spacing="2">
-                                                            <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="13"
-                                                                       Foreground="{StaticResource SolarizedBase01Brush}" TextWrapping="Wrap" />
-                                                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                                                <TextBlock Text="{Binding Month}" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
-                                                                <TextBlock Text="{Binding ScoreText}" FontSize="11" Foreground="{StaticResource SolarizedBlueBrush}" />
-                                                            </StackPanel>
-                                                            <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap"
-                                                                       Foreground="{StaticResource SolarizedBase00Brush}" />
-                                                        </StackPanel>
-                                                    </Button>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-
-                                        <TextBlock x:Name="SemanticEmptyStateText" Text="{Binding SearchPanel.EmptyStateText}"
-                                                   IsVisible="{Binding SearchPanel.ShowSemanticEmptyState}"
-                                                   TextWrapping="Wrap" FontSize="13" Margin="4,8"
-                                                   AutomationProperties.AutomationId="SemanticEmptyStateText"
-                                                   Foreground="{StaticResource SolarizedBase01Brush}" />
-
-                                        <StackPanel IsVisible="{Binding SearchPanel.IsLowScoreSectionVisible}" Margin="0,4,0,0">
-                                            <Button x:Name="LowScoreToggleButton" Content="{Binding SearchPanel.LowScoreToggleText}"
-                                                    Command="{Binding SearchPanel.ToggleLowScoreResultsCommand}"
-                                                    AutomationProperties.AutomationId="LowScoreToggleButton"
-                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                    Padding="8,5" FontSize="12" Background="Transparent"
-                                                    Foreground="{StaticResource SolarizedBlueBrush}" />
-                                            <ItemsControl x:Name="SemanticLowScoreItemsControl" ItemsSource="{Binding SearchPanel.SemanticLowScoreResults}"
-                                                          IsVisible="{Binding SearchPanel.IsLowScoreExpanded}"
-                                                          AutomationProperties.AutomationId="SemanticLowScoreItemsControl">
+                                <Grid Grid.Row="1" Margin="12,0,12,10">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                  IsVisible="{Binding Workspace.Notes.IsNoteListContainerVisible}">
+                                        <Grid x:Name="NotesListContainer" IsVisible="{Binding Workspace.Notes.IsNoteListContainerVisible}">
+                                            <ItemsControl x:Name="MonthGroupsItemsControl" ItemsSource="{Binding Workspace.Notes.MonthGroups}">
                                                 <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:SemanticResultItemViewModel">
-                                                        <Button x:Name="SemanticLowScoreOpenButton" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch"
-                                                                HorizontalContentAlignment="Left" Padding="8,6" Margin="0,2" BorderThickness="0"
-                                                                AutomationProperties.AutomationId="SemanticLowScoreOpenButton"
+                                                    <DataTemplate x:DataType="vm:MonthGroupViewModel">
+                                                        <StackPanel Margin="0,2,0,6">
+                                                            <Button Command="{Binding SelectMonthCommand}" HorizontalAlignment="Stretch"
+                                                                    HorizontalContentAlignment="Left" Padding="10,6" MinHeight="32"
+                                                                    Classes="list-item" Margin="0,0,0,2"
+                                                                    AutomationProperties.Name="{Binding HeaderText}"
+                                                                    Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TransparentBrush|AccentSoftBrush}">
+                                                                <TextBlock Text="{Binding HeaderText}" FontWeight="SemiBold" FontSize="12.5"
+                                                                           Foreground="{StaticResource TextPrimaryBrush}" />
+                                                            </Button>
+                                                            <ItemsControl ItemsSource="{Binding Notes}" Margin="10,1,0,0">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="vm:NoteListItemViewModel">
+                                                                        <Button Command="{Binding OpenNoteCommand}" HorizontalAlignment="Stretch"
+                                                                                HorizontalContentAlignment="Left" Padding="10,6" MinHeight="32"
+                                                                                Margin="0,1" Classes="list-item"
+                                                                                AutomationProperties.Name="{Binding FileName}"
+                                                                                Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TransparentBrush|AccentSoftBrush}"
+                                                                                ToolTip.Tip="{Binding FileName}">
+                                                                            <TextBlock Text="{Binding FileName}" FontSize="13"
+                                                                                       TextTrimming="CharacterEllipsis"
+                                                                                       Foreground="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TextBodyBrush|AccentBrush}" />
+                                                                        </Button>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Grid>
+                                    </ScrollViewer>
+
+                                    <!-- 关键词搜索结果列表 -->
+                                    <Border x:Name="KeywordSearchResultsContainer" IsVisible="{Binding SearchPanel.KeywordResultsVisible}"
+                                            AutomationProperties.AutomationId="KeywordSearchResultsContainer">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl x:Name="KeywordResultsItemsControl" ItemsSource="{Binding SearchPanel.KeywordResults}"
+                                                          AutomationProperties.AutomationId="KeywordResultsItemsControl">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:KeywordResultItemViewModel">
+                                                        <Button x:Name="KeywordResultOpenButton" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Left" Padding="12,9" Margin="0,3" CornerRadius="8"
+                                                                BorderThickness="1"
+                                                                BorderBrush="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=BorderSubtleBrush|AccentBrush}"
+                                                                AutomationProperties.AutomationId="KeywordResultOpenButton"
                                                                 AutomationProperties.Name="{Binding FileName}"
-                                                                Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}">
-                                                            <StackPanel Spacing="2">
-                                                                <TextBlock Text="{Binding FileName}" FontSize="12"
-                                                                           Foreground="{StaticResource SolarizedBase01Brush}" TextWrapping="Wrap" />
-                                                                <TextBlock Text="{Binding ScoreText}" FontSize="11"
-                                                                           Foreground="{StaticResource SolarizedBlueBrush}" />
-                                                                <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap"
-                                                                           Foreground="{StaticResource SolarizedBase00Brush}" />
+                                                                Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=CardBrush|AccentSoftBrush}">
+                                                            <StackPanel Spacing="3">
+                                                                <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="13"
+                                                                           Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                                                                <TextBlock Text="{Binding Month}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                                                <TextBlock Text="{Binding Snippet}" FontSize="12" TextWrapping="Wrap" LineHeight="18"
+                                                                           Foreground="{StaticResource TextBodyBrush}" />
                                                             </StackPanel>
                                                         </Button>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
-                                        </StackPanel>
-                                    </StackPanel>
-                                </ScrollViewer>
-                            </Border>
+                                        </ScrollViewer>
+                                    </Border>
+
+                                    <!-- 语义搜索结果列表与低分展开区 -->
+                                    <Border x:Name="SemanticSearchResultsContainer" IsVisible="{Binding SearchPanel.SemanticResultsVisible}"
+                                            AutomationProperties.AutomationId="SemanticSearchResultsContainer">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                            <StackPanel Spacing="4">
+                                                <ItemsControl x:Name="SemanticMainResultsItemsControl" ItemsSource="{Binding SearchPanel.SemanticResults}"
+                                                              AutomationProperties.AutomationId="SemanticMainResultsItemsControl">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:SemanticResultItemViewModel">
+                                                            <Button x:Name="SemanticResultOpenButton" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch"
+                                                                    HorizontalContentAlignment="Left" Padding="12,9" Margin="0,3" CornerRadius="8"
+                                                                    BorderThickness="1"
+                                                                    BorderBrush="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=BorderSubtleBrush|AccentBrush}"
+                                                                    AutomationProperties.AutomationId="SemanticResultOpenButton"
+                                                                    AutomationProperties.Name="{Binding FileName}"
+                                                                    Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=CardBrush|AccentSoftBrush}">
+                                                                <StackPanel Spacing="4">
+                                                                    <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" FontSize="13"
+                                                                               Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                                        <TextBlock Text="{Binding Month}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                                                        <TextBlock Text="{Binding ScoreText}" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap" LineHeight="18"
+                                                                               Foreground="{StaticResource TextBodyBrush}" />
+                                                                </StackPanel>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+
+                                                <TextBlock x:Name="SemanticEmptyStateText" Text="{Binding SearchPanel.EmptyStateText}"
+                                                           IsVisible="{Binding SearchPanel.ShowSemanticEmptyState}"
+                                                           TextWrapping="Wrap" FontSize="13" Margin="6,12"
+                                                           AutomationProperties.AutomationId="SemanticEmptyStateText"
+                                                           Foreground="{StaticResource TextMutedBrush}" />
+
+                                                <StackPanel IsVisible="{Binding SearchPanel.IsLowScoreSectionVisible}" Margin="0,4,0,0">
+                                                    <Button x:Name="LowScoreToggleButton" Content="{Binding SearchPanel.LowScoreToggleText}"
+                                                            Command="{Binding SearchPanel.ToggleLowScoreResultsCommand}"
+                                                            AutomationProperties.AutomationId="LowScoreToggleButton"
+                                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                            Padding="8,6" FontSize="12" Classes="ghost"
+                                                            Foreground="{StaticResource AccentBrush}" />
+                                                    <ItemsControl x:Name="SemanticLowScoreItemsControl" ItemsSource="{Binding SearchPanel.SemanticLowScoreResults}"
+                                                                  IsVisible="{Binding SearchPanel.IsLowScoreExpanded}"
+                                                                  AutomationProperties.AutomationId="SemanticLowScoreItemsControl">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:SemanticResultItemViewModel">
+                                                                <Button x:Name="SemanticLowScoreOpenButton" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch"
+                                                                        HorizontalContentAlignment="Left" Padding="10,8" Margin="0,2" CornerRadius="8"
+                                                                        BorderThickness="1" BorderBrush="{StaticResource BorderSubtleBrush}"
+                                                                        Background="{StaticResource CardBrush}"
+                                                                        AutomationProperties.AutomationId="SemanticLowScoreOpenButton"
+                                                                        AutomationProperties.Name="{Binding FileName}">
+                                                                    <StackPanel Spacing="3">
+                                                                        <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="Medium"
+                                                                                   Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                                                                        <TextBlock Text="{Binding ScoreText}" FontSize="11"
+                                                                                   Foreground="{StaticResource AccentBrush}" />
+                                                                        <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap"
+                                                                                   Foreground="{StaticResource TextBodyBrush}" />
+                                                                    </StackPanel>
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
+                            </Grid>
                         </StackPanel>
 
                         <!-- AI 问答正式面板（M5） -->
                         <StackPanel x:Name="ChatPanel" IsVisible="{Binding IsChatPanelVisible}"
                                     Height="{Binding #LeftPanelsHost.Bounds.Height}">
                             <Grid RowDefinitions="Auto,*,Auto" Height="{Binding #LeftPanelsHost.Bounds.Height}">
-                                <Border Grid.Row="0" Padding="10,8,8,6" BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="0,0,0,1">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Grid.Column="0" Text="单会话问答（RAG 参考本地笔记）" FontSize="12" VerticalAlignment="Center"
-                                                   Foreground="{StaticResource SolarizedBase01Brush}" />
+                                <Border Grid.Row="0" Padding="12,8,12,10" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Grid.Column="0" Text="基于本地笔记的问答" FontSize="12" VerticalAlignment="Center"
+                                                   Foreground="{StaticResource TextMutedBrush}" />
                                         <Button Grid.Column="1" x:Name="QaClearChatButton" Content="清空/新对话"
-                                                Command="{Binding QaChat.ClearChatCommand}" IsEnabled="{Binding QaChat.CanInteract}" Padding="8,4" FontSize="12"
+                                                Command="{Binding QaChat.ClearChatCommand}" IsEnabled="{Binding QaChat.CanInteract}" Padding="8,3" MinHeight="28" FontSize="12"
+                                                Classes="ghost"
                                                 AutomationProperties.AutomationId="QaClearChatButton" />
                                     </Grid>
                                 </Border>
 
                                 <Grid Grid.Row="1" RowDefinitions="Auto,*">
-                                    <StackPanel Grid.Row="0" Margin="8,6,8,0" Spacing="4">
-                                        <Border IsVisible="{Binding QaChat.HasErrorText}" Background="#FDF6E3"
-                                                BorderBrush="#DC322F" BorderThickness="1" CornerRadius="4" Padding="8,5"
+                                    <StackPanel Grid.Row="0" Margin="10,8,10,0" Spacing="6">
+                                        <Border IsVisible="{Binding QaChat.HasErrorText}" Background="{StaticResource DangerSoftBrush}"
+                                                BorderBrush="{StaticResource DangerBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7"
                                                 AutomationProperties.AutomationId="QaErrorBanner">
-                                            <Grid ColumnDefinitions="*,Auto">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                                 <TextBlock Grid.Column="0" x:Name="QaChatErrorText" Text="{Binding QaChat.ErrorText}"
-                                                           TextWrapping="Wrap" FontSize="12" Foreground="#DC322F"
+                                                           TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DangerBrush}"
                                                            AutomationProperties.AutomationId="QaChatErrorText" />
-                                                <Button Grid.Column="1" Content="×" Padding="6,0" FontSize="11"
+                                                <Button Grid.Column="1" Content="×" Padding="6,0" MinHeight="22" FontSize="12" Classes="ghost"
                                                         Command="{Binding QaChat.ClearErrorCommand}" />
                                             </Grid>
                                         </Border>
-                                        <Border IsVisible="{Binding QaChat.HasNoticeText}" Background="{StaticResource SolarizedBase3Brush}"
-                                                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4"
+                                        <Border IsVisible="{Binding QaChat.HasNoticeText}" Background="{StaticResource CardBrush}"
+                                                BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7"
                                                 AutomationProperties.AutomationId="QaNoticeBanner">
                                             <TextBlock x:Name="QaChatNoticeText" Text="{Binding QaChat.NoticeText}" TextWrapping="Wrap"
-                                                       FontSize="12" Foreground="{StaticResource SolarizedBlueBrush}"
+                                                       FontSize="12" Foreground="{StaticResource AccentBrush}"
                                                        AutomationProperties.AutomationId="QaChatNoticeText" />
                                         </Border>
                                     </StackPanel>
 
-                                    <ScrollViewer Grid.Row="1" x:Name="QaMessagesScrollViewer" VerticalScrollBarVisibility="Auto" Margin="8,4,8,2">
+                                    <ScrollViewer Grid.Row="1" x:Name="QaMessagesScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="10,4,10,4">
                                         <ItemsControl x:Name="QaMessagesItemsControl" ItemsSource="{Binding QaChat.Messages}"
                                                       AutomationProperties.AutomationId="QaMessagesItemsControl">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:ChatMessageItemViewModel">
-                                                    <StackPanel Margin="0,3,0,6" Spacing="4">
-                                                        <Border IsVisible="{Binding IsUser}" Padding="8"
-                                                                Background="{StaticResource SolarizedBubbleFillBrush}"
-                                                                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
-                                                            <StackPanel Spacing="5">
-                                                                <Border IsVisible="{Binding HasQuotedText}" Padding="6" Background="{StaticResource SolarizedBase3Brush}"
-                                                                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
-                                                                    <StackPanel Spacing="3">
-                                                                        <TextBlock Text="{Binding QuotedSourceLabel}" FontSize="11" Foreground="{StaticResource SolarizedBlueBrush}" />
+                                                    <StackPanel Margin="0,4,0,8" Spacing="6">
+                                                        <Border IsVisible="{Binding IsUser}" Padding="12,10"
+                                                                Background="{StaticResource UserBubbleBrush}"
+                                                                BorderBrush="{StaticResource UserBubbleBorderBrush}" BorderThickness="1" CornerRadius="10">
+                                                            <StackPanel Spacing="8">
+                                                                <Border IsVisible="{Binding HasQuotedText}" Padding="8,6" Background="{StaticResource CanvasBrush}"
+                                                                        BorderBrush="{StaticResource UserBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
+                                                                    <StackPanel Spacing="4">
+                                                                        <TextBlock Text="{Binding QuotedSourceLabel}" FontSize="11" Foreground="{StaticResource AccentBrush}" />
                                                                         <SelectableTextBlock Background="Transparent" Text="{Binding QuotedText}" TextWrapping="Wrap" FontSize="12"
                                                                                              SelectionBrush="{StaticResource SolarizedSelectionBrush}" />
                                                                     </StackPanel>
                                                                 </Border>
-                                                                <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13"
-                                                                                     IsVisible="{Binding ShowNormalBody}" Foreground="{StaticResource SolarizedBase00Brush}"
+                                                                <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13.5"
+                                                                                     LineHeight="21"
+                                                                                     IsVisible="{Binding ShowNormalBody}" Foreground="{StaticResource TextPrimaryBrush}"
                                                                                      SelectionBrush="{StaticResource SolarizedSelectionBrush}"
                                                                                      AutomationProperties.AutomationId="QaUserMessageText" />
-                                                                <StackPanel IsVisible="{Binding ShowEditor}" Spacing="5">
+                                                                <StackPanel IsVisible="{Binding ShowEditor}" Spacing="8">
                                                                     <TextBox Text="{Binding EditDraft, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True"
-                                                                             MinHeight="54" AutomationProperties.AutomationId="QaEditInputBox" />
-                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                        <Button Content="确认" Command="{Binding ConfirmEditCommand}" IsEnabled="{Binding ActionButtonsEnabled}" Padding="10,3" FontSize="12" Classes="accent"
+                                                                             MinHeight="56" AutomationProperties.AutomationId="QaEditInputBox" />
+                                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                        <Button Content="确认" Command="{Binding ConfirmEditCommand}" IsEnabled="{Binding ActionButtonsEnabled}" Padding="12,4" FontSize="12" Classes="accent"
                                                                                 AutomationProperties.AutomationId="QaEditConfirmButton" />
-                                                                        <Button Content="取消" Command="{Binding CancelEditCommand}" Padding="10,3" FontSize="12"
+                                                                        <Button Content="取消" Command="{Binding CancelEditCommand}" Padding="12,4" FontSize="12" Classes="ghost"
                                                                                 AutomationProperties.AutomationId="QaEditCancelButton" />
                                                                     </StackPanel>
                                                                 </StackPanel>
                                                                 <Button Content="编辑" Command="{Binding BeginEditCommand}" IsEnabled="{Binding ActionButtonsEnabled}" IsVisible="{Binding ShowEditButton}"
-                                                                        HorizontalAlignment="Left" Padding="10,3" FontSize="12"
+                                                                        HorizontalAlignment="Left" Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost"
                                                                         AutomationProperties.AutomationId="QaEditButton" />
                                                             </StackPanel>
                                                         </Border>
 
-                                                        <StackPanel IsVisible="{Binding IsAssistant}" Spacing="4">
-                                                            <Border x:Name="QaAssistantBubbleBorder" Padding="8" Background="{StaticResource SolarizedBubbleFillBrush}"
-                                                                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6"
+                                                        <StackPanel IsVisible="{Binding IsAssistant}" Spacing="6">
+                                                            <Border x:Name="QaAssistantBubbleBorder" Padding="14,12" Background="{StaticResource CardBrush}"
+                                                                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10"
                                                                     AutomationProperties.AutomationId="QaAssistantBubble">
-                                                                <StackPanel Spacing="6">
-                                                                    <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13"
-                                                                                         Foreground="{StaticResource SolarizedBase00Brush}"
+                                                                <StackPanel Spacing="10">
+                                                                    <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13.5"
+                                                                                         LineHeight="21"
+                                                                                         Foreground="{StaticResource TextPrimaryBrush}"
                                                                                          SelectionBrush="{StaticResource SolarizedSelectionBrush}"
                                                                                          AutomationProperties.AutomationId="QaAssistantMessageText" />
-                                                                    <TextBlock Text="已停止" FontSize="11" Foreground="#DC322F" IsVisible="{Binding IsStopped}"
+                                                                    <TextBlock Text="已停止" FontSize="12" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding IsStopped}"
                                                                                AutomationProperties.AutomationId="QaStoppedBadge" />
                                                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                                                        <Button Content="复制" Command="{Binding CopyCommand}" Padding="12,3" FontSize="12"
+                                                                        <Button Content="复制" Command="{Binding CopyCommand}" Padding="10,3" MinHeight="28" FontSize="12"
                                                                                 AutomationProperties.AutomationId="QaCopyButton" />
-                                                                        <Button Content="重新生成" Command="{Binding RegenerateCommand}" IsEnabled="{Binding ActionButtonsEnabled}" Padding="12,3" FontSize="12"
+                                                                        <Button Content="重新生成" Command="{Binding RegenerateCommand}" IsEnabled="{Binding ActionButtonsEnabled}" Padding="10,3" MinHeight="28" FontSize="12"
                                                                                 AutomationProperties.AutomationId="QaRegenerateButton" />
                                                                     </StackPanel>
                                                                 </StackPanel>
                                                             </Border>
-                                                            <StackPanel IsVisible="{Binding HasReferences}" Spacing="2" Margin="2,0,0,0">
-                                                                <TextBlock Text="参考来源（点击打开并定位）：" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
+                                                            <StackPanel IsVisible="{Binding HasReferences}" Spacing="4" Margin="2,0,0,0">
+                                                                <TextBlock Text="参考来源（点击定位原文）" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="2,0,0,2" />
                                                                 <ItemsControl ItemsSource="{Binding References}">
                                                                     <ItemsControl.ItemTemplate>
                                                                         <DataTemplate x:DataType="vm:ChatReferenceItemViewModel">
                                                                             <Button Content="{Binding DisplayLabel}" Command="{Binding OpenCommand}"
                                                                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                                                    Padding="6,4" Margin="0,1" FontSize="11" BorderThickness="1"
+                                                                                    Padding="8,5" Margin="0,1" MinHeight="28" FontSize="12" BorderThickness="1"
+                                                                                    Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderSubtleBrush}"
+                                                                                    CornerRadius="6" Foreground="{StaticResource TextBodyBrush}"
                                                                                     AutomationProperties.AutomationId="QaReferenceOpenButton" />
                                                                         </DataTemplate>
                                                                     </ItemsControl.ItemTemplate>
@@ -447,21 +579,23 @@
                                     </ScrollViewer>
                                 </Grid>
 
-                                <StackPanel Grid.Row="2" Margin="8,4,8,8" Spacing="6">
-                                    <TextBox x:Name="ChatInputBox" Text="{Binding QaChat.InputPrompt, Mode=TwoWay}"
-                                             PlaceholderText="输入问题（支持多轮上下文与本地参考检索）" AcceptsReturn="True"
-                                             TextWrapping="Wrap" MinHeight="64" MaxHeight="140"
-                                             AutomationProperties.AutomationId="ChatInputBox" />
-                                    <Grid>
-                                        <Button x:Name="QaSendButton" Content="发送" Command="{Binding QaChat.SendCommand}"
-                                                IsVisible="{Binding QaChat.IsNotGenerating}" HorizontalAlignment="Stretch"
-                                                Padding="10,6" Classes="accent" AutomationProperties.AutomationId="QaSendButton" />
-                                        <Button x:Name="QaStopButton" Content="停止生成" Command="{Binding QaChat.StopGenerationCommand}"
-                                                IsVisible="{Binding QaChat.IsGenerating}" HorizontalAlignment="Stretch"
-                                                Padding="10,6" Background="#DC322F" Foreground="#FDF6E3"
-                                                AutomationProperties.AutomationId="QaStopButton" />
-                                    </Grid>
-                                </StackPanel>
+                                <Border Grid.Row="2" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+                                    <StackPanel Margin="12,10,12,12" Spacing="8">
+                                        <TextBox x:Name="ChatInputBox" Text="{Binding QaChat.InputPrompt, Mode=TwoWay}"
+                                                 PlaceholderText="输入问题（Enter 换行）" AcceptsReturn="True"
+                                                 TextWrapping="Wrap" MinHeight="64" MaxHeight="140"
+                                                 AutomationProperties.AutomationId="ChatInputBox" />
+                                        <Grid>
+                                            <Button x:Name="QaSendButton" Content="发送" Command="{Binding QaChat.SendCommand}"
+                                                    IsVisible="{Binding QaChat.IsNotGenerating}" HorizontalAlignment="Stretch"
+                                                    Padding="10,6" CornerRadius="8" Classes="accent" AutomationProperties.AutomationId="QaSendButton" />
+                                            <Button x:Name="QaStopButton" Content="停止生成" Command="{Binding QaChat.StopGenerationCommand}"
+                                                    IsVisible="{Binding QaChat.IsGenerating}" HorizontalAlignment="Stretch"
+                                                    Padding="10,6" CornerRadius="8" BorderThickness="0" Background="{StaticResource DangerBrush}" Foreground="{StaticResource CardBrush}"
+                                                    AutomationProperties.AutomationId="QaStopButton" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
                             </Grid>
                         </StackPanel>
 
@@ -469,107 +603,112 @@
                         <StackPanel x:Name="ExpansionPanel" IsVisible="{Binding IsExpansionPanelVisible}"
                                     Height="{Binding #LeftPanelsHost.Bounds.Height}">
                             <Grid RowDefinitions="Auto,*,Auto" Height="{Binding #LeftPanelsHost.Bounds.Height}">
-                                <Border Grid.Row="0" Padding="10,8,8,6" BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="0,0,0,1">
+                                <Border Grid.Row="0" Padding="12,8,12,8" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                         <CheckBox Grid.Column="0" Content="参考本地笔记" IsChecked="{Binding ExpansionChat.ReferenceNotesEnabled, Mode=TwoWay}"
                                                   VerticalAlignment="Center" FontSize="12" x:Name="ReferenceNotesToggle"
                                                   AutomationProperties.AutomationId="ReferenceNotesToggle" />
                                         <Button Grid.Column="1" x:Name="ExpansionNewChatButton" Content="新对话"
-                                                Command="{Binding ExpansionChat.NewConversationCommand}" IsEnabled="{Binding ExpansionChat.CanInteract}" Padding="10,4" FontSize="12"
+                                                Command="{Binding ExpansionChat.NewConversationCommand}" IsEnabled="{Binding ExpansionChat.CanInteract}" Padding="10,4" MinHeight="28" FontSize="12"
+                                                Classes="ghost"
                                                 AutomationProperties.AutomationId="ExpansionNewChatButton" />
                                     </Grid>
                                 </Border>
 
                                 <Grid Grid.Row="1" RowDefinitions="Auto,*">
-                                    <StackPanel Grid.Row="0" Margin="8,6,8,0" Spacing="4">
-                                        <Border IsVisible="{Binding ExpansionChat.HasErrorText}" Background="#FDF6E3"
-                                                BorderBrush="#DC322F" BorderThickness="1" CornerRadius="4" Padding="8,5"
+                                    <StackPanel Grid.Row="0" Margin="10,8,10,0" Spacing="6">
+                                        <Border IsVisible="{Binding ExpansionChat.HasErrorText}" Background="{StaticResource DangerSoftBrush}"
+                                                BorderBrush="{StaticResource DangerBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7"
                                                 AutomationProperties.AutomationId="ExpansionErrorBanner">
-                                            <Grid ColumnDefinitions="*,Auto">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                                 <TextBlock Grid.Column="0" x:Name="ExpansionChatErrorText" Text="{Binding ExpansionChat.ErrorText}"
-                                                           TextWrapping="Wrap" FontSize="12" Foreground="#DC322F"
+                                                           TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource DangerBrush}"
                                                            AutomationProperties.AutomationId="ExpansionChatErrorText" />
-                                                <Button Grid.Column="1" Content="×" Padding="6,0" FontSize="11"
+                                                <Button Grid.Column="1" Content="×" Padding="6,0" MinHeight="22" FontSize="12" Classes="ghost"
                                                         Command="{Binding ExpansionChat.ClearErrorCommand}" />
                                             </Grid>
                                         </Border>
-                                        <Border IsVisible="{Binding ExpansionChat.HasNoticeText}" Background="{StaticResource SolarizedBase3Brush}"
-                                                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8,4"
+                                        <Border IsVisible="{Binding ExpansionChat.HasNoticeText}" Background="{StaticResource CardBrush}"
+                                                BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7"
                                                 AutomationProperties.AutomationId="ExpansionNoticeBanner">
                                             <TextBlock x:Name="ExpansionChatNoticeText" Text="{Binding ExpansionChat.NoticeText}" TextWrapping="Wrap"
-                                                       FontSize="12" Foreground="{StaticResource SolarizedBlueBrush}"
+                                                       FontSize="12" Foreground="{StaticResource AccentBrush}"
                                                        AutomationProperties.AutomationId="ExpansionChatNoticeText" />
                                         </Border>
                                     </StackPanel>
 
-                                    <ScrollViewer Grid.Row="1" x:Name="ExpansionMessagesScrollViewer" VerticalScrollBarVisibility="Auto" Margin="8,4,8,2">
+                                    <ScrollViewer Grid.Row="1" x:Name="ExpansionMessagesScrollViewer" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="10,4,10,4">
                                         <ItemsControl x:Name="ExpansionMessagesItemsControl" ItemsSource="{Binding ExpansionChat.Messages}"
                                                       AutomationProperties.AutomationId="ExpansionMessagesItemsControl">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:ChatMessageItemViewModel">
-                                                    <StackPanel Margin="0,3,0,6" Spacing="4">
-                                                        <Border IsVisible="{Binding IsUser}" Padding="8"
-                                                                Background="{StaticResource SolarizedBubbleFillBrush}"
-                                                                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
-                                                            <StackPanel Spacing="5">
-                                                                <Border IsVisible="{Binding HasQuotedText}" Padding="6" Background="{StaticResource SolarizedBase3Brush}"
-                                                                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
-                                                                    <StackPanel Spacing="3">
-                                                                        <TextBlock Text="{Binding QuotedSourceLabel}" FontSize="11" Foreground="{StaticResource SolarizedBlueBrush}" />
+                                                    <StackPanel Margin="0,4,0,8" Spacing="6">
+                                                        <Border IsVisible="{Binding IsUser}" Padding="12,10"
+                                                                Background="{StaticResource UserBubbleBrush}"
+                                                                BorderBrush="{StaticResource UserBubbleBorderBrush}" BorderThickness="1" CornerRadius="10">
+                                                            <StackPanel Spacing="8">
+                                                                <Border IsVisible="{Binding HasQuotedText}" Padding="8,6" Background="{StaticResource CanvasBrush}"
+                                                                        BorderBrush="{StaticResource UserBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
+                                                                    <StackPanel Spacing="4">
+                                                                        <TextBlock Text="{Binding QuotedSourceLabel}" FontSize="11" Foreground="{StaticResource AccentBrush}" />
                                                                         <SelectableTextBlock Background="Transparent" Text="{Binding QuotedText}" TextWrapping="Wrap" FontSize="12"
                                                                                              SelectionBrush="{StaticResource SolarizedSelectionBrush}" />
                                                                     </StackPanel>
                                                                 </Border>
-                                                                <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13"
-                                                                                     IsVisible="{Binding ShowNormalBody}" Foreground="{StaticResource SolarizedBase00Brush}"
+                                                                <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13.5"
+                                                                                     LineHeight="21"
+                                                                                     IsVisible="{Binding ShowNormalBody}" Foreground="{StaticResource TextPrimaryBrush}"
                                                                                      SelectionBrush="{StaticResource SolarizedSelectionBrush}"
                                                                                      AutomationProperties.AutomationId="ExpansionUserMessageText" />
-                                                                <StackPanel IsVisible="{Binding ShowEditor}" Spacing="5">
+                                                                <StackPanel IsVisible="{Binding ShowEditor}" Spacing="8">
                                                                     <TextBox Text="{Binding EditDraft, Mode=TwoWay}" TextWrapping="Wrap" AcceptsReturn="True"
-                                                                             MinHeight="54" AutomationProperties.AutomationId="ExpansionEditInputBox" />
-                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                        <Button Content="确认" Command="{Binding ConfirmEditCommand}" IsEnabled="{Binding ActionButtonsEnabled}" Padding="10,3" FontSize="12" Classes="accent"
+                                                                             MinHeight="56" AutomationProperties.AutomationId="ExpansionEditInputBox" />
+                                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                        <Button Content="确认" Command="{Binding ConfirmEditCommand}" IsEnabled="{Binding ActionButtonsEnabled}" Padding="12,4" FontSize="12" Classes="accent"
                                                                                 AutomationProperties.AutomationId="ExpansionEditConfirmButton" />
-                                                                        <Button Content="取消" Command="{Binding CancelEditCommand}" Padding="10,3" FontSize="12"
+                                                                        <Button Content="取消" Command="{Binding CancelEditCommand}" Padding="12,4" FontSize="12" Classes="ghost"
                                                                                 AutomationProperties.AutomationId="ExpansionEditCancelButton" />
                                                                     </StackPanel>
                                                                 </StackPanel>
                                                                 <Button Content="编辑" Command="{Binding BeginEditCommand}" IsEnabled="{Binding ActionButtonsEnabled}" IsVisible="{Binding ShowEditButton}"
-                                                                        HorizontalAlignment="Left" Padding="10,3" FontSize="12"
+                                                                        HorizontalAlignment="Left" Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost"
                                                                         AutomationProperties.AutomationId="ExpansionEditButton" />
                                                             </StackPanel>
                                                         </Border>
 
-                                                        <StackPanel IsVisible="{Binding IsAssistant}" Spacing="4">
-                                                            <Border x:Name="ExpansionAssistantBubbleBorder" Padding="8" Background="{StaticResource SolarizedBubbleFillBrush}"
-                                                                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6"
+                                                        <StackPanel IsVisible="{Binding IsAssistant}" Spacing="6">
+                                                            <Border x:Name="ExpansionAssistantBubbleBorder" Padding="14,12" Background="{StaticResource CardBrush}"
+                                                                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10"
                                                                     AutomationProperties.AutomationId="ExpansionAssistantBubble">
-                                                                <StackPanel Spacing="6">
-                                                                    <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13"
-                                                                                         Foreground="{StaticResource SolarizedBase00Brush}"
+                                                                <StackPanel Spacing="10">
+                                                                    <SelectableTextBlock Background="Transparent" Text="{Binding Content}" TextWrapping="Wrap" FontSize="13.5"
+                                                                                         LineHeight="21"
+                                                                                         Foreground="{StaticResource TextPrimaryBrush}"
                                                                                          SelectionBrush="{StaticResource SolarizedSelectionBrush}"
                                                                                          AutomationProperties.AutomationId="ExpansionAssistantMessageText" />
-                                                                    <TextBlock Text="已停止" FontSize="11" Foreground="#DC322F" IsVisible="{Binding IsStopped}"
+                                                                    <TextBlock Text="已停止" FontSize="12" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding IsStopped}"
                                                                                AutomationProperties.AutomationId="ExpansionStoppedBadge" />
-                                                                    <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                        <Button Content="插入到光标后" Command="{Binding InsertCommand}" Padding="6,3" FontSize="11"
+                                                                    <WrapPanel Orientation="Horizontal">
+                                                                        <Button Content="插入到光标后" Command="{Binding InsertCommand}" Padding="8,3" MinHeight="28" FontSize="11.5" Margin="0,0,4,4"
                                                                                 AutomationProperties.AutomationId="ExpansionInsertButton" />
-                                                                        <Button Content="替换选中内容" Command="{Binding ReplaceSelectedCommand}" IsEnabled="{Binding CanReplaceSelected}" Padding="6,3" FontSize="11"
+                                                                        <Button Content="替换选中内容" Command="{Binding ReplaceSelectedCommand}" IsEnabled="{Binding CanReplaceSelected}" Padding="8,3" MinHeight="28" FontSize="11.5" Margin="0,0,4,4"
                                                                                 ToolTip.Tip="{Binding ReplaceButtonToolTip}"
                                                                                 AutomationProperties.AutomationId="ExpansionReplaceButton" />
-                                                                        <Button Content="复制 Markdown" Command="{Binding CopyCommand}" Padding="6,3" FontSize="11"
+                                                                        <Button Content="复制 Markdown" Command="{Binding CopyCommand}" Padding="8,3" MinHeight="28" FontSize="11.5" Margin="0,0,0,4"
                                                                                 AutomationProperties.AutomationId="ExpansionCopyButton" />
-                                                                    </StackPanel>
+                                                                    </WrapPanel>
                                                                 </StackPanel>
                                                             </Border>
-                                                            <StackPanel IsVisible="{Binding HasReferences}" Spacing="2" Margin="2,0,0,0">
-                                                                <TextBlock Text="本轮生效参考（点击打开并定位）：" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
+                                                            <StackPanel IsVisible="{Binding HasReferences}" Spacing="4" Margin="2,0,0,0">
+                                                                <TextBlock Text="本轮生效参考（点击定位原文）" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="2,0,0,2" />
                                                                 <ItemsControl ItemsSource="{Binding References}">
                                                                     <ItemsControl.ItemTemplate>
                                                                         <DataTemplate x:DataType="vm:ChatReferenceItemViewModel">
                                                                             <Button Content="{Binding DisplayLabel}" Command="{Binding OpenCommand}"
                                                                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                                                                    Padding="6,4" Margin="0,1" FontSize="11" BorderThickness="1"
+                                                                                    Padding="8,5" Margin="0,1" MinHeight="28" FontSize="12" BorderThickness="1"
+                                                                                    Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderSubtleBrush}"
+                                                                                    CornerRadius="6" Foreground="{StaticResource TextBodyBrush}"
                                                                                     AutomationProperties.AutomationId="ExpansionReferenceOpenButton" />
                                                                         </DataTemplate>
                                                                     </ItemsControl.ItemTemplate>
@@ -583,64 +722,78 @@
                                     </ScrollViewer>
                                 </Grid>
 
-                                <StackPanel Grid.Row="2" Margin="8,4,8,8" Spacing="5">
-                                    <TextBlock Text="{Binding ExpansionChat.SourceSummaryLabel}" FontSize="11" TextWrapping="Wrap"
-                                               Foreground="{StaticResource SolarizedBase1Brush}" />
-                                    <TextBlock x:Name="ExpansionQuoteDisabledHint" Text="{Binding ExpansionChat.QuoteDisabledHint}"
-                                               IsVisible="{Binding ExpansionChat.ShowQuoteDisabledHint}" FontSize="11" TextWrapping="Wrap"
-                                               Foreground="{StaticResource SolarizedCyanBrush}" AutomationProperties.AutomationId="ExpansionQuoteDisabledHint" />
-                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Grid.Row="2" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+                                    <StackPanel Margin="12,8,12,12" Spacing="6">
+                                        <TextBlock Text="{Binding ExpansionChat.SourceSummaryLabel}" FontSize="11.5" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource TextMutedBrush}" />
+                                        <TextBlock x:Name="ExpansionQuoteDisabledHint" Text="{Binding ExpansionChat.QuoteDisabledHint}"
+                                                   IsVisible="{Binding ExpansionChat.ShowQuoteDisabledHint}" FontSize="11.5" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource SolarizedCyanBrush}" AutomationProperties.AutomationId="ExpansionQuoteDisabledHint" />
                                         <Button x:Name="QuoteCurrentSelectionButton" Content="引用当前选区"
                                                 Command="{Binding ExpansionChat.QuoteCurrentSelectionCommand}" IsEnabled="{Binding ExpansionChat.CanQuoteSelection}"
-                                                Padding="10,4" FontSize="12" AutomationProperties.AutomationId="QuoteCurrentSelectionButton" />
-                                    </StackPanel>
-                                    <Border IsVisible="{Binding ExpansionChat.HasDraftQuoteCard}" x:Name="DraftQuoteCard"
-                                            Padding="6" Background="{StaticResource SolarizedBubbleFillBrush}"
-                                            BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4"
-                                            AutomationProperties.AutomationId="DraftQuoteCard">
-                                        <StackPanel Spacing="4">
-                                            <TextBlock Text="{Binding ExpansionChat.DraftSourceHeaderText}" FontSize="11" TextWrapping="Wrap"
-                                                       Foreground="{StaticResource SolarizedBlueBrush}" />
-                                            <SelectableTextBlock Background="Transparent" Text="{Binding ExpansionChat.DraftQuotedText}" TextWrapping="Wrap" FontSize="12"
-                                                                 SelectionBrush="{StaticResource SolarizedSelectionBrush}" AutomationProperties.AutomationId="DraftQuoteTextBlock" />
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <Button Content="重新引用" Command="{Binding ExpansionChat.RequoteSelectionCommand}"
-                                                        Padding="8,3" FontSize="11" AutomationProperties.AutomationId="RequoteSelectionButton" />
-                                                <Button Content="清除引用" Command="{Binding ExpansionChat.ClearDraftQuoteCommand}"
-                                                        Padding="8,3" FontSize="11" AutomationProperties.AutomationId="ClearDraftQuoteButton" />
+                                                HorizontalAlignment="Left" Padding="10,4" MinHeight="30" FontSize="12" Classes="ghost"
+                                                AutomationProperties.AutomationId="QuoteCurrentSelectionButton" />
+                                        <Border IsVisible="{Binding ExpansionChat.HasDraftQuoteCard}" x:Name="DraftQuoteCard"
+                                                Padding="10,8" Background="{StaticResource CardBrush}"
+                                                BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8"
+                                                AutomationProperties.AutomationId="DraftQuoteCard">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="{Binding ExpansionChat.DraftSourceHeaderText}" FontSize="11.5" TextWrapping="Wrap"
+                                                           Foreground="{StaticResource AccentBrush}" />
+                                                <SelectableTextBlock Background="Transparent" Text="{Binding ExpansionChat.DraftQuotedText}" TextWrapping="Wrap" FontSize="12"
+                                                                     SelectionBrush="{StaticResource SolarizedSelectionBrush}" AutomationProperties.AutomationId="DraftQuoteTextBlock" />
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <Button Content="重新引用" Command="{Binding ExpansionChat.RequoteSelectionCommand}"
+                                                            Padding="8,3" MinHeight="26" FontSize="11" Classes="ghost" AutomationProperties.AutomationId="RequoteSelectionButton" />
+                                                    <Button Content="清除引用" Command="{Binding ExpansionChat.ClearDraftQuoteCommand}"
+                                                            Padding="8,3" MinHeight="26" FontSize="11" Classes="ghost" AutomationProperties.AutomationId="ClearDraftQuoteButton" />
+                                                </StackPanel>
                                             </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-                                    <TextBox x:Name="ExpansionInputBox" Text="{Binding ExpansionChat.InputPrompt, Mode=TwoWay}"
-                                             PlaceholderText="输入扩写要求或追问内容" AcceptsReturn="True" TextWrapping="Wrap"
-                                             MinHeight="68" MaxHeight="130" AutomationProperties.AutomationId="ExpansionInputBox" />
-                                    <Grid>
-                                        <Button x:Name="ExpansionSendButton" Content="发送" Command="{Binding ExpansionChat.SendCommand}"
-                                                IsVisible="{Binding ExpansionChat.IsNotGenerating}" HorizontalAlignment="Stretch"
-                                                Padding="10,6" Classes="accent" AutomationProperties.AutomationId="ExpansionSendButton" />
-                                        <Button x:Name="ExpansionStopButton" Content="停止生成" Command="{Binding ExpansionChat.StopGenerationCommand}"
-                                                IsVisible="{Binding ExpansionChat.IsGenerating}" HorizontalAlignment="Stretch"
-                                                Padding="10,6" Background="#DC322F" Foreground="#FDF6E3"
-                                                AutomationProperties.AutomationId="ExpansionStopButton" />
-                                    </Grid>
-                                </StackPanel>
+                                        </Border>
+                                        <TextBox x:Name="ExpansionInputBox" Text="{Binding ExpansionChat.InputPrompt, Mode=TwoWay}"
+                                                 PlaceholderText="输入扩写要求或追问内容" AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MinHeight="64" MaxHeight="130" AutomationProperties.AutomationId="ExpansionInputBox" />
+                                        <Grid>
+                                            <Button x:Name="ExpansionSendButton" Content="发送" Command="{Binding ExpansionChat.SendCommand}"
+                                                    IsVisible="{Binding ExpansionChat.IsNotGenerating}" HorizontalAlignment="Stretch"
+                                                    Padding="10,6" CornerRadius="8" Classes="accent" AutomationProperties.AutomationId="ExpansionSendButton" />
+                                            <Button x:Name="ExpansionStopButton" Content="停止生成" Command="{Binding ExpansionChat.StopGenerationCommand}"
+                                                    IsVisible="{Binding ExpansionChat.IsGenerating}" HorizontalAlignment="Stretch"
+                                                    Padding="10,6" CornerRadius="8" BorderThickness="0" Background="{StaticResource DangerBrush}" Foreground="{StaticResource CardBrush}"
+                                                    AutomationProperties.AutomationId="ExpansionStopButton" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
                             </Grid>
                         </StackPanel>
                     </Panel>
                 </Grid>
             </Border>
 
-            <!-- 3. 常驻编辑器工作区（切换左侧视图不卸载/不重建） -->
-            <Border Grid.Column="2" x:Name="EditorWorkspaceHost" Background="{StaticResource SolarizedBase3Brush}">
+            <!-- 3. 常驻编辑器工作区 -->
+            <Border Grid.Column="2" x:Name="EditorWorkspaceHost" Background="{StaticResource CanvasBrush}">
                 <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
 
-                    <!-- 右上角：激活档案占位下拉 + 设置按钮 -->
-                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,8,12,4">
-                        <TextBlock Grid.Column="0" Text="笔记编辑工作区（纯 Markdown，仅手动保存正文）"
-                                   FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource SolarizedBase01Brush}"
-                                   VerticalAlignment="Center" />
+                    <!-- 顶栏：文档标题 + 激活档案 + 设置 -->
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="14,10,18,6">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button x:Name="ToggleLeftPanelButton" Classes="tool" Width="30" Height="30" MinHeight="30"
+                                    Margin="0,0,2,0" Command="{Binding ToggleLeftPanelCommand}"
+                                    ToolTip.Tip="显示/隐藏侧边栏 (Ctrl+B)" AutomationProperties.Name="切换侧边栏"
+                                    AutomationProperties.AutomationId="ToggleLeftPanelButton">
+                                <Path Width="16" Height="16" Stretch="Uniform"
+                                      Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.6"
+                                      Data="M4,4.5 H20 C20.83,4.5 21.5,5.17 21.5,6 V18 C21.5,18.83 20.83,19.5 20,19.5 H4 C3.17,19.5 2.5,18.83 2.5,18 V6 C2.5,5.17 3.17,4.5 4,4.5 Z M9,4.5 V19.5" />
+                            </Button>
+                            <TextBlock Text="笔记工作区" FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="/" FontSize="12.5" Foreground="{StaticResource BorderStrongBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Workspace.SelectedTab.Title}" FontSize="14" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="420"
+                                       Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                            <ComboBox x:Name="ActiveProfileComboBox" Width="210"
+                            <ComboBox x:Name="ActiveProfileComboBox" Width="200" MinHeight="30"
+                                      VerticalAlignment="Center"
                                       ItemsSource="{Binding Settings.ProfileItems}"
                                       PlaceholderText="无激活档案"
                                       SelectionChanged="OnActiveProfileComboBoxSelectionChanged"
@@ -653,77 +806,130 @@
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
                             <Button x:Name="OpenSettingsButton" Content="设置" Command="{Binding OpenSettingsCommand}"
-                                    Padding="14,5" MinWidth="64" />
+                                    AutomationProperties.AutomationId="OpenSettingsButton"
+                                    Padding="14,4" MinHeight="30" MinWidth="64" />
                         </StackPanel>
                     </Grid>
 
-                    <!-- 草稿恢复非阻塞提示条（不弹模态框、不自动合并） -->
+                    <!-- 草稿恢复非阻塞提示条 -->
                     <Border Grid.Row="1" x:Name="DraftRestoreNoticeBanner"
                             IsVisible="{Binding Workspace.HasRestoreNotice}"
-                            Background="{StaticResource SolarizedBase2Brush}"
-                            BorderBrush="{StaticResource SolarizedBlueBrush}" BorderThickness="0,0,0,1"
-                            Padding="10,6" Margin="8,0,8,2">
+                            Background="{StaticResource AccentSoftBrush}"
+                            BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" CornerRadius="8"
+                            Padding="12,7" Margin="18,2,18,4">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                             <TextBlock Grid.Column="0" x:Name="DraftRestoreNoticeText"
                                        Text="{Binding Workspace.RestoreNoticeText}"
                                        TextWrapping="Wrap" FontSize="12"
-                                       Foreground="{StaticResource SolarizedBase01Brush}" VerticalAlignment="Center" />
+                                       Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
                             <Button Grid.Column="1" x:Name="DismissRestoreNoticeButton" Content="知道了"
-                                    Command="{Binding Workspace.DismissRestoreNoticeCommand}" Padding="10,3" VerticalAlignment="Center" />
+                                    Command="{Binding Workspace.DismissRestoreNoticeCommand}" Padding="10,3" MinHeight="28" VerticalAlignment="Center" />
                         </Grid>
                     </Border>
 
-                    <!-- 11 项格式化工具栏 + 手动保存 -->
-                    <WrapPanel Grid.Row="2" x:Name="FormattingToolbar" Margin="8,2,8,4" Orientation="Horizontal">
-                        <Button x:Name="SaveActiveButton" Content="保存 (Ctrl+S)" Command="{Binding Workspace.SaveActiveTabCommand}"
-                                AutomationProperties.AutomationId="SaveActiveButton"
-                                Margin="0,2,6,2" Padding="10,4" Classes="accent" />
-                        <Button x:Name="HeadingDropdownButton" Content="标题 ▾" Margin="0,2,4,2" Padding="9,4"
-                                ToolTip.Tip="设置标题级别 H1/H2/H3">
-                            <Button.Flyout>
-                                <MenuFlyout>
-                                    <MenuItem x:Name="HeadingH1Item" Header="H1" Tag="1" Click="OnHeadingMenuItemClick" />
-                                    <MenuItem x:Name="HeadingH2Item" Header="H2" Tag="2" Click="OnHeadingMenuItemClick" />
-                                    <MenuItem x:Name="HeadingH3Item" Header="H3" Tag="3" Click="OnHeadingMenuItemClick" />
-                                </MenuFlyout>
-                            </Button.Flyout>
-                        </Button>
-                        <Button x:Name="BoldButton" Content="加粗" Command="{Binding Workspace.FormatBoldCommand}" AutomationProperties.AutomationId="BoldButton" Margin="0,2,4,2" Padding="9,4" />
-                        <Button x:Name="ItalicButton" Content="斜体" Command="{Binding Workspace.FormatItalicCommand}" Margin="0,2,4,2" Padding="9,4" />
-                        <Button x:Name="StrikethroughButton" Content="删除线" Command="{Binding Workspace.FormatStrikethroughCommand}" Margin="0,2,4,2" Padding="9,4" />
-                        <Button x:Name="InlineCodeButton" Content="行内代码" Command="{Binding Workspace.FormatInlineCodeCommand}" Margin="0,2,4,2" Padding="9,4" />
-                        <Button x:Name="CodeBlockButton" Content="代码块" Command="{Binding Workspace.FormatCodeBlockCommand}" Margin="0,2,4,2" Padding="9,4" />
-                        <Button x:Name="QuoteButton" Content="引用" Command="{Binding Workspace.FormatQuoteCommand}" Margin="0,2,4,2" Padding="9,4" />
-                        <Button x:Name="UnorderedListButton" Content="无序列表" Command="{Binding Workspace.FormatUnorderedListCommand}" Margin="0,2,4,2" Padding="9,4" />
-                        <Button x:Name="OrderedListButton" Content="有序列表" Command="{Binding Workspace.FormatOrderedListCommand}" Margin="0,2,4,2" Padding="9,4" />
-                        <Button x:Name="HorizontalRuleButton" Content="分割线" Command="{Binding Workspace.FormatHorizontalRuleCommand}" Margin="0,2,4,2" Padding="9,4" />
-                        <Button x:Name="LinkButton" Content="链接" Command="{Binding Workspace.FormatLinkCommand}" Margin="0,2,4,2" Padding="9,4" />
-                    </WrapPanel>
+                    <!-- 11 项格式化工具栏 + 保存 -->
+                    <Border Grid.Row="2" Padding="18,2,18,8" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,0">
+                        <WrapPanel x:Name="FormattingToolbar" Orientation="Horizontal">
+                            <Button x:Name="SaveActiveButton" Content="保存" Command="{Binding Workspace.SaveActiveTabCommand}"
+                                    AutomationProperties.AutomationId="SaveActiveButton"
+                                    ToolTip.Tip="保存当前笔记 (Ctrl+S)"
+                                    Margin="0,1,10,1" Padding="12,4" MinHeight="30" FontSize="12.5" Classes="accent" />
 
-                    <!-- Tab 区（标签激活按钮 + 单 Tab 关闭按钮） -->
-                    <Border Grid.Row="3" Background="{StaticResource SolarizedBase2Brush}" BorderThickness="0,0,0,1"
-                            BorderBrush="{StaticResource SolarizedBubbleBorderBrush}">
+                            <Button x:Name="HeadingDropdownButton" Classes="tool" Width="38" Margin="0,1"
+                                    AutomationProperties.Name="标题"
+                                    ToolTip.Tip="设置标题级别 H1/H2/H3">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="H" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextBodyBrush}" />
+                                    <TextBlock Text="▾" FontSize="10" Margin="2,2,0,0" Foreground="{StaticResource TextMutedBrush}" />
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <MenuFlyout>
+                                        <MenuItem x:Name="HeadingH1Item" Header="H1" Tag="1" Click="OnHeadingMenuItemClick" />
+                                        <MenuItem x:Name="HeadingH2Item" Header="H2" Tag="2" Click="OnHeadingMenuItemClick" />
+                                        <MenuItem x:Name="HeadingH3Item" Header="H3" Tag="3" Click="OnHeadingMenuItemClick" />
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+
+                            <Button x:Name="BoldButton" Classes="tool" Command="{Binding Workspace.FormatBoldCommand}" AutomationProperties.AutomationId="BoldButton"
+                                    AutomationProperties.Name="加粗" ToolTip.Tip="加粗" Margin="1,1" Width="32" Padding="0">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.9" StrokeLineCap="Round" StrokeJoin="Round"
+                                      Data="M7,4.5 H13 A3.5,3.5 0 0,1 13,11.5 H7 Z M7,11.5 H14 A3.75,3.75 0 0,1 14,19 H7" />
+                            </Button>
+                            <Button x:Name="ItalicButton" Classes="tool" Command="{Binding Workspace.FormatItalicCommand}" AutomationProperties.AutomationId="ItalicButton"
+                                    AutomationProperties.Name="斜体" ToolTip.Tip="斜体" Margin="1,1" Width="32" Padding="0">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8" StrokeLineCap="Round"
+                                      Data="M10,4.5 H18 M6,19.5 H14 M14.5,4.5 L9.5,19.5" />
+                            </Button>
+                            <Button x:Name="StrikethroughButton" Classes="tool" Command="{Binding Workspace.FormatStrikethroughCommand}" AutomationProperties.AutomationId="StrikethroughButton"
+                                    AutomationProperties.Name="删除线" ToolTip.Tip="删除线" Margin="1,1" Width="32" Padding="0">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.7" StrokeLineCap="Round"
+                                      Data="M17.5,7 C17,5 14.5,4.5 12,4.5 C9.2,4.5 7.2,5.8 7.2,7.8 C7.2,9.4 9,10.4 12,12 M6.5,17 C7.5,19 10,19.5 12.3,19.5 C15,19.5 17,18.3 17,16.4 M4,12 H20" />
+                            </Button>
+                            <Button x:Name="InlineCodeButton" Classes="tool" Command="{Binding Workspace.FormatInlineCodeCommand}" AutomationProperties.AutomationId="InlineCodeButton"
+                                    AutomationProperties.Name="行内代码" ToolTip.Tip="行内代码" Margin="1,1" Width="32" Padding="0">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
+                                      Data="M8.5,6.5 L4,12 L8.5,17.5 M15.5,6.5 L20,12 L15.5,17.5" />
+                            </Button>
+                            <Button x:Name="CodeBlockButton" Classes="tool" Command="{Binding Workspace.FormatCodeBlockCommand}" AutomationProperties.AutomationId="CodeBlockButton"
+                                    AutomationProperties.Name="代码块" ToolTip.Tip="代码块" Margin="1,1" Width="32" Padding="0">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round"
+                                      Data="M9,4.5 C6.8,4.5 7.2,7.5 7.2,9.5 C7.2,11 5,12 4,12 C5,12 7.2,13 7.2,14.5 C7.2,16.5 6.8,19.5 9,19.5 M15,4.5 C17.2,4.5 16.8,7.5 16.8,9.5 C16.8,11 19,12 20,12 C19,12 16.8,13 16.8,14.5 C16.8,16.5 17.2,19.5 15,19.5" />
+                            </Button>
+                            <Button x:Name="QuoteButton" Classes="tool" Command="{Binding Workspace.FormatQuoteCommand}" AutomationProperties.AutomationId="QuoteButton"
+                                    AutomationProperties.Name="引用" ToolTip.Tip="引用" Margin="1,1" Width="32" Padding="0">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8" StrokeLineCap="Round"
+                                      Data="M4.5,5 V19 M8.5,7.5 H19.5 M8.5,12 H19.5 M8.5,16.5 H15" />
+                            </Button>
+                            <Button x:Name="UnorderedListButton" Classes="tool" Command="{Binding Workspace.FormatUnorderedListCommand}" AutomationProperties.AutomationId="UnorderedListButton"
+                                    AutomationProperties.Name="无序列表" ToolTip.Tip="无序列表" Margin="1,1" Width="32" Padding="0">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8" StrokeLineCap="Round"
+                                      Data="M4,6 L4.1,6 M4,12 L4.1,12 M4,18 L4.1,18 M8,6 H19.5 M8,12 H19.5 M8,18 H19.5" />
+                            </Button>
+                            <Button x:Name="OrderedListButton" Classes="tool" Command="{Binding Workspace.FormatOrderedListCommand}" AutomationProperties.AutomationId="OrderedListButton"
+                                    AutomationProperties.Name="有序列表" ToolTip.Tip="有序列表" Margin="1,1" Width="32" Padding="0">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
+                                      Data="M11,6 H20 M11,12 H20 M11,18 H20 M3.5,5 L5.5,4 V8 M3.5,12 H6 L3.5,15.5 H6 M3.8,17 H5.8 C6.8,17 6.8,19.5 5.5,19.5 H3.8" />
+                            </Button>
+                            <Button x:Name="HorizontalRuleButton" Classes="tool" Command="{Binding Workspace.FormatHorizontalRuleCommand}" AutomationProperties.AutomationId="HorizontalRuleButton"
+                                    AutomationProperties.Name="分割线" ToolTip.Tip="分割线" Margin="1,1" Width="32" Padding="0">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="2" StrokeLineCap="Round"
+                                      Data="M4,12 H20 M8,6.5 H16 M9,17.5 H15" />
+                            </Button>
+                            <Button x:Name="LinkButton" Classes="tool" Command="{Binding Workspace.FormatLinkCommand}" AutomationProperties.AutomationId="LinkButton"
+                                    AutomationProperties.Name="链接" ToolTip.Tip="链接" Margin="1,1" Width="32" Padding="0">
+                                <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8" StrokeLineCap="Round"
+                                      Data="M10,14 A4,4 0 0,0 14,14 L18,10 A4,4 0 0,0 12.3,4.3 L11,5.6 M14,10 A4,4 0 0,0 10,10 L6,14 A4,4 0 0,0 11.7,19.7 L13,18.4" />
+                            </Button>
+                        </WrapPanel>
+                    </Border>
+
+                    <!-- Tab 区 -->
+                    <Border Grid.Row="3" Background="{StaticResource SidebarBrush}" BorderThickness="0,0,0,1"
+                            BorderBrush="{StaticResource BorderSubtleBrush}" Padding="10,4,8,0">
                         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                             <ItemsControl ItemsSource="{Binding Workspace.Tabs}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" />
+                                        <StackPanel Orientation="Horizontal" Spacing="4" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:EditorTabViewModel">
-                                        <Border Margin="2,4,0,0" CornerRadius="4,4,0,0"
-                                                BorderThickness="0,2,1,1"
-                                                Background="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}"
-                                                BorderBrush="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#268BD2}">
+                                        <Border Margin="0,2,0,0" CornerRadius="7,7,0,0"
+                                                BorderThickness="0,2,0,0"
+                                                Background="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TransparentBrush|TabActiveBrush}"
+                                                BorderBrush="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TransparentBrush|AccentBrush}">
                                             <StackPanel Orientation="Horizontal">
-                                                <Button Command="{Binding ActivateTabCommand}" Padding="10,4"
-                                                        Background="Transparent" BorderThickness="0" ToolTip.Tip="{Binding FilePath}">
+                                                <Button Command="{Binding ActivateTabCommand}" Padding="12,6" MinHeight="30"
+                                                        Background="Transparent" BorderThickness="0" ToolTip.Tip="{Binding FilePath}"
+                                                        AutomationProperties.Name="{Binding Title}">
                                                     <TextBlock Text="{Binding Title}" FontSize="13"
-                                                               Foreground="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#657B83|#268BD2}" />
+                                                               Foreground="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=TextBodyBrush|TextPrimaryBrush}" />
                                                 </Button>
-                                                <Button Content="×" Command="{Binding CloseTabCommand}" Padding="4,2" Margin="0,2,4,0"
-                                                        Background="Transparent" BorderThickness="0" ToolTip.Tip="关闭标签页" FontSize="13" />
+                                                <Button Content="×" Command="{Binding CloseTabCommand}" Padding="4,0" Width="24" MinWidth="24" MinHeight="24"
+                                                        VerticalAlignment="Center" Margin="0,0,4,0"
+                                                        Classes="ghost" ToolTip.Tip="关闭标签页" FontSize="13" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -732,7 +938,7 @@
                         </ScrollViewer>
                     </Border>
 
-                    <!-- 编辑器区：每个 Tab 独立 TextEditor + TextDocument 实例 -->
+                    <!-- 编辑器区 -->
                     <ItemsControl Grid.Row="4" x:Name="EditorsItemsControl" ItemsSource="{Binding Workspace.Tabs}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -744,7 +950,6 @@
                                 <ae:TextEditor Document="{Binding Document, Mode=OneWay}"
                                                AutomationProperties.AutomationId="NoteTextEditor"
                                                IsVisible="{Binding IsActiveTab}"
-                                               FontFamily="Consolas, Microsoft YaHei UI"
                                                DataContextChanged="OnEditorDataContextChanged"
                                                DetachedFromVisualTree="OnEditorDetachedFromVisualTree" />
                             </DataTemplate>
@@ -752,18 +957,19 @@
                     </ItemsControl>
                     <TextBlock Grid.Row="4" x:Name="EmptyEditorPlaceholder"
                                IsVisible="{Binding Workspace.HasNoTabs}"
-                               Text="尚未打开笔记。请在左侧输入文件名新建笔记，或点击已有笔记开始编辑；正文仅通过 Ctrl+S 手动保存。"
+                               Text="尚未打开笔记&#10;&#10;在左侧输入文件名新建笔记，或点击已有笔记开始写作。&#10;正文通过 Ctrl+S 手动保存。"
                                TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               MaxWidth="420" Margin="24" FontSize="14" Foreground="{StaticResource SolarizedBase1Brush}" />
+                               TextAlignment="Center"
+                               MaxWidth="440" Margin="24" FontSize="14" LineHeight="23" Foreground="{StaticResource TextMutedBrush}" />
 
-                    <!-- 最近激活笔记 Tab 跟踪状态行 -->
-                    <Border Grid.Row="5" Padding="12,5" Background="{StaticResource SolarizedBase2Brush}" BorderThickness="0,1,0,0"
-                            BorderBrush="{StaticResource SolarizedBubbleBorderBrush}">
-                        <StackPanel Orientation="Horizontal" Spacing="20">
-                            <TextBlock x:Name="RecentNoteTabText" Text="{Binding Workspace.RecentNoteTabDisplay}" FontSize="12"
-                                       Foreground="{StaticResource SolarizedBase01Brush}" />
-                            <TextBlock Text="{Binding Workspace.ActiveTabDisplay}" FontSize="12"
-                                       Foreground="{StaticResource SolarizedBase1Brush}" />
+                    <!-- 状态行 -->
+                    <Border Grid.Row="5" Padding="20,6" Background="{StaticResource CanvasBrush}" BorderThickness="0,1,0,0"
+                            BorderBrush="{StaticResource BorderSubtleBrush}">
+                        <StackPanel Orientation="Horizontal" Spacing="24">
+                            <TextBlock x:Name="RecentNoteTabText" Text="{Binding Workspace.RecentNoteTabDisplay}" FontSize="11.5"
+                                       Foreground="{StaticResource TextMutedBrush}" />
+                            <TextBlock Text="{Binding Workspace.ActiveTabDisplay}" FontSize="11.5"
+                                       Foreground="{StaticResource TextMutedBrush}" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -771,21 +977,21 @@
         </Grid>
 
         <!-- 4. 底部横贯状态栏 -->
-        <Border Grid.Row="1" Background="{StaticResource SolarizedBase2Brush}"
-                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="0,1,0,0" Padding="12,4">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="18">
-                <TextBlock Grid.Column="0" x:Name="IndexStatusTextBlock" Text="{Binding IndexStatusText}" FontSize="12"
-                           AutomationProperties.AutomationId="IndexStatusTextBlock" Foreground="{StaticResource SolarizedBase01Brush}" />
-                <TextBlock Grid.Column="1" Text="（本地索引）" FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" />
-                <TextBlock Grid.Column="2" Text="{Binding StatusMessage}" FontSize="12" TextTrimming="CharacterEllipsis"
-                           Foreground="{StaticResource SolarizedBase00Brush}" />
-                <TextBlock Grid.Column="3" x:Name="RuntimeTextBlock" Text="{Binding RuntimeText}" FontSize="12"
-                           Foreground="{StaticResource SolarizedBase1Brush}" />
+        <Border Grid.Row="1" Background="{StaticResource SidebarBrush}"
+                BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="14,5">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
+                <TextBlock Grid.Column="0" x:Name="IndexStatusTextBlock" Text="{Binding IndexStatusText}" FontSize="11.5"
+                           AutomationProperties.AutomationId="IndexStatusTextBlock" Foreground="{StaticResource TextBodyBrush}" />
+                <TextBlock Grid.Column="1" Text="本地索引" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBlock Grid.Column="2" Text="{Binding StatusMessage}" FontSize="11.5" TextTrimming="CharacterEllipsis"
+                           Foreground="{StaticResource TextBodyBrush}" />
+                <TextBlock Grid.Column="3" x:Name="RuntimeTextBlock" Text="{Binding RuntimeText}" FontSize="11.5"
+                           Foreground="{StaticResource TextMutedBrush}" />
             </Grid>
         </Border>
         </Grid>
-        <Panel x:Name="ModelSetupHost" IsVisible="{Binding IsModelSetupVisible}">
+        <Panel Grid.Row="1" x:Name="ModelSetupHost" IsVisible="{Binding IsModelSetupVisible}">
             <views:ModelDownloadView x:Name="ModelSetupView" DataContext="{Binding ModelSetup}" />
         </Panel>
-    </Panel>
+    </Grid>
 </Window>

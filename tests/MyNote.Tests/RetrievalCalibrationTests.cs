@@ -57,7 +57,7 @@ public sealed class RetrievalCalibrationTests : IClassFixture<BgeEmbeddingFixtur
         bool writeRecord = string.Equals(Environment.GetEnvironmentVariable("MYNOTE_WRITE_CALIBRATION"), "1", StringComparison.Ordinal);
 
         string rationale = writeRecord
-            ? Environment.GetEnvironmentVariable("MYNOTE_CALIBRATION_RATIONALE") ?? "见 M3_REPORT.md 校准依据"
+            ? Environment.GetEnvironmentVariable("MYNOTE_CALIBRATION_RATIONALE") ?? "见 calibration_result.json 与 docs/V1_ACCEPTANCE_REPORT.md"
             : (await CalibrationRunner.LoadRecordAsync()).SelectionRationale;
         if (writeRecord)
         {

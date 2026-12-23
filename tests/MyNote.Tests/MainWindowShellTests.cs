@@ -56,10 +56,10 @@ public sealed class MainWindowShellTests
             Assert.Equal(48, activityBar.Bounds.Width, 1);
             Assert.Equal(2, editorsBefore.Count);
 
-            // Solarized Light 固定主题覆盖 FluentTheme 关键 Brush
-            Assert.Equal(Color.Parse("#FDF6E3"), Assert.IsType<SolidColorBrush>(window.FindByName<TextBox>("NotesSearchBox").Background).Color);
-            Assert.Equal(Color.Parse("#EEE8D5"), Assert.IsType<SolidColorBrush>(window.FindByName<Button>("OpenSettingsButton").Background).Color);
-            Assert.Equal(Color.Parse("#FDF6E3"), Assert.IsType<SolidColorBrush>(window.Background).Color);
+            // 精修暖纸主题覆盖 FluentTheme 关键 Brush
+            Assert.Equal(Color.Parse("#FFFFFF"), Assert.IsType<SolidColorBrush>(window.FindByName<TextBox>("NotesSearchBox").Background).Color);
+            Assert.Equal(Color.Parse("#EAE5D8"), Assert.IsType<SolidColorBrush>(window.FindByName<Button>("OpenSettingsButton").Background).Color);
+            Assert.Equal(Color.Parse("#FAF8F2"), Assert.IsType<SolidColorBrush>(window.Background).Color);
 
             Button chatBtn = window.FindByName<Button>("ActivityChatButton");
             Button expansionBtn = window.FindByName<Button>("ActivityExpansionButton");
@@ -198,6 +198,131 @@ public sealed class MainWindowShellTests
         }
         finally
         {
+            settingsService.CurrentInstance?.Close();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task LeftPanel_ToggleViaButtonsAndCtrlB_CollapsesColumnAndRestores_KeepsWorkspaceAndEditors()
+    {
+        var (window, vm, _, _) = CreateWindow();
+        try
+        {
+            await TestVisualTreeExtensions.PumpUiAsync();
+
+            Grid columnsGrid = window.FindByName<Grid>("ShellColumnsGrid");
+            Border activityBar = window.FindByName<Border>("ActivityBar");
+            Border workspaceHost = window.FindByName<Border>("EditorWorkspaceHost");
+            Border leftPanelBorder = window.FindByName<Border>("LeftPanelBorder");
+            Button collapseBtn = window.FindByName<Button>("CollapseLeftPanelButton");
+            Button toggleBtn = window.FindByName<Button>("ToggleLeftPanelButton");
+            Button expandBtn = window.FindByName<Button>("ExpandLeftPanelButton");
+            ItemsControl editorsControl = window.FindByName<ItemsControl>("EditorsItemsControl");
+            List<TextEditor> editorsBefore = editorsControl.GetVisualDescendants().OfType<TextEditor>().ToList();
+            TextBox notesSearch = window.FindByName<TextBox>("NotesSearchBox");
+            notesSearch.Text = "侧栏收起前输入";
+            await TestVisualTreeExtensions.PumpUiAsync();
+
+            Assert.False(vm.IsLeftPanelCollapsed);
+            Assert.True(vm.IsLeftPanelExpanded);
+            Assert.Equal(292, columnsGrid.ColumnDefinitions[1].Width.Value);
+            double workspaceWidthBefore = workspaceHost.Bounds.Width;
+            Assert.False(expandBtn.IsVisible);
+
+            // 左栏标题行收起按钮
+            ClickButtonCenter(window, collapseBtn);
+            await TestVisualTreeExtensions.PumpUiAsync();
+
+            Assert.True(vm.IsLeftPanelCollapsed);
+            Assert.False(vm.IsLeftPanelExpanded);
+            Assert.Equal(0, columnsGrid.ColumnDefinitions[1].Width.Value);
+            Assert.True(leftPanelBorder.Bounds.Width <= 0.5);
+            Assert.Equal(48, activityBar.Bounds.Width, 1);
+            Assert.True(workspaceHost.Bounds.Width >= workspaceWidthBefore + 290);
+            Assert.True(expandBtn.IsVisible);
+            Assert.True(window.FindByName<StackPanel>("NotesPanel").IsVisible);
+            Assert.Equal("侧栏收起前输入", notesSearch.Text);
+
+            // 活动栏底部展开按钮
+            ClickButtonCenter(window, expandBtn);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.False(vm.IsLeftPanelCollapsed);
+            Assert.Equal(292, columnsGrid.ColumnDefinitions[1].Width.Value);
+            Assert.Equal(workspaceWidthBefore, workspaceHost.Bounds.Width, 1);
+            Assert.False(expandBtn.IsVisible);
+
+            // 编辑器顶栏常驻切换按钮
+            ClickButtonCenter(window, toggleBtn);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.True(vm.IsLeftPanelCollapsed);
+            Assert.Equal(0, columnsGrid.ColumnDefinitions[1].Width.Value);
+            ClickButtonCenter(window, toggleBtn);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.False(vm.IsLeftPanelCollapsed);
+            Assert.Equal(292, columnsGrid.ColumnDefinitions[1].Width.Value);
+
+            // Ctrl+B 隧道快捷键往返
+            window.KeyPress(Key.B, RawInputModifiers.Control, PhysicalKey.B, "b");
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.True(vm.IsLeftPanelCollapsed);
+            Assert.Equal(0, columnsGrid.ColumnDefinitions[1].Width.Value);
+            window.KeyPress(Key.B, RawInputModifiers.Control, PhysicalKey.B, "b");
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.False(vm.IsLeftPanelCollapsed);
+            Assert.Equal(292, columnsGrid.ColumnDefinitions[1].Width.Value);
+
+            Assert.Equal("侧栏收起前输入", notesSearch.Text);
+            List<TextEditor> editorsAfter = editorsControl.GetVisualDescendants().OfType<TextEditor>().ToList();
+            Assert.Equal(editorsBefore.Count, editorsAfter.Count);
+            for (int i = 0; i < editorsBefore.Count; i++)
+            {
+                Assert.Same(editorsBefore[i], editorsAfter[i]);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TitleBar_CustomCaptionButtons_ToggleMaximize_AndSettingsUsesCustomChrome()
+    {
+        var (window, _, settingsService, _) = CreateWindow();
+        SettingsWindow? settingsWindow = null;
+        try
+        {
+            await TestVisualTreeExtensions.PumpUiAsync();
+
+            Assert.Equal(WindowDecorations.BorderOnly, window.WindowDecorations);
+            Button minBtn = window.FindByName<Button>("TitleBarMinimizeButton");
+            Button maxBtn = window.FindByName<Button>("TitleBarMaximizeButton");
+            Button closeBtn = window.FindByName<Button>("TitleBarCloseButton");
+            Assert.Equal("最小化", Avalonia.Automation.AutomationProperties.GetName(minBtn));
+            Assert.Equal("关闭", Avalonia.Automation.AutomationProperties.GetName(closeBtn));
+
+            ClickButtonCenter(window, maxBtn);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            Assert.True(window.FindByName<Avalonia.Controls.Shapes.Path>("RestoreIcon").IsVisible);
+            Assert.False(window.FindByName<Avalonia.Controls.Shapes.Path>("MaximizeIcon").IsVisible);
+
+            ClickButtonCenter(window, maxBtn);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.Equal(WindowState.Normal, window.WindowState);
+            Assert.True(window.FindByName<Avalonia.Controls.Shapes.Path>("MaximizeIcon").IsVisible);
+
+            settingsWindow = new SettingsWindow { DataContext = window.DataContext is MainWindowViewModel vm ? vm.Settings : null };
+            settingsWindow.Show();
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.Equal(WindowDecorations.BorderOnly, settingsWindow.WindowDecorations);
+            Assert.NotNull(settingsWindow.FindByName<Button>("SettingsTitleBarMinimizeButton"));
+            Assert.NotNull(settingsWindow.FindByName<Button>("SettingsTitleBarCloseButton"));
+        }
+        finally
+        {
+            settingsWindow?.Close();
             settingsService.CurrentInstance?.Close();
             window.Close();
         }

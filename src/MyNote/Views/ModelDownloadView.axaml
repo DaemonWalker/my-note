@@ -3,60 +3,62 @@
              xmlns:vm="using:MyNote.ViewModels"
              x:Class="MyNote.Views.ModelDownloadView"
              x:DataType="vm:ModelDownloadViewModel"
-             Background="{StaticResource SolarizedBase3Brush}">
+             Background="{StaticResource CanvasBrush}">
 
-    <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Width="780" Margin="24">
-        <Border Padding="28" Background="{StaticResource SolarizedBubbleFillBrush}"
-                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="8">
-            <StackPanel Spacing="14">
-                <TextBlock Text="MyNote 本地向量模型准备" FontSize="22" FontWeight="SemiBold"
-                           Foreground="{StaticResource SolarizedBase01Brush}" />
-                <TextBlock Text="首次使用或模型文件缺失/损坏时，需要补齐并校验 bge-small-zh-v1.5（FP32）模型后才能进入主界面。模型齐全时只做本地校验，不联网检查更新。"
-                           TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource SolarizedBase00Brush}" />
+    <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Width="800" Margin="24">
+        <Border Classes="card" Padding="34,28" CornerRadius="12">
+            <StackPanel Spacing="16">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="MyNote 本地向量模型准备" FontSize="23" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Text="首次使用或模型文件缺失时，需要补齐 bge-small-zh-v1.5（FP32）模型后才能进入主界面。模型齐全时只做本地校验，不联网更新。"
+                               TextWrapping="Wrap" FontSize="13" LineHeight="20" Foreground="{StaticResource TextBodyBrush}" />
+                </StackPanel>
 
-                <Border Padding="12" Background="{StaticResource SolarizedBase3Brush}"
-                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="模型存放目录（完整路径）：" FontWeight="SemiBold" FontSize="13"
-                                   Foreground="{StaticResource SolarizedBase01Brush}" />
+                <Border Classes="inset" Padding="14">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="模型存放目录（完整路径）" FontWeight="Medium" FontSize="13"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
                         <TextBox x:Name="ModelPathTextBox" Text="{Binding ModelDirectory}" IsReadOnly="True"
-                                 Background="{StaticResource SolarizedBase3Brush}" />
+                                 Background="{StaticResource CardBrush}" />
                         <TextBlock x:Name="ManualPlaceHintText" Text="{Binding ManualInstructionText}"
-                                   TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" />
+                                   TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
                     </StackPanel>
                 </Border>
 
-                <TextBlock x:Name="ModelStatusText" Text="{Binding StatusText}" FontSize="14" FontWeight="SemiBold"
-                           TextWrapping="Wrap" Foreground="{StaticResource SolarizedBlueBrush}" />
-                <TextBlock x:Name="MissingSummaryText" Text="{Binding MissingSummaryText}" FontSize="12"
-                           TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase01Brush}" />
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="ModelStatusText" Text="{Binding StatusText}" FontSize="14" FontWeight="SemiBold"
+                               TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" />
+                    <TextBlock x:Name="MissingSummaryText" Text="{Binding MissingSummaryText}" FontSize="12"
+                               TextWrapping="Wrap" Foreground="{StaticResource TextBodyBrush}" />
+                </StackPanel>
 
                 <ProgressBar x:Name="ModelProgressBar" Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
-                             Height="20" />
+                             Height="8" />
 
-                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="4">
                     <TextBlock Grid.Row="0" Grid.Column="0" x:Name="ModelPercentText" Text="{Binding ProgressPercentText}"
-                               FontWeight="SemiBold" Foreground="{StaticResource SolarizedBase01Brush}" />
+                               FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" />
                     <TextBlock Grid.Row="0" Grid.Column="1" x:Name="ModelSpeedText" Text="{Binding SpeedText}"
-                               Foreground="{StaticResource SolarizedBase01Brush}" />
+                               FontSize="12" Foreground="{StaticResource TextBodyBrush}" />
                     <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" x:Name="ModelCurrentFileText"
                                Text="{Binding CurrentFileText}" FontSize="12" TextWrapping="Wrap"
-                               Foreground="{StaticResource SolarizedBase00Brush}" />
+                               Foreground="{StaticResource TextBodyBrush}" />
                     <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" x:Name="ModelOverallBytesText"
                                Text="{Binding OverallBytesText}" FontSize="12"
-                               Foreground="{StaticResource SolarizedBase1Brush}" />
+                               Foreground="{StaticResource TextMutedBrush}" />
                 </Grid>
 
                 <TextBlock x:Name="ModelErrorText" Text="{Binding ErrorText}" TextWrapping="Wrap" FontSize="13"
-                           Foreground="#DC322F" />
+                           Foreground="{StaticResource DangerBrush}" />
 
-                <StackPanel Orientation="Horizontal" Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
                     <Button x:Name="RetryDownloadButton" Content="重试" Command="{Binding RetryDownloadCommand}"
                             IsEnabled="{Binding CanRetryDownload}" Padding="20,7" Classes="accent" />
                     <Button x:Name="RecheckModelButton" Content="重新检查" Command="{Binding RecheckCommand}"
                             IsEnabled="{Binding CanRecheck}" Padding="20,7" />
                     <Button x:Name="ExitModelButton" Content="退出" Command="{Binding ExitCommand}"
-                            Padding="20,7" HorizontalAlignment="Right" />
+                            Padding="20,7" HorizontalAlignment="Right" Classes="ghost" />
                 </StackPanel>
             </StackPanel>
         </Border>

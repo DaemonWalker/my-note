@@ -13,5 +13,6 @@
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+        <StyleInclude Source="avares://MyNote/Themes/ControlStyles.axaml" />
     </Application.Styles>
 </Application>

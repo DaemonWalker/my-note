@@ -91,21 +91,21 @@ public sealed class NoteDialogService : INoteDialogService
             SizeToContent = SizeToContent.Height,
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#FDF6E3")),
-            Foreground = new SolidColorBrush(Color.Parse("#657B83"))
+            Background = new SolidColorBrush(Color.Parse("#FAF8F2")),
+            Foreground = new SolidColorBrush(Color.Parse("#3E4C52"))
         };
 
         var panel = new StackPanel
         {
-            Margin = new Thickness(20, 18, 20, 18),
-            Spacing = 18
+            Margin = new Thickness(24, 22, 24, 20),
+            Spacing = 20
         };
         panel.Children.Add(new TextBlock
         {
             Text = message,
             TextWrapping = TextWrapping.Wrap,
             FontSize = 14,
-            Foreground = new SolidColorBrush(Color.Parse("#586E75"))
+            Foreground = new SolidColorBrush(Color.Parse("#2B373D"))
         });
 
         var buttonPanel = new StackPanel

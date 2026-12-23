@@ -1,6 +1,8 @@
 # M6 验收报告：设置整合、全量回归与 Windows 便携验收
 
-> 按 `specs/M6_INTEGRATION_AND_RELEASE.md` 第 7 节模板落盘。严格区分①自动化测试、②发布 exe / zip 解压实测进程冒烟、③人工手测与环境限制未验证项。
+> 本文是 MyNote V1（tag `v1.0.0`）的总验收报告，按原 M6 验收模板落盘。严格区分①自动化测试、②发布 exe / zip 解压实测进程冒烟、③人工手测与环境限制未验证项。
+> 归档说明：原 `specs/` 下的 M0～M6 式样书、M0～M5 过程报告及 `IMPLEMENTATION_PLAN.md` 已从当前工作区精简移除，完整原文与验收时版本可从 Git tag `v1.0.0` 取回；本文正文中提及的这些历史文件名均指该存档版本。
+> 现行文档：[需求与技术定案](REQUIREMENTS.md) · [工程与界面契约](ENGINEERING.md) · [AGENTS.md](../AGENTS.md)
 > 验收日期：2026-12-24。验收机器：本机（仅 1 台 Windows x64 机器）。
 
 ## 1. 版本 / Git 提交哈希 / Tag
@@ -122,14 +124,14 @@ D. **纯 NTFS ACL Deny Write 只读/不可写目录实测（不再只是同名�
 
 ## 5. M0～M5 报告与 Git 基线核对
 
-| 里程碑 | 验收报告 | Git 提交基线 | 核对结论 |
+| 里程碑 | 原验收报告（现归档于 tag `v1.0.0`） | Git 提交基线 | 核对结论 |
 |---|---|---|---|
-| M0 | `specs/verification/M0_REPORT.md`（在库） | `0e88793` | 三栏外壳、六类路径、统一 `ISettingsStore` 原子写、损坏保护、Solarized Light 与原生弹窗均在当前代码与全量测试/冒烟中复核通过 |
-| M1 | `specs/verification/M1_REPORT.md`（在库） | `c92d625` | 模型清单/双源+自定义源/引导页无自定义源输入框/重新检查/FP32 ONNX/Rule A 切片均在库；M6 发现并修复了后续 DI 破坏无模型首启的回归（见第 11 节） |
-| M2 | `specs/verification/M2_REPORT.md`（在库） | `8befb8a` | 笔记管理、多 Tab 手动保存 `*`、草稿 generation 防复活、外部变动提示、11 项工具栏测试全绿；M2 冒烟通过 |
-| M3 | `specs/verification/M3_REPORT.md`（在库） | `a058050` | SQLite 增量索引、barrier 等待、合并/递补/低分独立候选、检索校准 0.52、检索设置同源测试全绿；M3 冒烟通过 |
-| M4 | `specs/verification/M4_REPORT.md`（在库） | `27e9a43` | 档案持久化（复用 `ISettingsStore`）、DeepSeek/Kimi/自定义、四快捷按钮只改 BaseUrl、7 项高级设置、字节空闲超时回环测试全绿 |
-| M5 | `specs/verification/M5_REPORT.md`（在库） | `5df1809` + `5726170`（竞态修复） | 问答/扩写会话持久化、RAG、重生成/编辑/停止、三按钮精准写回与纯文本气泡测试全绿；M5 冒烟通过 |
+| M0 | 原 `M0_REPORT.md` | `0e88793` | 三栏外壳、六类路径、统一 `ISettingsStore` 原子写、损坏保护、Solarized Light 与原生弹窗均在当前代码与全量测试/冒烟中复核通过 |
+| M1 | 原 `M1_REPORT.md` | `c92d625` | 模型清单/双源+自定义源/引导页无自定义源输入框/重新检查/FP32 ONNX/Rule A 切片均在库；M6 发现并修复了后续 DI 破坏无模型首启的回归（见第 11 节） |
+| M2 | 原 `M2_REPORT.md` | `8befb8a` | 笔记管理、多 Tab 手动保存 `*`、草稿 generation 防复活、外部变动提示、11 项工具栏测试全绿；M2 冒烟通过 |
+| M3 | 原 `M3_REPORT.md` | `a058050` | SQLite 增量索引、barrier 等待、合并/递补/低分独立候选、检索校准 0.52、检索设置同源测试全绿；M3 冒烟通过 |
+| M4 | 原 `M4_REPORT.md` | `27e9a43` | 档案持久化（复用 `ISettingsStore`）、DeepSeek/Kimi/自定义、四快捷按钮只改 BaseUrl、7 项高级设置、字节空闲超时回环测试全绿 |
+| M5 | 原 `M5_REPORT.md` | `5df1809` + `5726170`（竞态修复） | 问答/扩写会话持久化、RAG、重生成/编辑/停止、三按钮精准写回与纯文本气泡测试全绿；M5 冒烟通过 |
 
 VC++ 运行库前序遗留项：M1 报告归入 M6 的“VC 运行库长期随包分发”已落实——`src/MyNote/NativeRuntime/win-x64/` 6 个 VC CRT 14.51 DLL 经 csproj 自动分发到发布根与 zip 根，微软签名有效（见第 2 节）。
 
@@ -194,7 +196,7 @@ VC++ 运行库前序遗留项：M1 报告归入 M6 的“VC 运行库长期随�
 - 原子与字段保留：所有保存均走同一个 `SettingsStore.UpdateAsync` 深拷贝回调后原子写临时文件再 `File.Move(overwrite: true)`，档案/激活档案/自定义根地址/TopK/阈值互不清空，保留 `Profiles` 中完整 API Key 与 `[JsonExtensionData]` 未知字段（`AtomicWrite_RoundTrip_PreservesUnknownFields`、`SaveSettings_RootUrlValidation_AndAtomicSave_PreservesProfilesAndUnknownFields`）。
 - 损坏保护不被绕过：`SettingsStore` 加载损坏/越界 JSON 时另存 `.bak` 并保留原字节、置 `IsCorrupted=true`，后续 `UpdateAsync` 一律抛 `SettingsStoreException`。M6 自动化覆盖损坏场景下界面 `保存设置`、`应用检索设置`、`保存档案`、`设为当前激活/切换激活` **全部四个界面入口均被阻断**，返回含“API Key”保护说明的中文失败提示，原文件字节逐一相等（内嵌测试 Key 原样保留），`CorruptionNotice` 不被清除；`SettingsStore` 本身已强制抛错，界面另有 `IsCorrupted` 前置拦截双保险。无写权限保存失败也走同一 catch 中文提示且不破坏原文件。
 
-## 13. 产品与“不做项”边界回归核对矩阵（M6-2 4.2 与 IMPLEMENTATION_PLAN 第 1 节）
+## 13. 产品与“不做项”边界回归核对矩阵（M6-2；现行不做清单见 [ENGINEERING.md](ENGINEERING.md) 第 7 节）
 
 以下为代码/包清单检索 + 自动化测试 + 发布 exe 冒烟的逐项核对结果（非人工肉眼项已注明）：
 

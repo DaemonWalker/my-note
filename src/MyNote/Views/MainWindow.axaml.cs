@@ -1,8 +1,10 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AvaloniaEdit;
 using MyNote.Infrastructure;
 using MyNote.Services;
@@ -23,6 +25,72 @@ public partial class MainWindow : Window
         InitializeComponent();
         AddHandler(KeyDownEvent, OnWindowKeyDownTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
         Closing += OnMainWindowClosing;
+        PropertyChanged += OnWindowPropertyChanged;
+        UpdateTitleBarMaximizeIcon();
+    }
+
+    private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == WindowStateProperty)
+        {
+            UpdateTitleBarMaximizeIcon();
+        }
+    }
+
+    private void UpdateTitleBarMaximizeIcon()
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        MaximizeIcon.IsVisible = !maximized;
+        RestoreIcon.IsVisible = maximized;
+        string label = maximized ? "还原" : "最大化";
+        ToolTip.SetTip(TitleBarMaximizeButton, label);
+        AutomationProperties.SetName(TitleBarMaximizeButton, label);
+    }
+
+    private void ToggleMaximizeWindow()
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void OnTitleBarMinimizeButtonClick(object? sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void OnTitleBarMaximizeButtonClick(object? sender, RoutedEventArgs e)
+    {
+        ToggleMaximizeWindow();
+    }
+
+    private void OnTitleBarCloseButtonClick(object? sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (e.Source is Visual source
+            && (source is Button || source.GetVisualAncestors().OfType<Button>().Any()))
+        {
+            return;
+        }
+
+        if (e.ClickCount == 2)
+        {
+            e.Handled = true;
+            ToggleMaximizeWindow();
+            return;
+        }
+
+        if (e.ClickCount == 1)
+        {
+            BeginMoveDrag(e);
+        }
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -129,6 +197,7 @@ public partial class MainWindow : Window
             _editorBindings[editor] = tab;
             editor.GotFocus += OnBoundEditorGotFocus;
             editor.TextArea.SelectionChanged += OnEditorTextAreaSelectionChanged;
+            MarkdownHighlighting.Apply(editor);
             editor.TextArea.SelectionBrush = new Avalonia.Media.SolidColorBrush(
                 Avalonia.Media.Color.Parse("#DDD6C1"));
             tab.AttachViewHandlers(
@@ -191,6 +260,16 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnNewNoteNameBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && DataContext is MainWindowViewModel vm
+            && vm.Workspace.Notes.CreateNewNoteCommand.CanExecute(null))
+        {
+            e.Handled = true;
+            vm.Workspace.Notes.CreateNewNoteCommand.Execute(null);
+        }
+    }
+
     private void OnNotesSearchBoxKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Enter || DataContext is not MainWindowViewModel vm)
@@ -213,6 +292,15 @@ public partial class MainWindow : Window
             if (DataContext is MainWindowViewModel vm)
             {
                 _ = vm.Workspace.SaveActiveTabAsync();
+            }
+        }
+        else if (e.Key == Key.B && (e.KeyModifiers & KeyModifiers.Control) != 0
+            && (e.KeyModifiers & (KeyModifiers.Alt | KeyModifiers.Shift)) == 0)
+        {
+            e.Handled = true;
+            if (DataContext is MainWindowViewModel vm && vm.ToggleLeftPanelCommand.CanExecute(null))
+            {
+                vm.ToggleLeftPanelCommand.Execute(null);
             }
         }
     }

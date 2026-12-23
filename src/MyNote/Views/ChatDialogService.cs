@@ -32,17 +32,17 @@ public sealed class ChatDialogService : IChatDialogService
             SizeToContent = SizeToContent.Height,
             CanResize = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.Parse("#FDF6E3")),
-            Foreground = new SolidColorBrush(Color.Parse("#657B83"))
+            Background = new SolidColorBrush(Color.Parse("#FAF8F2")),
+            Foreground = new SolidColorBrush(Color.Parse("#3E4C52"))
         };
 
-        var panel = new StackPanel { Margin = new Thickness(20), Spacing = 16 };
+        var panel = new StackPanel { Margin = new Thickness(24, 20), Spacing = 18 };
         panel.Children.Add(new TextBlock
         {
             Text = message,
             TextWrapping = TextWrapping.Wrap,
             FontSize = 14,
-            Foreground = new SolidColorBrush(Color.Parse("#586E75"))
+            Foreground = new SolidColorBrush(Color.Parse("#2B373D"))
         });
 
         var buttons = new StackPanel

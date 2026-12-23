@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using Avalonia;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 
@@ -23,8 +24,20 @@ public sealed class BoolBrushConverter : IValueConverter
             return new SolidColorBrush(Colors.Transparent);
         }
 
-        string hex = flag ? parts[1].Trim() : parts[0].Trim();
-        return Cache.GetOrAdd(hex, h => new SolidColorBrush(Color.Parse(h)));
+        string token = (flag ? parts[1] : parts[0]).Trim();
+        if (!token.StartsWith('#'))
+        {
+            if (Application.Current != null
+                && Application.Current.TryGetResource(token, Application.Current.ActualThemeVariant, out object? resource)
+                && resource is IBrush brush)
+            {
+                return brush;
+            }
+
+            return new SolidColorBrush(Colors.Transparent);
+        }
+
+        return Cache.GetOrAdd(token, h => new SolidColorBrush(Color.Parse(h)));
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

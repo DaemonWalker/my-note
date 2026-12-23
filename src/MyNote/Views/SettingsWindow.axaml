@@ -6,317 +6,364 @@
         Title="设置"
         Width="1020" Height="860"
         MinWidth="780" MinHeight="600"
-        Background="{StaticResource SolarizedBase3Brush}"
-        Foreground="{StaticResource SolarizedBase00Brush}">
+        WindowDecorations="BorderOnly"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="36"
+        Background="{StaticResource CanvasBrush}"
+        Foreground="{StaticResource TextBodyBrush}">
 
-    <ScrollViewer>
-        <StackPanel Margin="20" Spacing="16">
-            <TextBlock Text="统一设置" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource SolarizedBase01Brush}" />
-            <TextBlock Text="检索设置、模型下载源与模型档案共用本容器与同一个 config/settings.json。"
-                       TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase1Brush}" />
+    <Grid RowDefinitions="Auto,*">
+        <Grid x:Name="SettingsTitleBar" Grid.Row="0" Height="36" Background="{StaticResource SidebarBrush}"
+              ColumnDefinitions="*,Auto" PointerPressed="OnTitleBarPointerPressed">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" Margin="14,0,0,0" VerticalAlignment="Center">
+                <TextBlock Text="设置" FontSize="12.5" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="— MyNote" FontSize="12"
+                           Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                <Button x:Name="SettingsTitleBarMinimizeButton" Classes="caption"
+                        Click="OnTitleBarMinimizeButtonClick"
+                        ToolTip.Tip="最小化" AutomationProperties.Name="最小化"
+                        AutomationProperties.AutomationId="SettingsTitleBarMinimizeButton">
+                    <Path Width="13" Height="13" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.4" StrokeLineCap="Round" Data="M4,12 H20" />
+                </Button>
+                <Button x:Name="SettingsTitleBarCloseButton" Classes="caption caption-close"
+                        Click="OnTitleBarCloseButtonClick"
+                        ToolTip.Tip="关闭" AutomationProperties.Name="关闭"
+                        AutomationProperties.AutomationId="SettingsTitleBarCloseButton">
+                    <Path Width="13" Height="13" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.4" StrokeLineCap="Round" Data="M5,5 L19,19 M19,5 L5,19" />
+                </Button>
+            </StackPanel>
+            <Rectangle Grid.ColumnSpan="2" Height="1" VerticalAlignment="Bottom"
+                       Fill="{StaticResource BorderSubtleBrush}" IsHitTestVisible="False" />
+        </Grid>
 
-            <Border IsVisible="{Binding HasCorruptionNotice}"
-                    Padding="12" Background="{StaticResource SolarizedBubbleFillBrush}"
-                    BorderBrush="#D3C9B4" BorderThickness="1" CornerRadius="4">
-                <TextBlock Text="{Binding CorruptionNotice}" TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase01Brush}" />
-            </Border>
-
-            <!-- 检索设置区 -->
-            <Border Padding="16" Background="{StaticResource SolarizedBubbleFillBrush}"
-                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="检索设置" FontSize="15" FontWeight="SemiBold"
-                               Foreground="{StaticResource SolarizedBase01Brush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <TextBlock Text="Top-K（正整数）：" VerticalAlignment="Center" Width="120" />
-                        <TextBox x:Name="TopKTextBox" Width="120" Text="{Binding TopKText, Mode=TwoWay}"
-                                 AutomationProperties.AutomationId="TopKTextBox" />
-                    </StackPanel>
-                    <CheckBox x:Name="SimilarityThresholdEnabledBox" Content="启用相似度阈值过滤" IsChecked="{Binding SimilarityThresholdEnabled, Mode=TwoWay}" />
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <TextBlock Text="相似度阈值（-1.0～1.0）：" VerticalAlignment="Center" Width="150" />
-                        <TextBox x:Name="SimilarityThresholdTextBox" Width="120" Text="{Binding SimilarityThresholdText, Mode=TwoWay}"
-                                 AutomationProperties.AutomationId="SimilarityThresholdTextBox" />
-                    </StackPanel>
-                    <TextBlock Text="{Binding ThresholdRangeHint}" FontSize="12" TextWrapping="Wrap"
-                               Foreground="{StaticResource SolarizedBase1Brush}" />
+        <Grid Grid.Row="1" RowDefinitions="*,Auto">
+        <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="28,24,28,20" Spacing="18" MaxWidth="940" HorizontalAlignment="Center">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="设置" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Text="检索、本地向量模型与模型档案共用同一份 settings.json 配置"
+                               TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" />
                 </StackPanel>
-            </Border>
 
-            <!-- 模型本机位置与下载源区 -->
-            <Border Padding="16" Background="{StaticResource SolarizedBubbleFillBrush}"
-                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="本地向量模型与下载源" FontSize="15" FontWeight="SemiBold"
-                               Foreground="{StaticResource SolarizedBase01Brush}" />
-                    <TextBlock Text="本地生产模型目录（完整路径）：" FontWeight="SemiBold" FontSize="13"
-                               Foreground="{StaticResource SolarizedBase01Brush}" />
-                    <TextBox x:Name="SettingsModelPathTextBox" Text="{Binding ModelDirectory}" IsReadOnly="True"
-                             AutomationProperties.AutomationId="SettingsModelPathTextBox" />
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button x:Name="SettingsRecheckModelButton" Content="重新检查" Padding="14,5"
-                                Command="{Binding RecheckModelCommand}" IsEnabled="{Binding CanRecheckModel}"
-                                AutomationProperties.AutomationId="SettingsRecheckModelButton" />
-                        <Button x:Name="OpenModelDirectoryButton" Content="打开目录" Padding="14,5"
-                                Command="{Binding OpenModelDirectoryCommand}" IsEnabled="{Binding !IsModelChecking}"
-                                AutomationProperties.AutomationId="OpenModelDirectoryButton" />
+                <Border IsVisible="{Binding HasCorruptionNotice}"
+                        Padding="14,10" Background="{StaticResource DangerSoftBrush}"
+                        BorderBrush="{StaticResource DangerBrush}" BorderThickness="1" CornerRadius="8">
+                    <TextBlock Text="{Binding CorruptionNotice}" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" />
+                </Border>
+
+                <!-- 检索设置区 -->
+                <Border Classes="card" Padding="22,18">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="检索设置" FontSize="16" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                        <Grid ColumnDefinitions="150,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Top-K（正整数）" VerticalAlignment="Center"
+                                       FontSize="13" Foreground="{StaticResource TextBodyBrush}" />
+                            <TextBox Grid.Row="0" Grid.Column="1" x:Name="TopKTextBox" Width="120" HorizontalAlignment="Left"
+                                     Text="{Binding TopKText, Mode=TwoWay}"
+                                     AutomationProperties.AutomationId="TopKTextBox" />
+
+                            <CheckBox Grid.Row="1" Grid.Column="1" x:Name="SimilarityThresholdEnabledBox" Content="启用相似度阈值过滤"
+                                      IsChecked="{Binding SimilarityThresholdEnabled, Mode=TwoWay}" />
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="相似度阈值（-1.0～1.0）" VerticalAlignment="Center"
+                                       FontSize="13" Foreground="{StaticResource TextBodyBrush}" />
+                            <TextBox Grid.Row="2" Grid.Column="1" x:Name="SimilarityThresholdTextBox" Width="120" HorizontalAlignment="Left"
+                                     Text="{Binding SimilarityThresholdText, Mode=TwoWay}"
+                                     AutomationProperties.AutomationId="SimilarityThresholdTextBox" />
+
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ThresholdRangeHint}" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{StaticResource TextMutedBrush}" />
+                        </Grid>
                     </StackPanel>
-                    <TextBlock x:Name="SettingsModelCheckStatusText" Text="{Binding ModelCheckStatusText}" FontSize="12"
-                               TextWrapping="Wrap" Foreground="{StaticResource SolarizedBlueBrush}"
-                               AutomationProperties.AutomationId="SettingsModelCheckStatusText" />
-                    <TextBlock Text="{Binding ModelCheckDetailsText}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasModelCheckDetails}"
-                               Foreground="{StaticResource SolarizedBase00Brush}" />
-                    <TextBlock Text="“重新检查”只本地核对大小与 SHA-256，不联网更新，不删除其他正确文件；损坏/缺失时请按首次启动引导补齐或手动放置到上述目录后再点重新检查。"
-                               FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase1Brush}" />
-                    <Border Height="1" Background="{StaticResource SolarizedBubbleBorderBrush}" Margin="0,4" />
-                    <TextBlock Text="自定义模型下载根地址（按 onnx/model.onnx、vocab.txt 等远端相对路径拼接）"
-                               FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"
-                               Foreground="{StaticResource SolarizedBase01Brush}" />
-                    <TextBox x:Name="CustomModelUrlTextBox" Text="{Binding CustomModelDownloadBaseUrl, Mode=TwoWay}"
-                             PlaceholderText="根地址示例：https://modelscope.cn/models/Xenova/bge-small-zh-v1.5/resolve/master/"
-                             AutomationProperties.AutomationId="CustomModelUrlTextBox" />
-                    <TextBlock Text="{Binding CustomModelUrlHint}" FontSize="12" TextWrapping="Wrap"
-                               Foreground="{StaticResource SolarizedBase1Brush}" />
-                </StackPanel>
-            </Border>
+                </Border>
 
-            <!-- M4 档案设置区 -->
-            <Border Padding="16" Background="{StaticResource SolarizedBubbleFillBrush}"
-                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="模型档案设置" FontSize="15" FontWeight="SemiBold"
-                               Foreground="{StaticResource SolarizedBase01Brush}" />
-                    <TextBlock Text="一个档案对应一个模型；全局只有一个当前激活档案（问答与扩写共用），切换对下一轮请求生效。"
-                               FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase1Brush}" />
+                <!-- 模型本机位置与下载源区 -->
+                <Border Classes="card" Padding="22,18">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="本地向量模型与下载源" FontSize="16" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock Text="本地生产模型目录（完整路径）" FontSize="12.5"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                        <TextBox x:Name="SettingsModelPathTextBox" Text="{Binding ModelDirectory}" IsReadOnly="True"
+                                 Background="{StaticResource CanvasBrush}"
+                                 AutomationProperties.AutomationId="SettingsModelPathTextBox" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button x:Name="SettingsRecheckModelButton" Content="重新检查" Padding="14,5"
+                                    Command="{Binding RecheckModelCommand}" IsEnabled="{Binding CanRecheckModel}"
+                                    AutomationProperties.AutomationId="SettingsRecheckModelButton" />
+                            <Button x:Name="OpenModelDirectoryButton" Content="打开目录" Padding="14,5"
+                                    Command="{Binding OpenModelDirectoryCommand}" IsEnabled="{Binding !IsModelChecking}"
+                                    AutomationProperties.AutomationId="OpenModelDirectoryButton" />
+                        </StackPanel>
+                        <TextBlock x:Name="SettingsModelCheckStatusText" Text="{Binding ModelCheckStatusText}" FontSize="12.5"
+                                   TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}"
+                                   AutomationProperties.AutomationId="SettingsModelCheckStatusText" />
+                        <TextBlock Text="{Binding ModelCheckDetailsText}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasModelCheckDetails}"
+                                   Foreground="{StaticResource TextBodyBrush}" />
+                        <TextBlock Text="“重新检查”只本地核对大小与 SHA-256，不联网更新，不删除其他正确文件；损坏或缺失时请补齐文件后再点重新检查。"
+                                   FontSize="11.5" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" />
+                        <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="0,6" />
+                        <TextBlock Text="自定义模型下载根地址（按 onnx/model.onnx、vocab.txt 等远端相对路径拼接）"
+                                   FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBox x:Name="CustomModelUrlTextBox" Text="{Binding CustomModelDownloadBaseUrl, Mode=TwoWay}"
+                                 PlaceholderText="根地址示例：https://modelscope.cn/models/Xenova/bge-small-zh-v1.5/resolve/master/"
+                                 AutomationProperties.AutomationId="CustomModelUrlTextBox" />
+                        <TextBlock Text="{Binding CustomModelUrlHint}" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                    </StackPanel>
+                </Border>
 
-                    <Grid ColumnDefinitions="240,*" ColumnSpacing="16">
-                        <StackPanel Grid.Column="0" Spacing="8">
-                            <TextBlock Text="{Binding ProfilesSummaryText}" FontSize="12"
-                                       Foreground="{StaticResource SolarizedBase1Brush}" />
-                            <ListBox x:Name="ProfileListBox" ItemsSource="{Binding ProfileItems}"
-                                     SelectedItem="{Binding SelectedProfileItem, Mode=TwoWay}"
-                                     MaxHeight="220" MinHeight="90" Background="{StaticResource SolarizedBase3Brush}"
-                                     AutomationProperties.AutomationId="ProfileListBox">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:ModelProfileListItemViewModel">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Text="{Binding ProviderDisplayName}" FontSize="11"
-                                                           Foreground="{StaticResource SolarizedBase1Brush}" />
-                                                <TextBlock Text="当前激活" FontSize="11" IsVisible="{Binding IsActive}"
-                                                           Foreground="{StaticResource SolarizedBlueBrush}" />
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                            <WrapPanel Orientation="Horizontal">
-                                <Button x:Name="NewProfileButton" Content="新建档案" Command="{Binding NewProfileCommand}"
-                                        Padding="10,4" Margin="0,0,6,4" AutomationProperties.AutomationId="NewProfileButton" />
-                                <Button x:Name="SaveProfileButton" Content="保存档案" Command="{Binding SaveProfileCommand}"
-                                        Padding="10,4" Margin="0,0,6,4" Classes="accent"
-                                        AutomationProperties.AutomationId="SaveProfileButton" />
-                            </WrapPanel>
-                            <WrapPanel Orientation="Horizontal">
-                                <Button x:Name="DeleteProfileButton" Content="删除档案" Command="{Binding DeleteProfileCommand}"
-                                        Padding="10,4" Margin="0,0,6,4" AutomationProperties.AutomationId="DeleteProfileButton" />
-                                <Button x:Name="ActivateProfileButton" Content="设为当前激活" Command="{Binding SetActiveProfileCommand}"
-                                        Padding="10,4" Margin="0,0,6,4" AutomationProperties.AutomationId="ActivateProfileButton" />
-                            </WrapPanel>
+                <!-- 模型档案设置区 -->
+                <Border Classes="card" Padding="22,18">
+                    <StackPanel Spacing="14">
+                        <StackPanel Spacing="5">
+                            <TextBlock Text="模型档案设置" FontSize="16" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="一个档案对应一个模型；全局只有一个当前激活档案（问答与扩写共用），切换对下一轮请求生效。"
+                                       FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" Spacing="10">
-                            <TextBlock Text="请从左侧选择档案，或点击“新建档案”。" IsVisible="{Binding !HasProfileEditor}"
-                                       Foreground="{StaticResource SolarizedBase1Brush}" />
+                        <Grid ColumnDefinitions="230,*" ColumnSpacing="20">
+                            <StackPanel Grid.Column="0" Spacing="10">
+                                <TextBlock Text="{Binding ProfilesSummaryText}" FontSize="12"
+                                           Foreground="{StaticResource TextMutedBrush}" />
+                                <ListBox x:Name="ProfileListBox" ItemsSource="{Binding ProfileItems}"
+                                         SelectedItem="{Binding SelectedProfileItem, Mode=TwoWay}"
+                                         MaxHeight="240" MinHeight="110" Background="{StaticResource CanvasBrush}"
+                                         BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8"
+                                         Padding="4"
+                                         AutomationProperties.AutomationId="ProfileListBox">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ModelProfileListItemViewModel">
+                                            <StackPanel Spacing="3" Margin="4,4">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"
+                                                           Foreground="{StaticResource TextPrimaryBrush}" />
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding ProviderDisplayName}" FontSize="11.5"
+                                                               Foreground="{StaticResource TextMutedBrush}" />
+                                                    <TextBlock Text="当前激活" FontSize="11.5" IsVisible="{Binding IsActive}"
+                                                               Foreground="{StaticResource AccentBrush}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="NewProfileButton" Content="新建档案" Command="{Binding NewProfileCommand}"
+                                            Padding="10,4" FontSize="12.5" Margin="0,0,6,6" AutomationProperties.AutomationId="NewProfileButton" />
+                                    <Button x:Name="SaveProfileButton" Content="保存档案" Command="{Binding SaveProfileCommand}"
+                                            Padding="10,4" FontSize="12.5" Margin="0,0,6,6" Classes="accent"
+                                            AutomationProperties.AutomationId="SaveProfileButton" />
+                                </WrapPanel>
+                                <WrapPanel Orientation="Horizontal">
+                                    <Button x:Name="DeleteProfileButton" Content="删除档案" Command="{Binding DeleteProfileCommand}"
+                                            Padding="10,4" FontSize="12.5" Margin="0,0,6,6" Classes="danger-ghost" AutomationProperties.AutomationId="DeleteProfileButton" />
+                                    <Button x:Name="ActivateProfileButton" Content="设为当前激活" Command="{Binding SetActiveProfileCommand}"
+                                            Padding="10,4" FontSize="12.5" Margin="0,0,6,6" AutomationProperties.AutomationId="ActivateProfileButton" />
+                                </WrapPanel>
+                            </StackPanel>
 
-                            <StackPanel IsVisible="{Binding HasProfileEditor}" Spacing="10">
-                                <Grid ColumnDefinitions="100,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="6">
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="档案名称：" VerticalAlignment="Center" />
-                                    <TextBox Grid.Row="0" Grid.Column="1" x:Name="ProfileNameBox" Text="{Binding ProfileEditor.Name, Mode=TwoWay}"
-                                             AutomationProperties.AutomationId="ProfileNameBox" />
+                            <StackPanel Grid.Column="1" Spacing="12">
+                                <TextBlock Text="从左侧选择档案，或点击“新建档案”开始配置。" IsVisible="{Binding !HasProfileEditor}"
+                                           TextWrapping="Wrap" Margin="4,12" FontSize="13"
+                                           Foreground="{StaticResource TextMutedBrush}" />
 
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="厂商类型：" VerticalAlignment="Center" />
-                                    <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ProviderTypeComboBox" Width="260" HorizontalAlignment="Left"
-                                              SelectedIndex="{Binding ProfileEditor.ProviderTypeIndex, Mode=TwoWay}"
-                                              AutomationProperties.AutomationId="ProviderTypeComboBox">
-                                        <x:String>DeepSeek</x:String>
-                                        <x:String>月之暗面（Kimi）</x:String>
-                                        <x:String>自定义</x:String>
-                                    </ComboBox>
+                                <StackPanel IsVisible="{Binding HasProfileEditor}" Spacing="12" MaxWidth="620">
+                                    <Grid ColumnDefinitions="96,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="10">
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="档案名称" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextBodyBrush}" />
+                                        <TextBox Grid.Row="0" Grid.Column="1" x:Name="ProfileNameBox" Text="{Binding ProfileEditor.Name, Mode=TwoWay}"
+                                                 AutomationProperties.AutomationId="ProfileNameBox" />
 
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="ModelName：" VerticalAlignment="Center" />
-                                    <StackPanel Grid.Row="2" Grid.Column="1" Spacing="2">
-                                        <ComboBox x:Name="ModelNameComboBox" IsEditable="True" Width="360" HorizontalAlignment="Left"
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="厂商类型" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextBodyBrush}" />
+                                        <ComboBox Grid.Row="1" Grid.Column="1" x:Name="ProviderTypeComboBox" Width="260" HorizontalAlignment="Left"
+                                                  SelectedIndex="{Binding ProfileEditor.ProviderTypeIndex, Mode=TwoWay}"
+                                                  AutomationProperties.AutomationId="ProviderTypeComboBox">
+                                            <x:String>DeepSeek</x:String>
+                                            <x:String>月之暗面（Kimi）</x:String>
+                                            <x:String>自定义</x:String>
+                                        </ComboBox>
+
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="模型名称" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextBodyBrush}" />
+                                        <ComboBox Grid.Row="2" Grid.Column="1" x:Name="ModelNameComboBox" IsEditable="True" Width="360" HorizontalAlignment="Left"
                                                   ItemsSource="{Binding ProfileEditor.ModelPresetItems}"
                                                   Text="{Binding ProfileEditor.ModelName, Mode=TwoWay}"
                                                   PlaceholderText="选择推荐模型 ID 或手动输入任意模型 ID"
                                                   AutomationProperties.AutomationId="ModelNameComboBox" />
+
+                                        <TextBlock Grid.Row="3" Grid.Column="0" Text="BaseUrl" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextBodyBrush}" />
+                                        <TextBox Grid.Row="3" Grid.Column="1" x:Name="BaseUrlBox" Text="{Binding ProfileEditor.BaseUrl, Mode=TwoWay}"
+                                                 PlaceholderText="例如 https://api.deepseek.com/v1 或 http://localhost:11434/v1"
+                                                 AutomationProperties.AutomationId="BaseUrlBox" />
+
+                                        <TextBlock Grid.Row="4" Grid.Column="0" Text="ApiKey" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextBodyBrush}" />
+                                        <TextBox Grid.Row="4" Grid.Column="1" x:Name="ApiKeyBox" Text="{Binding ProfileEditor.ApiKey, Mode=TwoWay}"
+                                                 PlaceholderText="本地明文保存；留空则不发送默认 Authorization"
+                                                 AutomationProperties.AutomationId="ApiKeyBox" />
+                                    </Grid>
+
+                                    <!-- 本地服务快捷填入（仅自定义） -->
+                                    <StackPanel x:Name="LocalServiceShortcutPanel" Orientation="Horizontal" Spacing="6"
+                                                IsVisible="{Binding ProfileEditor.IsCustomProvider}"
+                                                AutomationProperties.AutomationId="LocalServiceShortcutPanel">
+                                        <TextBlock Text="本地快捷：" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource TextMutedBrush}" />
+                                        <Button x:Name="OllamaShortcutButton" Content="Ollama" Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost"
+                                                Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://localhost:11434/v1"
+                                                AutomationProperties.AutomationId="OllamaShortcutButton" />
+                                        <Button x:Name="LlamaCppShortcutButton" Content="llama.cpp" Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost"
+                                                Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://127.0.0.1:8080/v1"
+                                                AutomationProperties.AutomationId="LlamaCppShortcutButton" />
+                                        <Button x:Name="StrataShortcutButton" Content="Strata" Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost"
+                                                Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://127.0.0.1:8080/v1"
+                                                AutomationProperties.AutomationId="StrataShortcutButton" />
+                                        <Button x:Name="BasaltShortcutButton" Content="Basalt" Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost"
+                                                Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://127.0.0.1:8080/v1"
+                                                AutomationProperties.AutomationId="BasaltShortcutButton" />
                                     </StackPanel>
 
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="BaseUrl：" VerticalAlignment="Center" />
-                                    <TextBox Grid.Row="3" Grid.Column="1" x:Name="BaseUrlBox" Text="{Binding ProfileEditor.BaseUrl, Mode=TwoWay}"
-                                             PlaceholderText="例如 https://api.deepseek.com/v1 或 http://localhost:11434/v1"
-                                             AutomationProperties.AutomationId="BaseUrlBox" />
+                                    <!-- URL 预览与校验 -->
+                                    <Border Classes="inset">
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="最终请求 URL 预览（只读，实时刷新）" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
+                                            <SelectableTextBlock x:Name="UrlPreviewText" Text="{Binding ProfileEditor.UrlPreview}"
+                                                                 TextWrapping="Wrap" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}"
+                                                                 AutomationProperties.AutomationId="UrlPreviewText" />
+                                            <TextBlock x:Name="UrlValidationText" Text="{Binding ProfileEditor.UrlValidationText}"
+                                                       FontSize="11.5" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" />
+                                        </StackPanel>
+                                    </Border>
 
-                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="ApiKey：" VerticalAlignment="Center" />
-                                    <TextBox Grid.Row="4" Grid.Column="1" x:Name="ApiKeyBox" Text="{Binding ProfileEditor.ApiKey, Mode=TwoWay}"
-                                             PlaceholderText="本地明文保存；留空则不发送默认 Authorization"
-                                             AutomationProperties.AutomationId="ApiKeyBox" />
-                                </Grid>
+                                    <TextBlock Text="API 高级设置" FontWeight="SemiBold" FontSize="14" Margin="0,4,0,0"
+                                               Foreground="{StaticResource TextPrimaryBrush}" />
 
-                                <!-- 本地服务快捷填入（仅自定义） -->
-                                <StackPanel x:Name="LocalServiceShortcutPanel" Orientation="Horizontal" Spacing="6"
-                                            IsVisible="{Binding ProfileEditor.IsCustomProvider}"
-                                            AutomationProperties.AutomationId="LocalServiceShortcutPanel">
-                                    <TextBlock Text="本地快捷填入：" VerticalAlignment="Center" FontSize="12" />
-                                    <Button x:Name="OllamaShortcutButton" Content="Ollama" Padding="8,2" FontSize="12"
-                                            Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://localhost:11434/v1"
-                                            AutomationProperties.AutomationId="OllamaShortcutButton" />
-                                    <Button x:Name="LlamaCppShortcutButton" Content="llama.cpp" Padding="8,2" FontSize="12"
-                                            Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://127.0.0.1:8080/v1"
-                                            AutomationProperties.AutomationId="LlamaCppShortcutButton" />
-                                    <Button x:Name="StrataShortcutButton" Content="Strata" Padding="8,2" FontSize="12"
-                                            Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://127.0.0.1:8080/v1"
-                                            AutomationProperties.AutomationId="StrataShortcutButton" />
-                                    <Button x:Name="BasaltShortcutButton" Content="Basalt" Padding="8,2" FontSize="12"
-                                            Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://127.0.0.1:8080/v1"
-                                            AutomationProperties.AutomationId="BasaltShortcutButton" />
-                                </StackPanel>
+                                    <WrapPanel Orientation="Horizontal">
+                                        <TextBlock Text="超时（秒）：" VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource TextBodyBrush}" />
+                                        <TextBox x:Name="IdleTimeoutSecondsBox" Width="76" MinHeight="30" Padding="8,4"
+                                                 Text="{Binding ProfileEditor.IdleTimeoutSecondsText, Mode=TwoWay}"
+                                                 AutomationProperties.AutomationId="IdleTimeoutSecondsBox" />
+                                        <TextBlock Text="无响应空闲超时，默认 60 秒" VerticalAlignment="Center"
+                                                   FontSize="11.5" Margin="8,0,16,0" Foreground="{StaticResource TextMutedBrush}" />
+                                        <CheckBox x:Name="StreamEnabledBox" Content="流式输出（stream）"
+                                                  IsChecked="{Binding ProfileEditor.StreamEnabled, Mode=TwoWay}"
+                                                  VerticalAlignment="Center" AutomationProperties.AutomationId="StreamEnabledBox" />
+                                    </WrapPanel>
 
-                                <!-- 常驻 URL 预览与校验 -->
-                                <Border Padding="8" Background="{StaticResource SolarizedBase3Brush}"
-                                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
-                                    <StackPanel Spacing="2">
-                                        <TextBlock Text="最终请求 URL 预览（只读，实时刷新）：" FontSize="11" Foreground="{StaticResource SolarizedBase1Brush}" />
-                                        <SelectableTextBlock x:Name="UrlPreviewText" Text="{Binding ProfileEditor.UrlPreview}"
-                                                             TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SolarizedBase01Brush}"
-                                                             AutomationProperties.AutomationId="UrlPreviewText" />
-                                        <TextBlock x:Name="UrlValidationText" Text="{Binding ProfileEditor.UrlValidationText}"
-                                                   FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource SolarizedBlueBrush}" />
+                                    <!-- 可勾选发送的参数 -->
+                                    <Border Classes="inset" Padding="12">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="自定义请求参数（仅勾选项会放入请求体）"
+                                                       FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource TextPrimaryBrush}" />
+                                            <ItemsControl x:Name="ParametersItemsControl" ItemsSource="{Binding ProfileEditor.Parameters}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ProfileParameterEditViewModel">
+                                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                                                            <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center"
+                                                                      Content="启用" FontSize="12" MinHeight="24" />
+                                                            <TextBox Width="165" MinHeight="30" Padding="8,4" Text="{Binding Name, Mode=TwoWay}" FontSize="12"
+                                                                     PlaceholderText="参数名（如 temperature）" />
+                                                            <ComboBox Width="96" MinHeight="30" ItemsSource="{Binding KindOptions}"
+                                                                      SelectedItem="{Binding Kind, Mode=TwoWay}" FontSize="12" />
+                                                            <TextBox Width="175" MinHeight="30" Padding="8,4" Text="{Binding Value, Mode=TwoWay}" FontSize="12"
+                                                                     PlaceholderText="参数值（如 0.7 / high）" />
+                                                            <Button Content="移除" Padding="8,2" MinHeight="28" FontSize="12" Classes="ghost"
+                                                                    Command="{Binding RemoveCommand}" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <Button x:Name="AddParameterButton" Content="+ 添加参数" Padding="8,3" MinHeight="28" FontSize="12"
+                                                    Classes="ghost" HorizontalAlignment="Left" Command="{Binding ProfileEditor.AddParameterCommand}"
+                                                    AutomationProperties.AutomationId="AddParameterButton" />
+                                            <TextBlock Text="{Binding ProfileEditor.PresetSourceHint}" FontSize="11" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource TextMutedBrush}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- 测试连接 -->
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="TestConnectionButton" Content="测试连接" Padding="12,4"
+                                                Command="{Binding ProfileEditor.TestConnectionCommand}"
+                                                IsEnabled="{Binding ProfileEditor.CanTestConnection}"
+                                                AutomationProperties.AutomationId="TestConnectionButton" />
+                                        <Button x:Name="CancelTestConnectionButton" Content="取消测试" Padding="10,4"
+                                                IsVisible="{Binding ProfileEditor.IsTestingConnection}" Classes="ghost"
+                                                Command="{Binding ProfileEditor.CancelTestConnectionCommand}"
+                                                AutomationProperties.AutomationId="CancelTestConnectionButton" />
                                     </StackPanel>
-                                </Border>
+                                    <TextBlock x:Name="ConnectionTestResultText" Text="{Binding ProfileEditor.ConnectionTestResultText}"
+                                               FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}"
+                                               AutomationProperties.AutomationId="ConnectionTestResultText" />
 
-                                <TextBlock Text="API 高级设置" FontWeight="SemiBold" FontSize="14" Margin="0,6,0,0"
-                                           Foreground="{StaticResource SolarizedBase01Brush}" />
-
-                                <!-- 1. 空闲超时 + 4. stream -->
-                                <WrapPanel Orientation="Horizontal">
-                                    <TextBlock Text="超时时间（秒）：" VerticalAlignment="Center" />
-                                    <TextBox x:Name="IdleTimeoutSecondsBox" Width="80" Text="{Binding ProfileEditor.IdleTimeoutSecondsText, Mode=TwoWay}"
-                                             AutomationProperties.AutomationId="IdleTimeoutSecondsBox" />
-                                    <TextBlock Text="无响应/空闲超时，默认 60 秒（持续有数据到达不掐断）" VerticalAlignment="Center"
-                                               FontSize="11" Margin="8,0,16,0" Foreground="{StaticResource SolarizedBase1Brush}" />
-                                    <CheckBox x:Name="StreamEnabledBox" Content="stream 流式输出（默认开启）"
-                                              IsChecked="{Binding ProfileEditor.StreamEnabled, Mode=TwoWay}"
-                                              VerticalAlignment="Center" AutomationProperties.AutomationId="StreamEnabledBox" />
-                                </WrapPanel>
-
-                                <!-- 2. 勾选参数 -->
-                                <Border Padding="8" Background="{StaticResource SolarizedBase3Brush}"
-                                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Text="可勾选发送的参数（未勾选绝不放入请求体；数值/整数按 JSON number 发送）"
-                                                   FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                        <ItemsControl x:Name="ParametersItemsControl" ItemsSource="{Binding ProfileEditor.Parameters}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:ProfileParameterEditViewModel">
-                                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2">
-                                                        <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center"
-                                                                  Content="启用" FontSize="12" />
-                                                        <TextBox Width="170" Text="{Binding Name, Mode=TwoWay}" FontSize="12"
-                                                                 PlaceholderText="参数名（如 temperature）" />
-                                                        <ComboBox Width="100" ItemsSource="{Binding KindOptions}"
-                                                                  SelectedItem="{Binding Kind, Mode=TwoWay}" FontSize="12" />
-                                                        <TextBox Width="180" Text="{Binding Value, Mode=TwoWay}" FontSize="12"
-                                                                 PlaceholderText="参数值（如 0.7 / 4096 / high）" />
-                                                        <Button Content="移除" Padding="6,2" FontSize="12"
-                                                                Command="{Binding RemoveCommand}" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <Button x:Name="AddParameterButton" Content="添加自定义参数" Padding="8,3" FontSize="12"
-                                                HorizontalAlignment="Left" Command="{Binding ProfileEditor.AddParameterCommand}"
-                                                AutomationProperties.AutomationId="AddParameterButton" />
-                                        <TextBlock Text="{Binding ProfileEditor.PresetSourceHint}" FontSize="11" TextWrapping="Wrap"
-                                                   Foreground="{StaticResource SolarizedBase1Brush}" />
+                                    <!-- HTTP 代理 -->
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="HTTP 代理地址（留空直连）" FontSize="12.5" Foreground="{StaticResource TextBodyBrush}" />
+                                        <TextBox x:Name="ProxyUrlBox" Text="{Binding ProfileEditor.ProxyUrl, Mode=TwoWay}"
+                                                 PlaceholderText="例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
+                                                 AutomationProperties.AutomationId="ProxyUrlBox" />
                                     </StackPanel>
-                                </Border>
 
-                                <!-- 3. 测试连接 -->
-                                <WrapPanel Orientation="Horizontal">
-                                    <Button x:Name="TestConnectionButton" Content="测试连接" Padding="12,4"
-                                            Command="{Binding ProfileEditor.TestConnectionCommand}"
-                                            IsEnabled="{Binding ProfileEditor.CanTestConnection}"
-                                            AutomationProperties.AutomationId="TestConnectionButton" />
-                                    <Button x:Name="CancelTestConnectionButton" Content="取消测试" Padding="10,4" Margin="8,0,0,0"
-                                            Command="{Binding ProfileEditor.CancelTestConnectionCommand}"
-                                            IsVisible="{Binding ProfileEditor.IsTestingConnection}"
-                                            AutomationProperties.AutomationId="CancelTestConnectionButton" />
-                                </WrapPanel>
-                                <TextBlock x:Name="ConnectionTestResultText" Text="{Binding ProfileEditor.ConnectionTestResultText}"
-                                           FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource SolarizedBlueBrush}"
-                                           AutomationProperties.AutomationId="ConnectionTestResultText" />
+                                    <!-- 自定义请求头 -->
+                                    <Border Classes="inset" Padding="12">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="自定义请求头（同名覆盖默认）"
+                                                       FontSize="12.5" FontWeight="Medium" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource TextPrimaryBrush}" />
+                                            <ItemsControl x:Name="CustomHeadersItemsControl" ItemsSource="{Binding ProfileEditor.CustomHeaders}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ProfileCustomHeaderEditViewModel">
+                                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,2">
+                                                            <TextBox Width="200" MinHeight="30" Padding="8,4" Text="{Binding Key, Mode=TwoWay}" FontSize="12"
+                                                                     PlaceholderText="Header 名称" />
+                                                            <TextBox Width="240" MinHeight="30" Padding="8,4" Text="{Binding Value, Mode=TwoWay}" FontSize="12"
+                                                                     PlaceholderText="Header 值" />
+                                                            <Button Content="删除" Padding="8,2" MinHeight="28" FontSize="12" Classes="ghost"
+                                                                    Command="{Binding RemoveCommand}" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <Button x:Name="AddHeaderButton" Content="+ 添加请求头" Padding="8,3" MinHeight="28" FontSize="12"
+                                                    Classes="ghost" HorizontalAlignment="Left" Command="{Binding ProfileEditor.AddHeaderCommand}"
+                                                    AutomationProperties.AutomationId="AddHeaderButton" />
+                                        </StackPanel>
+                                    </Border>
 
-                                <!-- 5. HTTP 代理 -->
-                                <StackPanel Spacing="3">
-                                    <TextBlock Text="HTTP 代理地址（留空直连）：" FontSize="12" />
-                                    <TextBox x:Name="ProxyUrlBox" Text="{Binding ProfileEditor.ProxyUrl, Mode=TwoWay}"
-                                             PlaceholderText="例如 http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
-                                             AutomationProperties.AutomationId="ProxyUrlBox" />
-                                </StackPanel>
-
-                                <!-- 6. 自定义请求头 -->
-                                <Border Padding="8" Background="{StaticResource SolarizedBase3Brush}"
-                                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Text="自定义请求头（键值对；同名 Header 覆盖默认，Content-Type 等写入内容头）"
-                                                   FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                        <ItemsControl x:Name="CustomHeadersItemsControl" ItemsSource="{Binding ProfileEditor.CustomHeaders}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:ProfileCustomHeaderEditViewModel">
-                                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2">
-                                                        <TextBox Width="220" Text="{Binding Key, Mode=TwoWay}" FontSize="12"
-                                                                 PlaceholderText="Header 名称（如 X-Custom-Header）" />
-                                                        <TextBox Width="260" Text="{Binding Value, Mode=TwoWay}" FontSize="12"
-                                                                 PlaceholderText="Header 值" />
-                                                        <Button Content="删除" Padding="6,2" FontSize="12"
-                                                                Command="{Binding RemoveCommand}" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <Button x:Name="AddHeaderButton" Content="添加请求头" Padding="8,3" FontSize="12"
-                                                HorizontalAlignment="Left" Command="{Binding ProfileEditor.AddHeaderCommand}"
-                                                AutomationProperties.AutomationId="AddHeaderButton" />
+                                    <!-- 自定义 ExtraJson -->
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="额外 JSON 请求体（JSON 对象，顶层浅覆盖同名键）" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource TextBodyBrush}" />
+                                        <TextBox x:Name="ExtraJsonTextBox" AcceptsReturn="True" MinHeight="72"
+                                                 Text="{Binding ProfileEditor.ExtraJson, Mode=TwoWay}"
+                                                 PlaceholderText="例如 {&quot;reasoning_effort&quot;: &quot;high&quot;} 或 {&quot;stream&quot;: true}"
+                                                 AutomationProperties.AutomationId="ExtraJsonTextBox" />
                                     </StackPanel>
-                                </Border>
-
-                                <!-- 7. 自定义 ExtraJson -->
-                                <StackPanel Spacing="3">
-                                    <TextBlock Text="自定义额外 JSON 请求体（必须是 JSON 对象，发送时顶层浅覆盖同名键）：" FontSize="12" TextWrapping="Wrap" />
-                                    <TextBox x:Name="ExtraJsonTextBox" AcceptsReturn="True" MinHeight="72"
-                                             Text="{Binding ProfileEditor.ExtraJson, Mode=TwoWay}"
-                                             PlaceholderText="例如 {&quot;reasoning_effort&quot;: &quot;high&quot;} 或 {&quot;stream&quot;: true}"
-                                             AutomationProperties.AutomationId="ExtraJsonTextBox" />
                                 </StackPanel>
                             </StackPanel>
-                        </StackPanel>
-                    </Grid>
+                        </Grid>
 
-                    <TextBlock x:Name="ProfileStatusText" Text="{Binding ProfileStatusText}" FontSize="12"
-                               TextWrapping="Wrap" Foreground="{StaticResource SolarizedBlueBrush}"
-                               AutomationProperties.AutomationId="ProfileStatusText" />
-                </StackPanel>
-            </Border>
-
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button x:Name="SaveSettingsButton" Content="保存设置" Command="{Binding SaveSettingsCommand}"
-                        Padding="16,6" Classes="accent" />
-                <TextBlock Text="{Binding SaveStatusText}" VerticalAlignment="Center" TextWrapping="Wrap"
-                           Foreground="{StaticResource SolarizedBlueBrush}" />
+                        <TextBlock x:Name="ProfileStatusText" Text="{Binding ProfileStatusText}" FontSize="12"
+                                   TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}"
+                                   AutomationProperties.AutomationId="ProfileStatusText" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+
+        <Border Grid.Row="1" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="14" Margin="28,12" VerticalAlignment="Center">
+                <Button x:Name="SaveSettingsButton" Content="保存设置" Command="{Binding SaveSettingsCommand}"
+                        Padding="18,7" MinHeight="34" Classes="accent" />
+                <TextBlock Text="{Binding SaveStatusText}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12.5"
+                           Foreground="{StaticResource TextBodyBrush}" />
+            </StackPanel>
+        </Border>
+        </Grid>
+    </Grid>
 </Window>

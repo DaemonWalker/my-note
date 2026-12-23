@@ -70,6 +70,12 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isModelSetupVisible;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLeftPanelExpanded))]
+    private bool _isLeftPanelCollapsed;
+
+    public bool IsLeftPanelExpanded => !IsLeftPanelCollapsed;
+
     public WorkspaceViewModel Workspace { get; }
 
     public SettingsViewModel Settings { get; }
@@ -99,7 +105,7 @@ public partial class MainWindowViewModel : ViewModelBase
         await Task.WhenAll(QaChat.ShutdownAsync(), ExpansionChat.ShutdownAsync());
     }
 
-    public string RuntimeText => _runtimeText + " · 固定 Solarized Light";
+    public string RuntimeText => _runtimeText + " · 暖纸主题";
 
     [ObservableProperty]
     private int _selectedActivityIndex;
@@ -243,6 +249,9 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [RelayCommand]
     private void SelectExpansion() => SelectedActivityIndex = 2;
+
+    [RelayCommand]
+    private void ToggleLeftPanel() => IsLeftPanelCollapsed = !IsLeftPanelCollapsed;
 
     [RelayCommand]
     private void OpenSettings()
