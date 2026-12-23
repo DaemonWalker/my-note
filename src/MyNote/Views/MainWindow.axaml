@@ -4,6 +4,7 @@
         xmlns:ae="using:AvaloniaEdit"
         xmlns:edit="using:AvaloniaEdit.Editing"
         xmlns:conv="using:MyNote.Views.Converters"
+        xmlns:views="using:MyNote.Views"
         x:Class="MyNote.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="MyNote"
@@ -28,7 +29,8 @@
         </Style>
     </Window.Styles>
 
-    <Grid RowDefinitions="*,Auto">
+    <Panel>
+        <Grid x:Name="MainShellGrid" RowDefinitions="*,Auto" IsVisible="{Binding IsMainInterfaceVisible}">
         <Grid Grid.Row="0" ColumnDefinitions="48,280,*">
 
             <!-- 1. 48px 活动栏（纯矢量图标 + 当前项高亮 + 左侧指示条） -->
@@ -230,5 +232,9 @@
                            Foreground="{StaticResource SolarizedBase1Brush}" />
             </Grid>
         </Border>
-    </Grid>
+        </Grid>
+        <Panel x:Name="ModelSetupHost" IsVisible="{Binding IsModelSetupVisible}">
+            <views:ModelDownloadView x:Name="ModelSetupView" DataContext="{Binding ModelSetup}" />
+        </Panel>
+    </Panel>
 </Window>

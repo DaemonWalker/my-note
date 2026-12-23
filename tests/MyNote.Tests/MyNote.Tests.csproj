@@ -20,4 +20,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/MyNote/MyNote.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -15,6 +15,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnWindowKeyDownTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
+        Closing += (_, _) =>
+        {
+            if (DataContext is MainWindowViewModel vm)
+            {
+                vm.ModelSetup?.CancelActiveDownload();
+            }
+        };
     }
 
     private void OnEditorDataContextChanged(object? sender, EventArgs e)

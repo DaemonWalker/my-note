@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input;
+using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using MyNote.Infrastructure;
 using MyNote.Services;
@@ -71,7 +72,31 @@ public static class Program
             sp.GetService<IClipboardService>(),
             msg => logger.Log(AppLogLevel.Info, msg), logger));
         services.AddSingleton<SettingsViewModel>(sp => new SettingsViewModel(sp.GetRequiredService<ISettingsStore>()));
-        services.AddSingleton<MainWindowViewModel>();
+        services.AddSingleton<IModelDownloadService>(sp => new ModelDownloadService(
+            sp.GetRequiredService<ISettingsStore>(), logger, ModelManifest.BgeSmallZhV15));
+        services.AddSingleton<ModelDownloadViewModel>(sp => new ModelDownloadViewModel(
+            sp.GetRequiredService<IModelDownloadService>(),
+            paths.EmbeddingModelDirectory,
+            logger,
+            autoStartDownload: true,
+            exitApplication: () =>
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+                    {
+                        desktop.Shutdown(0);
+                    }
+                });
+            }));
+        services.AddSingleton<MainWindowViewModel>(sp => new MainWindowViewModel(
+            sp.GetRequiredService<WorkspaceViewModel>(),
+            sp.GetRequiredService<SettingsViewModel>(),
+            sp.GetRequiredService<ISettingsStore>(),
+            sp.GetRequiredService<ISettingsWindowService>(),
+            sp.GetRequiredService<IClipboardService>(),
+            logger,
+            modelSetup: sp.GetRequiredService<ModelDownloadViewModel>()));
         services.AddTransient<MainWindow>(sp => new MainWindow
         {
             DataContext = sp.GetRequiredService<MainWindowViewModel>()

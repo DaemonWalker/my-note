@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MyNote.ViewModels"
+             x:Class="MyNote.Views.ModelDownloadView"
+             x:DataType="vm:ModelDownloadViewModel"
+             Background="{StaticResource SolarizedBase3Brush}">
+
+    <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Width="780" Margin="24">
+        <Border Padding="28" Background="{StaticResource SolarizedBubbleFillBrush}"
+                BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="8">
+            <StackPanel Spacing="14">
+                <TextBlock Text="MyNote 本地向量模型准备" FontSize="22" FontWeight="SemiBold"
+                           Foreground="{StaticResource SolarizedBase01Brush}" />
+                <TextBlock Text="首次使用或模型文件缺失/损坏时，需要补齐并校验 bge-small-zh-v1.5（FP32）模型后才能进入主界面。模型齐全时只做本地校验，不联网检查更新。"
+                           TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource SolarizedBase00Brush}" />
+
+                <Border Padding="12" Background="{StaticResource SolarizedBase3Brush}"
+                        BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="模型存放目录（完整路径）：" FontWeight="SemiBold" FontSize="13"
+                                   Foreground="{StaticResource SolarizedBase01Brush}" />
+                        <TextBox x:Name="ModelPathTextBox" Text="{Binding ModelDirectory}" IsReadOnly="True"
+                                 Background="{StaticResource SolarizedBase3Brush}" />
+                        <TextBlock x:Name="ManualPlaceHintText" Text="{Binding ManualInstructionText}"
+                                   TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock x:Name="ModelStatusText" Text="{Binding StatusText}" FontSize="14" FontWeight="SemiBold"
+                           TextWrapping="Wrap" Foreground="{StaticResource SolarizedBlueBrush}" />
+                <TextBlock x:Name="MissingSummaryText" Text="{Binding MissingSummaryText}" FontSize="12"
+                           TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase01Brush}" />
+
+                <ProgressBar x:Name="ModelProgressBar" Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
+                             Height="20" />
+
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                    <TextBlock Grid.Row="0" Grid.Column="0" x:Name="ModelPercentText" Text="{Binding ProgressPercentText}"
+                               FontWeight="SemiBold" Foreground="{StaticResource SolarizedBase01Brush}" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="ModelSpeedText" Text="{Binding SpeedText}"
+                               Foreground="{StaticResource SolarizedBase01Brush}" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" x:Name="ModelCurrentFileText"
+                               Text="{Binding CurrentFileText}" FontSize="12" TextWrapping="Wrap"
+                               Foreground="{StaticResource SolarizedBase00Brush}" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" x:Name="ModelOverallBytesText"
+                               Text="{Binding OverallBytesText}" FontSize="12"
+                               Foreground="{StaticResource SolarizedBase1Brush}" />
+                </Grid>
+
+                <TextBlock x:Name="ModelErrorText" Text="{Binding ErrorText}" TextWrapping="Wrap" FontSize="13"
+                           Foreground="#DC322F" />
+
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="RetryDownloadButton" Content="重试" Command="{Binding RetryDownloadCommand}"
+                            IsEnabled="{Binding CanRetryDownload}" Padding="20,7" Classes="accent" />
+                    <Button x:Name="RecheckModelButton" Content="重新检查" Command="{Binding RecheckCommand}"
+                            IsEnabled="{Binding CanRecheck}" Padding="20,7" />
+                    <Button x:Name="ExitModelButton" Content="退出" Command="{Binding ExitCommand}"
+                            Padding="20,7" HorizontalAlignment="Right" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

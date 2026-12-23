@@ -13,6 +13,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private readonly IClipboardService? _clipboardService;
     private readonly IAppLogger? _logger;
     private readonly string _runtimeText;
+    private readonly TaskCompletionSource _initializationCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public MainWindowViewModel(
         WorkspaceViewModel workspace,
@@ -21,7 +22,8 @@ public partial class MainWindowViewModel : ViewModelBase
         ISettingsWindowService settingsWindowService,
         IClipboardService? clipboardService = null,
         IAppLogger? logger = null,
-        string? runtimeTextOverride = null)
+        string? runtimeTextOverride = null,
+        ModelDownloadViewModel? modelSetup = null)
     {
         Workspace = workspace;
         Workspace.StatusChanged += message => StatusMessage = message;
@@ -31,7 +33,23 @@ public partial class MainWindowViewModel : ViewModelBase
         _clipboardService = clipboardService;
         _logger = logger;
         _runtimeText = runtimeTextOverride ?? RuntimeInformation.FrameworkDescription;
+        ModelSetup = modelSetup;
+        IsMainInterfaceVisible = modelSetup == null;
+        IsModelSetupVisible = modelSetup != null;
+
+        if (modelSetup != null)
+        {
+            modelSetup.ModelReady += OnModelSetupReady;
+        }
     }
+
+    public ModelDownloadViewModel? ModelSetup { get; }
+
+    [ObservableProperty]
+    private bool _isMainInterfaceVisible = true;
+
+    [ObservableProperty]
+    private bool _isModelSetupVisible;
 
     public WorkspaceViewModel Workspace { get; }
 
@@ -77,12 +95,52 @@ public partial class MainWindowViewModel : ViewModelBase
 
     public async Task InitializeAsync()
     {
-        await _settingsStore.LoadAsync();
-        Settings.LoadFromStore();
-        if (_settingsStore.IsCorrupted)
+        if (_initializationCompletion.Task.IsCompleted)
         {
-            StatusMessage = "设置文件损坏：已保留原文件与备份，未自动覆盖 API Key 等配置，请前往设置页查看。";
-            _logger?.Log(AppLogLevel.Warn, _settingsStore.LastLoadError ?? "设置加载出现警告");
+            return;
+        }
+
+        try
+        {
+            await _settingsStore.LoadAsync();
+            Settings.LoadFromStore();
+            if (_settingsStore.IsCorrupted)
+            {
+                StatusMessage = "设置文件损坏：已保留原文件与备份，未自动覆盖 API Key 等配置，请前往设置页查看。";
+                _logger?.Log(AppLogLevel.Warn, _settingsStore.LastLoadError ?? "设置加载出现警告");
+            }
+
+            if (ModelSetup != null)
+            {
+                await ModelSetup.InitializeAsync();
+            }
+            else
+            {
+                IsMainInterfaceVisible = true;
+                IsModelSetupVisible = false;
+            }
+        }
+        finally
+        {
+            _initializationCompletion.TrySetResult();
+        }
+    }
+
+    private void OnModelSetupReady()
+    {
+        void Apply()
+        {
+            IsModelSetupVisible = false;
+            IsMainInterfaceVisible = true;
+        }
+
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            Apply();
+        }
+        else
+        {
+            Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(Apply).GetAwaiter().GetResult();
         }
     }
 

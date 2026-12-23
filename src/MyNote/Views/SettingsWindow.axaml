@@ -38,14 +38,9 @@
                         <TextBlock Text="默认值为 M0 工程占位，M3 校准更新" VerticalAlignment="Center" FontSize="12"
                                    Foreground="{StaticResource SolarizedBase1Brush}" />
                     </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <!-- 自定义模型下载根地址（仅设置页提供） -->
-            <Border Padding="16" Background="{StaticResource SolarizedBubbleFillBrush}"
-                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
-                <StackPanel Spacing="8">
-                    <TextBlock Text="自定义模型下载根地址" FontSize="15" FontWeight="SemiBold"
+                    <Border Height="1" Background="{StaticResource SolarizedBubbleBorderBrush}" Margin="0,4" />
+                    <TextBlock Text="检索 / 模型下载源：自定义模型下载根地址（按 onnx/model.onnx、vocab.txt 等远端相对路径拼接）"
+                               FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"
                                Foreground="{StaticResource SolarizedBase01Brush}" />
                     <TextBox x:Name="CustomModelUrlTextBox" Text="{Binding CustomModelDownloadBaseUrl, Mode=TwoWay}"
                              PlaceholderText="例如 https://example.com/models/...（留空使用内置源）" />
