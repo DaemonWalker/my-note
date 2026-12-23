@@ -31,7 +31,7 @@
 
     <Panel>
         <Grid x:Name="MainShellGrid" RowDefinitions="*,Auto" IsVisible="{Binding IsMainInterfaceVisible}">
-        <Grid Grid.Row="0" ColumnDefinitions="48,280,*">
+        <Grid Grid.Row="0" ColumnDefinitions="48,300,*">
 
             <!-- 1. 48px 活动栏（纯矢量图标 + 当前项高亮 + 左侧指示条） -->
             <Border Grid.Column="0" Background="{StaticResource SolarizedBase2Brush}" x:Name="ActivityBar">
@@ -90,24 +90,83 @@
                     </Border>
 
                     <Panel Grid.Row="1">
-                        <!-- 笔记列表面板 -->
-                        <StackPanel x:Name="NotesPanel" Spacing="10" Margin="12" IsVisible="{Binding IsNotesPanelVisible}">
-                            <TextBox x:Name="NotesSearchBox" Text="{Binding NotesSearchInput, Mode=TwoWay}"
-                                     PlaceholderText="搜索文件名或正文（M3 接入）" />
-                            <TextBlock Text="关键词 | 语义切换将于 M3 接入，当前仅占位。" TextWrapping="Wrap"
-                                       Foreground="{StaticResource SolarizedBase1Brush}" FontSize="12" />
-                            <Border Padding="12" Background="{StaticResource SolarizedBase3Brush}"
-                                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="4">
-                                <TextBlock Text="笔记列表将在 M2 接入（按 YYYY-MM 月份倒序分组，仅手动保存正文）。此处为 M0 视图占位，不写入任何笔记文件。"
-                                           TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase00Brush}" />
-                            </Border>
+                        <!-- 笔记列表面板：非搜索列表容器 NotesListContainer 与 M3 搜索态共存 -->
+                        <StackPanel x:Name="NotesPanel" IsVisible="{Binding IsNotesPanelVisible}" Spacing="4" Margin="10">
+                            <StackPanel Spacing="6">
+                                <TextBox x:Name="NotesSearchBox" Text="{Binding NotesSearchInput, Mode=TwoWay}"
+                                         PlaceholderText="搜索文件名或正文（M3 接入）" />
+                                <TextBlock Text="关键词 | 语义搜索于 M3 接入，当前展示全部月份笔记。"
+                                           TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase1Brush}" FontSize="11" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="5" Margin="0,6,0,0">
+                                <TextBox x:Name="NewNoteNameBox" Text="{Binding Workspace.Notes.NewNoteName, Mode=TwoWay}"
+                                         AutomationProperties.AutomationId="NewNoteNameBox"
+                                         PlaceholderText="输入文件名（自动补 .md）" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button x:Name="NewNoteButton" Content="新建笔记" Command="{Binding Workspace.Notes.CreateNewNoteCommand}"
+                                            AutomationProperties.AutomationId="NewNoteButton"
+                                            Padding="10,4" Classes="accent" />
+                                    <Button x:Name="RefreshNotesButton" Content="刷新" Command="{Binding Workspace.Notes.RefreshNotesCommand}"
+                                            Padding="10,4" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding Workspace.Notes.SelectedMonthDisplay}" FontSize="11"
+                                           TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase01Brush}" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="5" Margin="0,4,0,2">
+                                <TextBox x:Name="RenameNoteNameBox" Text="{Binding Workspace.Notes.RenameInput, Mode=TwoWay}"
+                                         AutomationProperties.AutomationId="RenameNoteNameBox"
+                                         PlaceholderText="新文件名（重命名选中笔记）" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button x:Name="RenameNoteButton" Content="重命名" Command="{Binding Workspace.Notes.RenameSelectedNoteCommand}"
+                                            AutomationProperties.AutomationId="RenameNoteButton"
+                                            Padding="10,4" />
+                                    <Button x:Name="DeleteNoteButton" Content="删除" Command="{Binding Workspace.Notes.DeleteSelectedNoteCommand}"
+                                            AutomationProperties.AutomationId="DeleteNoteButton"
+                                            Padding="10,4" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="320">
+                                <Grid x:Name="NotesListContainer" IsVisible="{Binding Workspace.Notes.IsNoteListContainerVisible}">
+                                    <ItemsControl x:Name="MonthGroupsItemsControl" ItemsSource="{Binding Workspace.Notes.MonthGroups}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:MonthGroupViewModel">
+                                                <StackPanel Margin="0,2,0,4">
+                                                    <Button Command="{Binding SelectMonthCommand}" HorizontalAlignment="Stretch"
+                                                            HorizontalContentAlignment="Left" Padding="8,4" BorderThickness="0"
+                                                            Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#FDF6E3|#D3E5F3}">
+                                                        <TextBlock Text="{Binding HeaderText}" FontWeight="SemiBold" FontSize="13"
+                                                                   Foreground="{StaticResource SolarizedBase01Brush}" />
+                                                    </Button>
+                                                    <ItemsControl ItemsSource="{Binding Notes}" Margin="10,1,0,0">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:NoteListItemViewModel">
+                                                                <Button Command="{Binding OpenNoteCommand}" HorizontalAlignment="Stretch"
+                                                                        HorizontalContentAlignment="Left" Padding="8,4" Margin="0,1" BorderThickness="0"
+                                                                        Background="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}"
+                                                                        ToolTip.Tip="{Binding FileName}">
+                                                                    <TextBlock Text="{Binding FileName}" FontSize="13"
+                                                                               TextTrimming="CharacterEllipsis"
+                                                                               Foreground="{Binding IsSelected, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#657B83|#268BD2}" />
+                                                                </Button>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                            </ScrollViewer>
                         </StackPanel>
 
-                        <!-- AI 问答面板（含 M0 SelectableTextBlock 纯文本气泡冒烟） -->
+                        <!-- AI 问答面板（M5 接入正式问答，保留纯文本气泡组件） -->
                         <StackPanel x:Name="ChatPanel" Spacing="10" Margin="12" IsVisible="{Binding IsChatPanelVisible}">
                             <TextBox x:Name="ChatInputBox" Text="{Binding ChatInputDraft, Mode=TwoWay}"
                                      PlaceholderText="输入问题（AI 问答 M5 接入）" AcceptsReturn="True" MinHeight="64" />
-                            <TextBlock Text="M0 SelectableTextBlock 纯文本冒烟气泡（M5 正式问答替换）："
+                            <TextBlock Text="纯文本气泡展示（SelectableTextBlock，M5 接入正式问答）："
                                        FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" TextWrapping="Wrap" />
                             <Border Padding="10" Background="{StaticResource SolarizedBubbleFillBrush}"
                                     BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
@@ -115,7 +174,7 @@
                                                      TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase00Brush}"
                                                      SelectionBrush="{StaticResource SolarizedSelectionBrush}" />
                             </Border>
-                            <Button Content="复制气泡全文（验证 DataTransfer）" Command="{Binding CopyBubbleSampleCommand}"
+                            <Button Content="复制气泡全文" Command="{Binding CopyBubbleSampleCommand}"
                                     HorizontalAlignment="Left" Padding="10,5" />
                             <TextBlock Text="{Binding BubbleCopyStatus}" FontSize="12" TextWrapping="Wrap"
                                        Foreground="{StaticResource SolarizedCyanBrush}" />
@@ -134,11 +193,11 @@
 
             <!-- 3. 常驻编辑器工作区（切换左侧视图不卸载/不重建） -->
             <Border Grid.Column="2" x:Name="EditorWorkspaceHost" Background="{StaticResource SolarizedBase3Brush}">
-                <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
 
                     <!-- 右上角：激活档案占位下拉 + 设置按钮 -->
                     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,8,12,4">
-                        <TextBlock Grid.Column="0" Text="编辑器工作区（M0 冒烟验证载体，M2 替换为正式笔记编辑器）"
+                        <TextBlock Grid.Column="0" Text="笔记编辑工作区（纯 Markdown，仅手动保存正文）"
                                    FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource SolarizedBase01Brush}"
                                    VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
@@ -151,45 +210,83 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- M0 冒烟操作工具区（正式 11 项格式化工具栏在 M2 接入） -->
-                    <WrapPanel Grid.Row="1" Margin="12,2,12,4" Orientation="Horizontal">
+                    <!-- 草稿恢复非阻塞提示条（不弹模态框、不自动合并） -->
+                    <Border Grid.Row="1" x:Name="DraftRestoreNoticeBanner"
+                            IsVisible="{Binding Workspace.HasRestoreNotice}"
+                            Background="{StaticResource SolarizedBase2Brush}"
+                            BorderBrush="{StaticResource SolarizedBlueBrush}" BorderThickness="0,0,0,1"
+                            Padding="10,6" Margin="8,0,8,2">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock Grid.Column="0" x:Name="DraftRestoreNoticeText"
+                                       Text="{Binding Workspace.RestoreNoticeText}"
+                                       TextWrapping="Wrap" FontSize="12"
+                                       Foreground="{StaticResource SolarizedBase01Brush}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" x:Name="DismissRestoreNoticeButton" Content="知道了"
+                                    Command="{Binding Workspace.DismissRestoreNoticeCommand}" Padding="10,3" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+
+                    <!-- 11 项格式化工具栏 + 手动保存 -->
+                    <WrapPanel Grid.Row="2" x:Name="FormattingToolbar" Margin="8,2,8,4" Orientation="Horizontal">
                         <Button x:Name="SaveActiveButton" Content="保存 (Ctrl+S)" Command="{Binding Workspace.SaveActiveTabCommand}"
-                                Margin="0,2,6,2" Padding="10,5" Classes="accent" />
-                        <Button Content="选区定位高亮" Command="{Binding Workspace.HighlightSampleSelectionCommand}" Margin="0,2,6,2" Padding="10,5" />
-                        <Button Content="** 包裹" Command="{Binding Workspace.WrapBoldOnceCommand}" Margin="0,2,6,2" Padding="10,5" />
-                        <Button Content="程序化写回" Command="{Binding Workspace.WritebackOnceCommand}" Margin="0,2,6,2" Padding="10,5" />
-                        <Button Content="撤销 (Ctrl+Z)" Command="{Binding Workspace.UndoActiveOnceCommand}" Margin="0,2,6,2" Padding="10,5" />
-                        <Button Content="复制选区" Command="{Binding Workspace.CopyActiveSelectionCommand}" Margin="0,2,6,2" Padding="10,5" />
-                        <Button Content="粘贴剪贴板" Command="{Binding Workspace.PasteIntoActiveCommand}" Margin="0,2,6,2" Padding="10,5" />
-                        <TextBlock Text="（11 项格式化工具栏于 M2 接入）" VerticalAlignment="Center" Margin="4,0,0,0"
-                                   FontSize="12" Foreground="{StaticResource SolarizedBase1Brush}" />
+                                AutomationProperties.AutomationId="SaveActiveButton"
+                                Margin="0,2,6,2" Padding="10,4" Classes="accent" />
+                        <Button x:Name="HeadingDropdownButton" Content="标题 ▾" Margin="0,2,4,2" Padding="9,4"
+                                ToolTip.Tip="设置标题级别 H1/H2/H3">
+                            <Button.Flyout>
+                                <MenuFlyout>
+                                    <MenuItem x:Name="HeadingH1Item" Header="H1" Tag="1" Click="OnHeadingMenuItemClick" />
+                                    <MenuItem x:Name="HeadingH2Item" Header="H2" Tag="2" Click="OnHeadingMenuItemClick" />
+                                    <MenuItem x:Name="HeadingH3Item" Header="H3" Tag="3" Click="OnHeadingMenuItemClick" />
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button x:Name="BoldButton" Content="加粗" Command="{Binding Workspace.FormatBoldCommand}" AutomationProperties.AutomationId="BoldButton" Margin="0,2,4,2" Padding="9,4" />
+                        <Button x:Name="ItalicButton" Content="斜体" Command="{Binding Workspace.FormatItalicCommand}" Margin="0,2,4,2" Padding="9,4" />
+                        <Button x:Name="StrikethroughButton" Content="删除线" Command="{Binding Workspace.FormatStrikethroughCommand}" Margin="0,2,4,2" Padding="9,4" />
+                        <Button x:Name="InlineCodeButton" Content="行内代码" Command="{Binding Workspace.FormatInlineCodeCommand}" Margin="0,2,4,2" Padding="9,4" />
+                        <Button x:Name="CodeBlockButton" Content="代码块" Command="{Binding Workspace.FormatCodeBlockCommand}" Margin="0,2,4,2" Padding="9,4" />
+                        <Button x:Name="QuoteButton" Content="引用" Command="{Binding Workspace.FormatQuoteCommand}" Margin="0,2,4,2" Padding="9,4" />
+                        <Button x:Name="UnorderedListButton" Content="无序列表" Command="{Binding Workspace.FormatUnorderedListCommand}" Margin="0,2,4,2" Padding="9,4" />
+                        <Button x:Name="OrderedListButton" Content="有序列表" Command="{Binding Workspace.FormatOrderedListCommand}" Margin="0,2,4,2" Padding="9,4" />
+                        <Button x:Name="HorizontalRuleButton" Content="分割线" Command="{Binding Workspace.FormatHorizontalRuleCommand}" Margin="0,2,4,2" Padding="9,4" />
+                        <Button x:Name="LinkButton" Content="链接" Command="{Binding Workspace.FormatLinkCommand}" Margin="0,2,4,2" Padding="9,4" />
                     </WrapPanel>
 
-                    <!-- Tab 区（自定义标签条 + 非虚拟化 Panel 保证 TextEditor 实例常驻） -->
-                    <Border Grid.Row="2" Background="{StaticResource SolarizedBase2Brush}" BorderThickness="0,0,0,1"
+                    <!-- Tab 区（标签激活按钮 + 单 Tab 关闭按钮） -->
+                    <Border Grid.Row="3" Background="{StaticResource SolarizedBase2Brush}" BorderThickness="0,0,0,1"
                             BorderBrush="{StaticResource SolarizedBubbleBorderBrush}">
-                        <ItemsControl ItemsSource="{Binding Workspace.Tabs}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:EditorTabViewModel">
-                                    <Button Command="{Binding ActivateTabCommand}" Margin="2,4,0,0" Padding="12,5"
-                                            Background="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}"
-                                            BorderBrush="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#268BD2}"
-                                            BorderThickness="0,2,1,1" CornerRadius="4,4,0,0">
-                                        <TextBlock Text="{Binding Title}" FontSize="13"
-                                                   Foreground="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#657B83|#268BD2}" />
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <ItemsControl ItemsSource="{Binding Workspace.Tabs}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:EditorTabViewModel">
+                                        <Border Margin="2,4,0,0" CornerRadius="4,4,0,0"
+                                                BorderThickness="0,2,1,1"
+                                                Background="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#FDF6E3}"
+                                                BorderBrush="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#EEE8D5|#268BD2}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Command="{Binding ActivateTabCommand}" Padding="10,4"
+                                                        Background="Transparent" BorderThickness="0" ToolTip.Tip="{Binding FilePath}">
+                                                    <TextBlock Text="{Binding Title}" FontSize="13"
+                                                               Foreground="{Binding IsActiveTab, Converter={StaticResource BoolBrushConverter}, ConverterParameter=#657B83|#268BD2}" />
+                                                </Button>
+                                                <Button Content="×" Command="{Binding CloseTabCommand}" Padding="4,2" Margin="0,2,4,0"
+                                                        Background="Transparent" BorderThickness="0" ToolTip.Tip="关闭标签页" FontSize="13" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </Border>
 
                     <!-- 编辑器区：每个 Tab 独立 TextEditor + TextDocument 实例 -->
-                    <ItemsControl Grid.Row="3" x:Name="EditorsItemsControl" ItemsSource="{Binding Workspace.Tabs}">
+                    <ItemsControl Grid.Row="4" x:Name="EditorsItemsControl" ItemsSource="{Binding Workspace.Tabs}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <Panel />
@@ -198,6 +295,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:EditorTabViewModel">
                                 <ae:TextEditor Document="{Binding Document, Mode=OneWay}"
+                                               AutomationProperties.AutomationId="NoteTextEditor"
                                                IsVisible="{Binding IsActiveTab}"
                                                FontFamily="Consolas, Microsoft YaHei UI"
                                                DataContextChanged="OnEditorDataContextChanged"
@@ -205,9 +303,14 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <TextBlock Grid.Row="4" x:Name="EmptyEditorPlaceholder"
+                               IsVisible="{Binding Workspace.HasNoTabs}"
+                               Text="尚未打开笔记。请在左侧输入文件名新建笔记，或点击已有笔记开始编辑；正文仅通过 Ctrl+S 手动保存。"
+                               TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               MaxWidth="420" Margin="24" FontSize="14" Foreground="{StaticResource SolarizedBase1Brush}" />
 
                     <!-- 最近激活笔记 Tab 跟踪状态行 -->
-                    <Border Grid.Row="4" Padding="12,5" Background="{StaticResource SolarizedBase2Brush}" BorderThickness="0,1,0,0"
+                    <Border Grid.Row="5" Padding="12,5" Background="{StaticResource SolarizedBase2Brush}" BorderThickness="0,1,0,0"
                             BorderBrush="{StaticResource SolarizedBubbleBorderBrush}">
                         <StackPanel Orientation="Horizontal" Spacing="20">
                             <TextBlock x:Name="RecentNoteTabText" Text="{Binding Workspace.RecentNoteTabDisplay}" FontSize="12"

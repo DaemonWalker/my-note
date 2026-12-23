@@ -73,7 +73,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _expansionInputDraft = string.Empty;
 
     [ObservableProperty]
-    private string _statusMessage = "就绪（M0 骨架冒烟版，正文管理将于 M2 接入）";
+    private string _statusMessage = "就绪（正文手动保存 Ctrl+S，未保存草稿自动防抖缓存）";
 
     [ObservableProperty]
     private string _indexStatusText = "索引状态：未建立索引（M3 接入）";
@@ -119,10 +119,26 @@ public partial class MainWindowViewModel : ViewModelBase
                 IsMainInterfaceVisible = true;
                 IsModelSetupVisible = false;
             }
+
+            if (IsMainInterfaceVisible)
+            {
+                await EnsureWorkspaceInitializedAsync();
+            }
         }
         finally
         {
             _initializationCompletion.TrySetResult();
+        }
+    }
+
+    private Task? _workspaceInitTask;
+    private readonly object _workspaceInitSync = new();
+
+    private Task EnsureWorkspaceInitializedAsync()
+    {
+        lock (_workspaceInitSync)
+        {
+            return _workspaceInitTask ??= Workspace.InitializeWorkspaceAsync();
         }
     }
 
@@ -132,6 +148,7 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             IsModelSetupVisible = false;
             IsMainInterfaceVisible = true;
+            _ = EnsureWorkspaceInitializedAsync();
         }
 
         if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())

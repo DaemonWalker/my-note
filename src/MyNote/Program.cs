@@ -67,10 +67,19 @@ public static class Program
         services.AddSingleton<IClipboardService>(sp => new AvaloniaClipboardService(() =>
             (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow?.Clipboard));
         services.AddSingleton<ISettingsWindowService>(sp => new SettingsWindowService(() => new SettingsWindow()));
+        services.AddSingleton<INoteChangeNotifier, NoteChangeNotifier>();
+        services.AddSingleton<NoteFileService>(sp => new NoteFileService(
+            paths, sp.GetRequiredService<INoteChangeNotifier>(), logger));
+        services.AddSingleton<DraftStore>(sp => new DraftStore(paths, logger));
+        services.AddSingleton<INoteDialogService>(sp => new NoteDialogService());
         services.AddSingleton<WorkspaceViewModel>(sp => new WorkspaceViewModel(
-            Path.Combine(paths.DataDirectory, "editor-smoke"),
+            paths,
+            sp.GetRequiredService<NoteFileService>(),
+            sp.GetRequiredService<DraftStore>(),
+            sp.GetRequiredService<INoteDialogService>(),
             sp.GetService<IClipboardService>(),
-            msg => logger.Log(AppLogLevel.Info, msg), logger));
+            msg => logger.Log(AppLogLevel.Info, msg),
+            logger));
         services.AddSingleton<SettingsViewModel>(sp => new SettingsViewModel(sp.GetRequiredService<ISettingsStore>()));
         services.AddSingleton<IModelDownloadService>(sp => new ModelDownloadService(
             sp.GetRequiredService<ISettingsStore>(), logger, ModelManifest.BgeSmallZhV15));

@@ -2,6 +2,7 @@ using System.Text;
 using AvaloniaEdit.Document;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MyNote.Services;
 
 namespace MyNote.ViewModels;
 
@@ -10,14 +11,20 @@ public partial class EditorTabViewModel : ViewModelBase
     private bool _suppressDirty;
     private Action<int, int>? _selectAndFocusInView;
     private Action? _focusEditorInView;
+    private Func<(int Start, int Length)>? _readSelectionInView;
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
 
     public EditorTabViewModel(
         string baseTitle,
         string initialText,
-        string? filePath = null)
+        string? filePath = null,
+        string? relativePath = null,
+        string? baselineSha256 = null)
     {
         BaseTitle = baseTitle;
-        FilePath = filePath;
+        FilePath = filePath != null ? Path.GetFullPath(filePath) : null;
+        RelativePath = relativePath;
+        BaselineSha256 = baselineSha256;
         Document = new TextDocument();
 
         _suppressDirty = true;
@@ -36,9 +43,17 @@ public partial class EditorTabViewModel : ViewModelBase
 
     public string Id { get; } = Guid.NewGuid().ToString("N");
 
-    public string BaseTitle { get; }
+    [ObservableProperty]
+    private string _baseTitle = string.Empty;
 
-    public string? FilePath { get; set; }
+    [ObservableProperty]
+    private string? _filePath;
+
+    public string? RelativePath { get; set; }
+
+    public string? BaselineSha256 { get; set; }
+
+    public DateTimeOffset? BaselineLastWriteTimeUtc { get; set; }
 
     public TextDocument Document { get; }
 
@@ -67,10 +82,23 @@ public partial class EditorTabViewModel : ViewModelBase
 
     public Action<EditorTabViewModel>? OnActivateRequested { get; set; }
 
+    public Func<EditorTabViewModel, Task>? OnCloseRequested { get; set; }
+
+    internal SemaphoreSlim SaveGate => _saveGate;
+
     [RelayCommand]
     private void ActivateTab()
     {
         OnActivateRequested?.Invoke(this);
+    }
+
+    [RelayCommand]
+    private async Task CloseTabAsync()
+    {
+        if (OnCloseRequested != null)
+        {
+            await OnCloseRequested(this);
+        }
     }
 
     public string GetText() => Document.Text;
@@ -89,16 +117,35 @@ public partial class EditorTabViewModel : ViewModelBase
         SelectionLength = Math.Clamp(selectionLength, 0, Document.TextLength - SelectionStart);
     }
 
-    public void AttachViewHandlers(Action<int, int> selectAndFocus, Action focusEditor)
+    public void SyncSelectionFromView()
+    {
+        if (_readSelectionInView != null)
+        {
+            var (start, length) = _readSelectionInView();
+            SyncSelection(start, length);
+        }
+    }
+
+    public void AttachViewHandlers(
+        Action<int, int> selectAndFocus,
+        Action focusEditor,
+        Func<(int Start, int Length)>? readSelection = null)
     {
         _selectAndFocusInView = selectAndFocus;
         _focusEditorInView = focusEditor;
+        _readSelectionInView = readSelection;
     }
 
     public void DetachViewHandlers()
     {
         _selectAndFocusInView = null;
         _focusEditorInView = null;
+        _readSelectionInView = null;
+    }
+
+    public void FocusEditor()
+    {
+        _focusEditorInView?.Invoke();
     }
 
     public void NotifyEditorFocused()
@@ -112,6 +159,7 @@ public partial class EditorTabViewModel : ViewModelBase
         int safeLength = Math.Clamp(length, 0, Document.TextLength - safeStart);
         SyncSelection(safeStart, safeLength);
         _selectAndFocusInView?.Invoke(safeStart, safeLength);
+        _focusEditorInView?.Invoke();
     }
 
     public void WrapSelection(string prefix, string suffix)
@@ -150,7 +198,6 @@ public partial class EditorTabViewModel : ViewModelBase
 
         SyncSelection(start + newText.Length, 0);
         SelectRangeAndFocus(start + newText.Length, 0);
-        _focusEditorInView?.Invoke();
     }
 
     public bool UndoOnce()
@@ -179,43 +226,64 @@ public partial class EditorTabViewModel : ViewModelBase
         }
     }
 
-    public async Task<bool> SaveAsync(CancellationToken cancellationToken = default)
+    public void RestoreDraftBaseline(string draftText, string? baselineSha256)
     {
-        string content = await RunOnUiThreadAsync(() => Document.Text);
-        string targetPath = FilePath ?? throw new InvalidOperationException("当前冒烟 Tab 未绑定保存路径。");
-
-        Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
-        byte[] bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(content);
-        string tempFile = targetPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        _suppressDirty = true;
         try
         {
-            await File.WriteAllBytesAsync(tempFile, bytes, cancellationToken).ConfigureAwait(false);
-            File.Move(tempFile, targetPath, overwrite: true);
+            Document.Text = draftText;
+            Document.UndoStack.MarkAsOriginalFile();
+            BaselineSha256 = baselineSha256;
+            IsDirty = true;
         }
         finally
         {
-            try
-            {
-                if (File.Exists(tempFile))
-                {
-                    File.Delete(tempFile);
-                }
-            }
-            catch
-            {
-            }
+            _suppressDirty = false;
         }
+    }
+
+    public async Task<bool> SaveAsync(CancellationToken cancellationToken = default)
+    {
+        string content = await RunOnUiThreadAsync(() => Document.Text).ConfigureAwait(false);
+        string targetPath = FilePath ?? throw new InvalidOperationException("当前 Tab 未绑定保存路径。");
+        byte[] writtenBytes = await SafeFileWriter.WriteUtf8NoBomAtomicAsync(targetPath, content, cancellationToken).ConfigureAwait(false);
+        string newHash = SafeFileWriter.ComputeSha256Hex(writtenBytes);
+        DateTimeOffset lastWriteUtc = new(File.GetLastWriteTimeUtc(targetPath), TimeSpan.Zero);
 
         await RunOnUiThreadAsync(() =>
         {
-            Document.UndoStack.MarkAsOriginalFile();
-            IsDirty = false;
+            if (string.Equals(Document.Text, content, StringComparison.Ordinal))
+            {
+                Document.UndoStack.MarkAsOriginalFile();
+                IsDirty = false;
+            }
+
+            BaselineSha256 = newHash;
+            BaselineLastWriteTimeUtc = lastWriteUtc;
             SaveCount++;
             LastSavedFilePath = targetPath;
             return true;
-        });
+        }).ConfigureAwait(false);
 
         return true;
+    }
+
+    public void MarkSavedBaseline(string content)
+    {
+        if (string.Equals(Document.Text, content, StringComparison.Ordinal))
+        {
+            Document.UndoStack.MarkAsOriginalFile();
+            IsDirty = false;
+        }
+
+        BaselineSha256 = SafeFileWriter.ComputeSha256Hex(SafeFileWriter.Utf8NoBom.GetBytes(content));
+        if (FilePath != null && File.Exists(FilePath))
+        {
+            BaselineLastWriteTimeUtc = new DateTimeOffset(File.GetLastWriteTimeUtc(FilePath), TimeSpan.Zero);
+            LastSavedFilePath = FilePath;
+        }
+
+        SaveCount++;
     }
 
     private static Task<T> RunOnUiThreadAsync<T>(Func<T> action)
@@ -226,6 +294,11 @@ public partial class EditorTabViewModel : ViewModelBase
         }
 
         return Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(action).GetTask();
+    }
+
+    partial void OnBaseTitleChanged(string value)
+    {
+        OnPropertyChanged(nameof(Title));
     }
 
     partial void OnIsDirtyChanged(bool value)
@@ -239,5 +312,10 @@ public partial class EditorTabViewModel : ViewModelBase
         {
             IsDirty = true;
         }
+    }
+
+    internal void DetachDocumentEvents()
+    {
+        Document.TextChanged -= OnDocumentTextChanged;
     }
 }
