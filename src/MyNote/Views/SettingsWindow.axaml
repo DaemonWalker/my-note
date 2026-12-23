@@ -40,12 +40,41 @@
                     </StackPanel>
                     <TextBlock Text="{Binding ThresholdRangeHint}" FontSize="12" TextWrapping="Wrap"
                                Foreground="{StaticResource SolarizedBase1Brush}" />
+                </StackPanel>
+            </Border>
+
+            <!-- 模型本机位置与下载源区 -->
+            <Border Padding="16" Background="{StaticResource SolarizedBubbleFillBrush}"
+                    BorderBrush="{StaticResource SolarizedBubbleBorderBrush}" BorderThickness="1" CornerRadius="6">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="本地向量模型与下载源" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{StaticResource SolarizedBase01Brush}" />
+                    <TextBlock Text="本地生产模型目录（完整路径）：" FontWeight="SemiBold" FontSize="13"
+                               Foreground="{StaticResource SolarizedBase01Brush}" />
+                    <TextBox x:Name="SettingsModelPathTextBox" Text="{Binding ModelDirectory}" IsReadOnly="True"
+                             AutomationProperties.AutomationId="SettingsModelPathTextBox" />
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button x:Name="SettingsRecheckModelButton" Content="重新检查" Padding="14,5"
+                                Command="{Binding RecheckModelCommand}" IsEnabled="{Binding CanRecheckModel}"
+                                AutomationProperties.AutomationId="SettingsRecheckModelButton" />
+                        <Button x:Name="OpenModelDirectoryButton" Content="打开目录" Padding="14,5"
+                                Command="{Binding OpenModelDirectoryCommand}" IsEnabled="{Binding !IsModelChecking}"
+                                AutomationProperties.AutomationId="OpenModelDirectoryButton" />
+                    </StackPanel>
+                    <TextBlock x:Name="SettingsModelCheckStatusText" Text="{Binding ModelCheckStatusText}" FontSize="12"
+                               TextWrapping="Wrap" Foreground="{StaticResource SolarizedBlueBrush}"
+                               AutomationProperties.AutomationId="SettingsModelCheckStatusText" />
+                    <TextBlock Text="{Binding ModelCheckDetailsText}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasModelCheckDetails}"
+                               Foreground="{StaticResource SolarizedBase00Brush}" />
+                    <TextBlock Text="“重新检查”只本地核对大小与 SHA-256，不联网更新，不删除其他正确文件；损坏/缺失时请按首次启动引导补齐或手动放置到上述目录后再点重新检查。"
+                               FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource SolarizedBase1Brush}" />
                     <Border Height="1" Background="{StaticResource SolarizedBubbleBorderBrush}" Margin="0,4" />
-                    <TextBlock Text="检索 / 模型下载源：自定义模型下载根地址（按 onnx/model.onnx、vocab.txt 等远端相对路径拼接）"
+                    <TextBlock Text="自定义模型下载根地址（按 onnx/model.onnx、vocab.txt 等远端相对路径拼接）"
                                FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap"
                                Foreground="{StaticResource SolarizedBase01Brush}" />
                     <TextBox x:Name="CustomModelUrlTextBox" Text="{Binding CustomModelDownloadBaseUrl, Mode=TwoWay}"
-                             PlaceholderText="例如 https://example.com/models/...（留空使用内置源）" />
+                             PlaceholderText="根地址示例：https://modelscope.cn/models/Xenova/bge-small-zh-v1.5/resolve/master/"
+                             AutomationProperties.AutomationId="CustomModelUrlTextBox" />
                     <TextBlock Text="{Binding CustomModelUrlHint}" FontSize="12" TextWrapping="Wrap"
                                Foreground="{StaticResource SolarizedBase1Brush}" />
                 </StackPanel>

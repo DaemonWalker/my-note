@@ -13,6 +13,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class M5HeadlessUiTests
 {
     private static async Task<(MainWindow Window, MainWindowViewModel Vm, M5TestContext Ctx)> CreateUiAsync(M5TestContext ctx)

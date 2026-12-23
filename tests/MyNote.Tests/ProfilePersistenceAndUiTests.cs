@@ -13,6 +13,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class ProfilePersistenceAndUiTests : IDisposable
 {
     private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), "mynote-m4-profile-tests-" + Guid.NewGuid().ToString("N"));

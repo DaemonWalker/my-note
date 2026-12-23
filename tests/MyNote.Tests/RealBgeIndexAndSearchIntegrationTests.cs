@@ -52,6 +52,7 @@ public sealed class CountingRealEmbedder : ITextEmbedder
     }
 }
 
+[Collection("AvaloniaUi")]
 public sealed class RealBgeIndexAndSearchIntegrationTests : IClassFixture<BgeEmbeddingFixture>, IDisposable
 {
     private readonly BgeEmbeddingFixture _fixture;

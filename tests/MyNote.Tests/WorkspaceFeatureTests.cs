@@ -8,6 +8,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class WorkspaceFeatureTests
 {
     private static async Task<NoteInfo> CreateNoteWithText(WorkspaceTestContext ctx, string month, string title, string text)

@@ -19,15 +19,22 @@ public partial class SettingsViewModel : ViewModelBase
     public SettingsViewModel(
         ISettingsStore settingsStore,
         ModelProfileManager? profileManager = null,
-        IChatClient? chatClient = null)
+        IChatClient? chatClient = null,
+        AppPaths? paths = null)
     {
         _settingsStore = settingsStore;
         _profileManager = profileManager ?? new ModelProfileManager(settingsStore);
         _chatClient = chatClient ?? new ChatClient();
+        ModelDirectory = paths?.EmbeddingModelDirectory
+            ?? Path.Combine(AppPaths.ResolveProductionRoot(), "models", AppPaths.ModelFolderName);
         ProfileItems = new ObservableCollection<ModelProfileListItemViewModel>();
         _profileManager.Changed += (_, _) => ReloadProfilesFromStore();
         LoadFromStore();
     }
+
+    internal Func<string, CancellationToken, Task<ModelIntegrityReport>>? IntegrityCheckerOverride { get; set; }
+
+    internal Action<string>? OpenDirectoryActionForTests { get; set; }
 
     [ObservableProperty]
     private string _topKText = "5";
@@ -46,6 +53,23 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _corruptionNotice = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRecheckModel))]
+    private bool _isModelChecking;
+
+    [ObservableProperty]
+    private string _modelCheckStatusText = "启动时已执行本地模型校验；也可手动点击“重新检查”重新核对文件大小与 SHA-256（不联网）。";
+
+    [ObservableProperty]
+    private string _modelCheckDetailsText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasModelCheckDetails;
+
+    public string ModelDirectory { get; }
+
+    public bool CanRecheckModel => !IsModelChecking;
 
     [ObservableProperty]
     private string _profilesSummaryText = "当前已保存档案数：0";
@@ -95,9 +119,15 @@ public partial class SettingsViewModel : ViewModelBase
         _ = PersistActiveProfileChangeAsync(value);
     }
 
-    public string CustomModelUrlHint => "留空时使用内置 ModelScope（首选）/ hf-mirror（备用）源；自定义根地址仅在本设置页配置，供模型下载使用。";
+    public string CustomModelUrlHint =>
+        "请填写模型仓库根地址（目录形式，示例：https://modelscope.cn/models/Xenova/bge-small-zh-v1.5/resolve/master/），" +
+        "程序按 <根地址>/onnx/model.onnx、<根地址>/vocab.txt 等相对路径拼接，请勿填写单个 .onnx 文件链接。" +
+        "留空使用内置 ModelScope（首选）/ hf-mirror（备用）源；填写后追加在内置源之后作为额外下载源，仍按内置大小与 SHA-256 严格校验。" +
+        "自定义下载源仅在统一设置页提供，首次启动阻塞下载引导页不含此输入框。";
 
-    public string ThresholdRangeHint => "阈值开启时合法范围 -1.0～1.0（余弦相似度，非概率）；关闭后不限制相似度。";
+    public string ThresholdRangeHint =>
+        "阈值开启时合法范围 -1.0～1.0（余弦相似度，非概率）；关闭后不限制相似度。" +
+        "默认值 0.52 为 M3 固定非隐私校准集在真实 BGE 上的工程校准值（16 条正样本 Recall@5 保持 1.0 的最高候选阈值），不是固定不变的产品常数，可按需调整或关闭。";
 
     public void LoadFromStore()
     {
@@ -370,10 +400,34 @@ public partial class SettingsViewModel : ViewModelBase
 
     private async Task SaveCoreAsync(bool includeCustomModelUrl)
     {
+        if (_settingsStore.IsCorrupted)
+        {
+            SaveStatusText = "保存失败：当前配置文件存在损坏或非法值，已保留原文件，禁止用界面值覆盖（避免丢失其中的 API Key 等配置）。请先手动修复或备份删除 config/settings.json 后重启。";
+            CorruptionNotice = _settingsStore.LastLoadError ?? SaveStatusText;
+            return;
+        }
+
         if (!int.TryParse(TopKText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int topK) || topK < 1)
         {
             SaveStatusText = "保存失败：Top-K 必须是大于等于 1 的正整数。";
             return;
+        }
+
+        string customUrl = CustomModelDownloadBaseUrl.Trim();
+        if (includeCustomModelUrl && customUrl.Length > 0)
+        {
+            if (!Uri.TryCreate(customUrl, UriKind.Absolute, out Uri? customUri)
+                || (customUri.Scheme != Uri.UriSchemeHttp && customUri.Scheme != Uri.UriSchemeHttps))
+            {
+                SaveStatusText = "保存失败：自定义模型下载根地址必须是 http:// 或 https:// 开头的有效根地址（例如 https://modelscope.cn/models/Xenova/bge-small-zh-v1.5/resolve/master/）。";
+                return;
+            }
+
+            if (customUri.AbsolutePath.TrimEnd('/').EndsWith(".onnx", StringComparison.OrdinalIgnoreCase))
+            {
+                SaveStatusText = "保存失败：请填写模型仓库根地址，不要填写单个 .onnx 文件链接；程序会自动拼接 onnx/model.onnx 等相对路径。";
+                return;
+            }
         }
 
         double thresholdToSave = _settingsStore.Current.SimilarityThreshold;
@@ -396,7 +450,6 @@ public partial class SettingsViewModel : ViewModelBase
 
         try
         {
-            string customUrl = CustomModelDownloadBaseUrl.Trim();
             await _settingsStore.UpdateAsync(s =>
             {
                 s.TopK = topK;
@@ -425,6 +478,86 @@ public partial class SettingsViewModel : ViewModelBase
         catch (Exception ex)
         {
             SaveStatusText = "保存失败：" + ex.Message;
+            if (_settingsStore.IsCorrupted)
+            {
+                CorruptionNotice = _settingsStore.LastLoadError ?? ex.Message;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task RecheckModelAsync()
+    {
+        if (IsModelChecking)
+        {
+            return;
+        }
+
+        IsModelChecking = true;
+        ModelCheckStatusText = "正在本地校验模型文件大小与 SHA-256（不联网）…";
+        ModelCheckDetailsText = string.Empty;
+        HasModelCheckDetails = false;
+        try
+        {
+            Task<ModelIntegrityReport> task = IntegrityCheckerOverride != null
+                ? IntegrityCheckerOverride(ModelDirectory, CancellationToken.None)
+                : ModelIntegrityChecker.CheckAsync(ModelDirectory, ModelManifest.BgeSmallZhV15, CancellationToken.None);
+            ModelIntegrityReport report = await task;
+
+            if (report.IsComplete)
+            {
+                ModelCheckStatusText = $"本地模型检查通过：{report.Results.Count} 个文件大小与 SHA-256 全部匹配，位于 {ModelDirectory}，未访问网络。";
+                ModelCheckDetailsText = string.Join(Environment.NewLine, report.Results.Select(r => $"{r.LocalFileName}：{r.StatusText}"));
+            }
+            else
+            {
+                string failed = string.Join("；", report.InvalidFiles.Select(r => $"{r.LocalFileName}（{r.StatusText}）"));
+                ModelCheckStatusText = $"本地模型检查未通过：{failed}。请按首次启动引导流程补齐缺失/损坏文件（已正确的文件不会被重下或删除），或手动放入正确文件后再次点击“重新检查”。";
+                ModelCheckDetailsText = string.Join(Environment.NewLine, report.Results.Select(r => $"{r.LocalFileName}：{r.StatusText}"))
+                    + Environment.NewLine + "说明：本次检查仅做本地只读校验，未删除或修改任何已有文件，未联网下载。";
+            }
+
+            HasModelCheckDetails = true;
+        }
+        catch (Exception ex)
+        {
+            ModelCheckStatusText = $"模型检查失败：无法读取目录“{ModelDirectory}”或文件（{ex.Message}）。请检查目录权限与文件占用后重试；原文件未被删除或修改。";
+            ModelCheckDetailsText = string.Empty;
+            HasModelCheckDetails = false;
+        }
+        finally
+        {
+            IsModelChecking = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenModelDirectory()
+    {
+        try
+        {
+            if (OpenDirectoryActionForTests != null)
+            {
+                OpenDirectoryActionForTests(ModelDirectory);
+                return;
+            }
+
+            if (!Directory.Exists(ModelDirectory))
+            {
+                ModelCheckStatusText = $"模型目录尚不存在：{ModelDirectory}。首次启动创建目录或完成下载后会自动出现。";
+                return;
+            }
+
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = "\"" + ModelDirectory + "\"",
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            ModelCheckStatusText = $"打开模型目录失败：{ex.Message}。可手动在资源管理器中打开 {ModelDirectory}";
         }
     }
 }

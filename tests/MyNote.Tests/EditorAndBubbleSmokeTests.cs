@@ -15,6 +15,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class EditorAndBubbleSmokeTests
 {
     private static async Task<(MainWindow Window, MainWindowViewModel Vm, List<TextEditor> Editors)> ShowWorkspaceAsync(string root)

@@ -34,6 +34,10 @@ public static class StartupInitializer
                 $"运行时标识={RuntimeInformation.RuntimeIdentifier}，系统={RuntimeInformation.OSDescription}，" +
                 $"进程架构={RuntimeInformation.ProcessArchitecture}，Root={paths.Root}，ProcessPath={Environment.ProcessPath}";
             logger.Log(AppLogLevel.Info, runtimeInfo);
+            if (!logger.IsHealthy)
+            {
+                throw new IOException($"日志目录“{paths.LogsDirectory}”无法写入日志文件（可能被目录权限拒绝）。");
+            }
         }
         catch (Exception ex)
         {

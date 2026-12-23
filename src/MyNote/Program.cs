@@ -87,7 +87,8 @@ public static class Program
         services.AddSingleton<SettingsViewModel>(sp => new SettingsViewModel(
             sp.GetRequiredService<ISettingsStore>(),
             sp.GetRequiredService<ModelProfileManager>(),
-            sp.GetRequiredService<IChatClient>()));
+            sp.GetRequiredService<IChatClient>(),
+            sp.GetRequiredService<AppPaths>()));
         services.AddSingleton<IModelDownloadService>(sp => new ModelDownloadService(
             sp.GetRequiredService<ISettingsStore>(), logger, ModelManifest.BgeSmallZhV15));
         services.AddSingleton(sp => new BgeTextEncoder(paths.EmbeddingModelDirectory));
@@ -103,11 +104,11 @@ public static class Program
             null,
             sp.GetRequiredService<SqliteIndexStore>()));
         services.AddSingleton<IIndexCoordinator>(sp => sp.GetRequiredService<NoteIndexCoordinator>());
-        services.AddSingleton<ISemanticSearchService>(sp => new SemanticSearchService(
+        services.AddSingleton<ISemanticSearchService>(sp => new LazySemanticSearchService(() => new SemanticSearchService(
             sp.GetRequiredService<IIndexCoordinator>(),
             () => sp.GetRequiredService<ITextEmbedder>(),
             paths,
-            sp.GetRequiredService<ISettingsStore>()));
+            sp.GetRequiredService<ISettingsStore>())));
         services.AddSingleton<IKeywordSearchService>(sp => new KeywordSearchService(paths, logger));
         services.AddSingleton(sp => new SearchViewModel(
             sp.GetRequiredService<WorkspaceViewModel>(),
@@ -173,5 +174,24 @@ public static class Program
         services.AddTransient<SettingsWindow>();
 
         return services.BuildServiceProvider();
+    }
+
+    private sealed class LazySemanticSearchService : ISemanticSearchService
+    {
+        private readonly Lazy<ISemanticSearchService> _inner;
+
+        public LazySemanticSearchService(Func<ISemanticSearchService> factory)
+        {
+            _inner = new Lazy<ISemanticSearchService>(factory, LazyThreadSafetyMode.ExecutionAndPublication);
+        }
+
+        public Task<MyNote.Models.SemanticSearchResult> SearchAsync(
+            string queryText,
+            int topK,
+            double? thresholdOrNull,
+            MyNote.Models.SemanticSearchOptions? options = null,
+            CancellationToken cancellationToken = default,
+            IProgress<string>? progress = null)
+            => _inner.Value.SearchAsync(queryText, topK, thresholdOrNull, options, cancellationToken, progress);
     }
 }

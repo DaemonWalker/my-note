@@ -8,6 +8,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class M5RealBgeIntegrationTests : IClassFixture<BgeEmbeddingFixture>, IDisposable
 {
     private readonly BgeEmbeddingFixture _fixture;

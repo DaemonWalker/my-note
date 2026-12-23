@@ -9,6 +9,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class SelectableTextBlockMouseTests
 {
     [AvaloniaFact]

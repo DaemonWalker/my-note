@@ -5,6 +5,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class MarkdownFormattingServiceTests
 {
     private static void AssertFormattedThenSingleUndo(

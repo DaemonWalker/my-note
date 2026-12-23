@@ -6,6 +6,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class ExpansionChatViewModelTests
 {
     private static async Task<(ExpansionChatViewModel Vm, M5TestContext Ctx, EditorTabViewModel SourceTab, string QuotedText, int SelStart, int SelLen)> CreateQuotedVmAsync(

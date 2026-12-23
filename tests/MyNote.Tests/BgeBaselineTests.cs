@@ -25,6 +25,7 @@ public sealed class BgeEmbeddingFixture : IDisposable
     public void Dispose() => Embedder.Dispose();
 }
 
+[Trait("Category", "RequiresModel")]
 public sealed class BgeBaselineTests : IClassFixture<BgeEmbeddingFixture>
 {
     private readonly BgeEmbeddingFixture _fixture;

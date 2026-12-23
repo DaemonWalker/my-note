@@ -535,6 +535,12 @@ def main() -> int:
             "## 检查点回收\n\n检查点把日志中的页回填主文件，长事务读快照会阻碍检查点推进。\n"
         )
         (notes_month_dir / sqlite_note_name).write_text(sqlite_note_body, encoding="utf-8")
+        # 追加与搜索词无关的背景笔记，保证真实 BGE 推理窗口足够长，UIA 轮询可稳定采样到“正在建立索引 i / N…”进度态
+        filler_text = "春季番茄种植与阳台绿植养护记录，关注浇水频率、日照时长、通风条件与有机堆肥配比的日常观察心得。\n\n" * 4
+        for i in range(40):
+            (notes_month_dir / f"园艺背景记录{i:02d}.md").write_text(
+                f"# 阳台园艺第 {i + 1} 组观察\n\n{filler_text}", encoding="utf-8"
+            )
         seeded_count = len(list(notes_month_dir.glob("*.md")))
         report["seeded_notes_count"] = seeded_count
 

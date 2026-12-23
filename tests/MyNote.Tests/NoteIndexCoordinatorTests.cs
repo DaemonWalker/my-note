@@ -8,6 +8,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class NoteIndexCoordinatorTests : IDisposable
 {
     private readonly string _tempRoot = Path.Combine(Path.GetTempPath(), "mynote-m3-queue-tests-" + Guid.NewGuid().ToString("N"));

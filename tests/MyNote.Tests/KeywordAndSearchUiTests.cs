@@ -17,6 +17,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class KeywordAndSearchUiTests
 {
 
@@ -157,6 +158,8 @@ public sealed class KeywordAndSearchUiTests
             Assert.Equal(expectedFirst, kwItem.Model.FirstMatchOffset);
 
             // 通过真实 UI 按钮 Command 打开正文命中
+            await PumpUntilAsync(() => c.Window.GetVisualDescendants().OfType<Button>()
+                .Any(b => b.Name == "KeywordResultOpenButton"), "关键词结果打开按钮完成容器实例化");
             Button btn = c.Window.GetVisualDescendants().OfType<Button>()
                 .First(b => b.Name == "KeywordResultOpenButton");
             btn.Command!.Execute(btn.CommandParameter);

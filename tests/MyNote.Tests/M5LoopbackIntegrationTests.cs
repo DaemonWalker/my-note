@@ -9,6 +9,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class M5LoopbackIntegrationTests
 {
     private static string SseData(string content) =>

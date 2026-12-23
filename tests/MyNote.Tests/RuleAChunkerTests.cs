@@ -31,6 +31,7 @@ public sealed class ChunkerEncoderFixture
     }
 }
 
+[Trait("Category", "RequiresModel")]
 public sealed class RuleAChunkerTests : IClassFixture<ChunkerEncoderFixture>
 {
     private readonly ChunkerEncoderFixture _fixture;

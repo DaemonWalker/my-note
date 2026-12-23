@@ -6,6 +6,10 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[CollectionDefinition("OnlineModelDownloadExclusive", DisableParallelization = true)]
+public sealed class OnlineModelDownloadExclusiveCollection;
+
+[Collection("OnlineModelDownloadExclusive")]
 public sealed class ModelDownloadServiceTests
 {
     private static byte[] MakeBytes(int size, int seed = 7)
@@ -475,6 +479,7 @@ public sealed class ModelDownloadServiceTests
 
     [Fact]
     [Trait("Category", "RequiresModel")]
+    [Trait("Category", "OnlineModelDownload")]
     public async Task RealModelDownload_FromModelScopeCommit_ToDevBaseline_ThenReusesWithoutNetwork()
     {
         string repoRoot = TestModelPaths.FindRepoRoot();
@@ -512,6 +517,11 @@ public sealed class ModelDownloadServiceTests
         }
         finally
         {
+            if (!File.Exists(modelPath) && File.Exists(backupPath))
+            {
+                File.Move(backupPath, modelPath);
+            }
+
             File.Delete(backupPath);
             after = await ModelIntegrityChecker.CheckAsync(baselineDir, manifest);
             Assert.True(after.IsComplete, "测试结束后开发基准目录模型必须保持完整");

@@ -15,6 +15,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class MainWindowShellTests
 {
     private static (MainWindow window, MainWindowViewModel vm, SettingsWindowService settingsService, string root) CreateWindow()

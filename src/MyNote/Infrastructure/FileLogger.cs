@@ -58,6 +58,17 @@ public sealed class FileLogger : IAppLogger, IDisposable
 
     public string? LogDirectory => _logDirectory;
 
+    internal bool IsHealthy
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return !_disposed && _writer != null;
+            }
+        }
+    }
+
     public void Log(AppLogLevel level, string message, Exception? exception = null)
     {
         WriteEntry(level, message, exception);

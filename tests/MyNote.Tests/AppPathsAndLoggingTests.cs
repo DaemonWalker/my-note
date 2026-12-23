@@ -136,6 +136,84 @@ public sealed class AppPathsAndLoggingTests : IDisposable
     }
 
     [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public void StartupInitializer_WhenAclDeniesWrite_ShowsNativeChineseDialog_AndControlledExitCodes()
+    {
+        var currentSid = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        Directory.CreateDirectory(_tempRoot);
+
+        // 1. 仅 logs ACL Deny Write -> 日志不可写原生提示（退出码 3）
+        string root1 = Path.Combine(_tempRoot, "acl-logs-deny");
+        string logs1 = Path.Combine(root1, "logs");
+        Directory.CreateDirectory(logs1);
+        var denyWrite = new System.Security.AccessControl.FileSystemAccessRule(
+            currentSid, System.Security.AccessControl.FileSystemRights.Write,
+            System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+            System.Security.AccessControl.PropagationFlags.None,
+            System.Security.AccessControl.AccessControlType.Deny);
+        var dirInfo1 = new DirectoryInfo(logs1);
+        var sec1 = dirInfo1.GetAccessControl();
+        sec1.AddAccessRule(denyWrite);
+        dirInfo1.SetAccessControl(sec1);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => File.WriteAllText(Path.Combine(logs1, "probe.txt"), "x"));
+            var dialog1 = new RecordingNativeDialog();
+            StartupEnvironmentResult res1 = StartupInitializer.Initialize(new AppPaths(root1), dialog1);
+            Assert.False(res1.Success);
+            Assert.Equal(StartupInitializer.ExitCodeLogUnavailable, res1.ExitCode);
+            Assert.Contains("日志目录不可写", dialog1.LastTitle);
+            Assert.Contains("无法写入日志目录", dialog1.LastMessage);
+        }
+        finally
+        {
+            var restore = dirInfo1.GetAccessControl();
+            restore.RemoveAccessRuleSpecific(denyWrite);
+            dirInfo1.SetAccessControl(restore);
+        }
+
+        // 2. notes/config/data ACL Deny Write（logs 可写）-> 数据目录不可用原生提示（退出码 2）
+        string root2 = Path.Combine(_tempRoot, "acl-data-deny");
+        string notes2 = Path.Combine(root2, "notes");
+        string config2 = Path.Combine(root2, "config");
+        string data2 = Path.Combine(root2, "data");
+        Directory.CreateDirectory(notes2);
+        Directory.CreateDirectory(config2);
+        Directory.CreateDirectory(data2);
+        var infos = new[] { new DirectoryInfo(notes2), new DirectoryInfo(config2), new DirectoryInfo(data2) };
+        var rule2 = new System.Security.AccessControl.FileSystemAccessRule(
+            currentSid, System.Security.AccessControl.FileSystemRights.Write,
+            System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+            System.Security.AccessControl.PropagationFlags.None,
+            System.Security.AccessControl.AccessControlType.Deny);
+        foreach (DirectoryInfo info in infos)
+        {
+            var ds = info.GetAccessControl();
+            ds.AddAccessRule(rule2);
+            info.SetAccessControl(ds);
+        }
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => File.WriteAllText(Path.Combine(notes2, "probe.txt"), "x"));
+            var dialog2 = new RecordingNativeDialog();
+            StartupEnvironmentResult res2 = StartupInitializer.Initialize(new AppPaths(root2), dialog2);
+            Assert.False(res2.Success);
+            Assert.Equal(StartupInitializer.ExitCodeDataDirectoryUnavailable, res2.ExitCode);
+            Assert.Contains("数据目录不可用", dialog2.LastTitle);
+            Assert.Contains("写入权限", dialog2.LastMessage);
+        }
+        finally
+        {
+            foreach (DirectoryInfo info in infos)
+            {
+                var restore = info.GetAccessControl();
+                restore.RemoveAccessRuleSpecific(rule2);
+                info.SetAccessControl(restore);
+            }
+        }
+    }
+
+    [Fact]
     public void StartupInitializer_WhenHealthy_CreatesLoggerAndWritesRuntimeInfo()
     {
         string root = Path.Combine(_tempRoot, "startup-ok");

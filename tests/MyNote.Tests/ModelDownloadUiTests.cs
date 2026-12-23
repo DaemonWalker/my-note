@@ -10,6 +10,7 @@ using Xunit;
 
 namespace MyNote.Tests;
 
+[Collection("AvaloniaUi")]
 public sealed class ModelDownloadUiTests
 {
     private static (ModelManifest manifest, Dictionary<string, byte[]> files) CreateSyntheticBundle()
