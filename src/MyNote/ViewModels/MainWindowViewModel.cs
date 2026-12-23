@@ -216,6 +216,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void OpenSettings()
     {
+        Settings.ReloadProfilesFromStore();
         _settingsWindowService.ShowOrFocus(Settings);
         StatusMessage = "已打开/聚焦统一设置容器";
     }

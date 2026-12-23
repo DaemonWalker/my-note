@@ -56,6 +56,26 @@ public sealed class AppSettings
         {
             yield return "Profiles 不能为 null。";
         }
+        else
+        {
+            if (Profiles.Any(p => p is null || string.IsNullOrWhiteSpace(p.Id)))
+            {
+                yield return "Profiles 中存在空档案或空 Id。";
+            }
+
+            if (Profiles.Where(p => p is not null).Select(p => p.Id)
+                .GroupBy(id => id, StringComparer.Ordinal)
+                .Any(g => g.Count() > 1))
+            {
+                yield return "Profiles 中存在重复的档案 Id。";
+            }
+        }
+
+        if (ActiveProfileId != null && Profiles != null
+            && Profiles.All(p => p is null || !string.Equals(p.Id, ActiveProfileId, StringComparison.Ordinal)))
+        {
+            yield return $"ActiveProfileId={ActiveProfileId} 指向不存在的档案。";
+        }
     }
 }
 

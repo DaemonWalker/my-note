@@ -372,9 +372,17 @@
                                    FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource SolarizedBase01Brush}"
                                    VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                            <ComboBox x:Name="ActiveProfileComboBox" Width="210" SelectedIndex="0"
-                                      ToolTip.Tip="全局激活档案（M4 接入）">
-                                <ComboBoxItem Content="无激活档案（M4 接入）" />
+                            <ComboBox x:Name="ActiveProfileComboBox" Width="210"
+                                      ItemsSource="{Binding Settings.ProfileItems}"
+                                      PlaceholderText="无激活档案"
+                                      SelectionChanged="OnActiveProfileComboBoxSelectionChanged"
+                                      AutomationProperties.AutomationId="ActiveProfileComboBox"
+                                      ToolTip.Tip="全局激活档案（切换后下一轮请求立即生效）">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ModelProfileListItemViewModel">
+                                        <TextBlock Text="{Binding Name}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
                             </ComboBox>
                             <Button x:Name="OpenSettingsButton" Content="设置" Command="{Binding OpenSettingsCommand}"
                                     Padding="14,5" MinWidth="64" />

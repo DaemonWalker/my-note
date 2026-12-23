@@ -7,6 +7,7 @@ using AvaloniaEdit;
 using MyNote.Infrastructure;
 using MyNote.Services;
 using MyNote.ViewModels;
+using System.ComponentModel;
 
 namespace MyNote.Views;
 
@@ -15,12 +16,48 @@ public partial class MainWindow : Window
     private readonly Dictionary<TextEditor, EditorTabViewModel> _editorBindings = new();
     private bool _closingInProgress;
     private bool _allowCloseAfterDraftWrite;
+    private MainWindowViewModel? _observedViewModel;
 
     public MainWindow()
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnWindowKeyDownTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
         Closing += OnMainWindowClosing;
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_observedViewModel != null)
+        {
+            _observedViewModel.Settings.PropertyChanged -= OnSettingsPropertyChangedForProfileCombo;
+        }
+
+        _observedViewModel = DataContext as MainWindowViewModel;
+        if (_observedViewModel != null)
+        {
+            _observedViewModel.Settings.PropertyChanged += OnSettingsPropertyChangedForProfileCombo;
+            SyncActiveProfileComboSelection(_observedViewModel);
+        }
+    }
+
+    private void OnSettingsPropertyChangedForProfileCombo(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SettingsViewModel.ActiveProfileId) or nameof(SettingsViewModel.ProfileItems)
+            && DataContext is MainWindowViewModel vm)
+        {
+            Dispatcher.UIThread.Post(() => SyncActiveProfileComboSelection(vm), DispatcherPriority.Background);
+        }
+    }
+
+    private void SyncActiveProfileComboSelection(MainWindowViewModel vm)
+    {
+        ModelProfileListItemViewModel? target = vm.Settings.ProfileItems
+            .FirstOrDefault(p => string.Equals(p.Id, vm.Settings.ActiveProfileId, StringComparison.Ordinal));
+        if (!ReferenceEquals(ActiveProfileComboBox.SelectedItem, target))
+        {
+            ActiveProfileComboBox.SelectedItem = target;
+        }
     }
 
     private async void OnMainWindowClosing(object? sender, WindowClosingEventArgs e)
@@ -137,6 +174,16 @@ public partial class MainWindow : Window
             tab.DetachViewHandlers();
             editor.GotFocus -= OnBoundEditorGotFocus;
             editor.TextArea.SelectionChanged -= OnEditorTextAreaSelectionChanged;
+        }
+    }
+
+    private void OnActiveProfileComboBoxSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm
+            && ActiveProfileComboBox.SelectedItem is ModelProfileListItemViewModel item
+            && !string.Equals(item.Id, vm.Settings.ActiveProfileId, StringComparison.Ordinal))
+        {
+            _ = vm.Settings.SelectActiveProfileAsync(item.Id);
         }
     }
 

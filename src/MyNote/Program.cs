@@ -64,6 +64,8 @@ public static class Program
         services.AddSingleton(logger);
         services.AddSingleton<INativeErrorDialog, Win32NativeErrorDialog>();
         services.AddSingleton<ISettingsStore>(sp => new SettingsStore(paths, sp.GetService<IAppLogger>()));
+        services.AddSingleton<ModelProfileManager>(sp => new ModelProfileManager(sp.GetRequiredService<ISettingsStore>()));
+        services.AddSingleton<IChatClient>(sp => new ChatClient(sp.GetService<IAppLogger>()));
         services.AddSingleton<IClipboardService>(sp => new AvaloniaClipboardService(() =>
             (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow?.Clipboard));
         services.AddSingleton<ISettingsWindowService>(sp => new SettingsWindowService(() => new SettingsWindow()));
@@ -80,7 +82,10 @@ public static class Program
             sp.GetService<IClipboardService>(),
             msg => logger.Log(AppLogLevel.Info, msg),
             logger));
-        services.AddSingleton<SettingsViewModel>(sp => new SettingsViewModel(sp.GetRequiredService<ISettingsStore>()));
+        services.AddSingleton<SettingsViewModel>(sp => new SettingsViewModel(
+            sp.GetRequiredService<ISettingsStore>(),
+            sp.GetRequiredService<ModelProfileManager>(),
+            sp.GetRequiredService<IChatClient>()));
         services.AddSingleton<IModelDownloadService>(sp => new ModelDownloadService(
             sp.GetRequiredService<ISettingsStore>(), logger, ModelManifest.BgeSmallZhV15));
         services.AddSingleton(sp => new BgeTextEncoder(paths.EmbeddingModelDirectory));
