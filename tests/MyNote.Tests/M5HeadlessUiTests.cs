@@ -255,6 +255,52 @@ public sealed class M5HeadlessUiTests
     }
 
     [AvaloniaFact]
+    public async Task ExpansionLongDraftQuote_ScrollsInsideCard_AndKeepsInputAndSendVisible()
+    {
+        using var ctx = await M5TestContext.CreateAsync();
+        var (window, vm, _) = await CreateUiAsync(ctx);
+        try
+        {
+            vm.SelectExpansionCommand.Execute(null);
+            await TestVisualTreeExtensions.PumpUiAsync();
+
+            string longText = string.Join("\n", Enumerable.Range(1, 120).Select(i => $"第 {i} 段：这是一段需要被引用扩写的较长知识点内容，用于验证滚动区域。"));
+            string full = await ctx.WriteNoteOnDiskAsync("长引用源笔记", longText);
+            EditorTabViewModel tab = (await ctx.Workspace.OpenNoteAsync(full))!;
+            tab.SelectRangeAndFocus(0, longText.Length);
+            tab.SyncSelection(0, longText.Length);
+            vm.SelectExpansionCommand.Execute(null);
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+
+            Button quoteButton = window.FindByName<Button>("QuoteCurrentSelectionButton");
+            Assert.True(quoteButton.IsEffectivelyVisible && quoteButton.IsEnabled);
+            Click(quoteButton);
+            await TestVisualTreeExtensions.PumpUiAsync(50);
+            window.UpdateLayout();
+
+            Assert.True(vm.ExpansionChat.HasDraftQuoteCard);
+            Border card = window.FindByName<Border>("DraftQuoteCard");
+            ScrollViewer quoteScroll = window.FindByName<ScrollViewer>("DraftQuoteTextScrollViewer");
+            Assert.True(card.IsEffectivelyVisible);
+            Assert.True(quoteScroll.Extent.Height > quoteScroll.Viewport.Height,
+                $"引用区应可滚动：Extent={quoteScroll.Extent.Height}，Viewport={quoteScroll.Viewport.Height}");
+            Assert.True(quoteScroll.Bounds.Height <= 141, $"引用滚动区高度超限：{quoteScroll.Bounds.Height}");
+            Assert.True(card.Bounds.Height < 300, $"引用卡总高度超限：{card.Bounds.Height}");
+
+            TextBox input = window.FindByName<TextBox>("ExpansionInputBox");
+            Button send = window.FindByName<Button>("ExpansionSendButton");
+            Point inputBottom = input.TranslatePoint(new Point(0, input.Bounds.Height), window) ?? default;
+            Point sendBottom = send.TranslatePoint(new Point(0, send.Bounds.Height), window) ?? default;
+            Assert.True(inputBottom.Y <= window.ClientSize.Height, $"输入框底部超出窗口：{inputBottom.Y} > {window.ClientSize.Height}");
+            Assert.True(sendBottom.Y <= window.ClientSize.Height, $"发送按钮底部超出窗口：{sendBottom.Y} > {window.ClientSize.Height}");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task QaUserInlineEdit_AndRegenerate_ViaHeadlessButtons_TruncateCorrectly()
     {
         using var ctx = await M5TestContext.CreateAsync();

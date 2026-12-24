@@ -356,7 +356,9 @@ public sealed class ModelDownloadUiTests
             settingsWindow.Show();
             try
             {
-                await TestVisualTreeExtensions.PumpUiAsync();
+                settingsVm.SelectedSettingsTabIndex = SettingsViewModel.LocalModelSettingsTabIndex;
+                await TestVisualTreeExtensions.PumpUiAsync(30);
+                settingsWindow.UpdateLayout();
                 TextBox urlBox = settingsWindow.FindByName<TextBox>("CustomModelUrlTextBox");
                 Assert.NotNull(urlBox);
                 settingsVm.CustomModelDownloadBaseUrl = "https://custom-mirror.example.com/repo-root/";

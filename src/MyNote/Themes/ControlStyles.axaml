@@ -143,6 +143,19 @@
         <Setter Property="HorizontalContentAlignment" Value="Left" />
     </Style>
 
+    <!-- 设置窗口分组 Tab -->
+    <Style Selector="TabControl.settings-tabs">
+        <Setter Property="Background" Value="{StaticResource TransparentBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="TabControl.settings-tabs TabItem">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="20,8" />
+        <Setter Property="Margin" Value="0,0,4,4" />
+    </Style>
+
     <!-- 自定义标题栏窗口控制按钮 -->
     <Style Selector="Button.caption">
         <Setter Property="Width" Value="46" />

@@ -8,13 +8,25 @@ using MyNote.Services;
 
 namespace MyNote.ViewModels;
 
+public enum UnsavedProfileChangesDecision
+{
+    Save,
+    Discard,
+    Cancel
+}
+
 public partial class SettingsViewModel : ViewModelBase
 {
+    public const int RetrievalSettingsTabIndex = 0;
+    public const int LocalModelSettingsTabIndex = 1;
+    public const int ProfileSettingsTabIndex = 2;
+
     private readonly ISettingsStore _settingsStore;
     private readonly ModelProfileManager _profileManager;
     private readonly IChatClient _chatClient;
     private bool _suppressActiveProfileSync;
     private bool _suppressSelectionHandler;
+    private bool _selectionPromptInProgress;
 
     public SettingsViewModel(
         ISettingsStore settingsStore,
@@ -36,6 +48,10 @@ public partial class SettingsViewModel : ViewModelBase
 
     internal Action<string>? OpenDirectoryActionForTests { get; set; }
 
+    internal Func<string, Task<UnsavedProfileChangesDecision>>? UnsavedChangesPrompt { get; set; }
+
+    internal Func<string, bool, Task<bool>>? DeleteProfilePrompt { get; set; }
+
     [ObservableProperty]
     private string _topKText = "5";
 
@@ -50,6 +66,9 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     private string _saveStatusText = string.Empty;
+
+    [ObservableProperty]
+    private int _selectedSettingsTabIndex;
 
     [ObservableProperty]
     private string _corruptionNotice = string.Empty;
@@ -72,16 +91,22 @@ public partial class SettingsViewModel : ViewModelBase
     public bool CanRecheckModel => !IsModelChecking;
 
     [ObservableProperty]
-    private string _profilesSummaryText = "当前已保存档案数：0";
+    private string _profilesSummaryText = "0 个方案";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProfileEditor))]
+    [NotifyPropertyChangedFor(nameof(ProfileHeaderText))]
+    [NotifyPropertyChangedFor(nameof(IsSelectedProfileActive))]
     private ProfileEditorViewModel? _profileEditor;
+
+    [ObservableProperty]
+    private bool _isAdvancedExpanded;
 
     [ObservableProperty]
     private ModelProfileListItemViewModel? _selectedProfileItem;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSelectedProfileActive))]
     private string? _activeProfileId;
 
     [ObservableProperty]
@@ -90,6 +115,12 @@ public partial class SettingsViewModel : ViewModelBase
     public ObservableCollection<ModelProfileListItemViewModel> ProfileItems { get; }
 
     public bool HasProfileEditor => ProfileEditor != null;
+
+    public string ProfileHeaderText => ProfileEditor?.IsNewDraft == true ? "添加 API 方案" : "编辑 API 方案";
+
+    public bool IsSelectedProfileActive => ProfileEditor != null
+        && !ProfileEditor.IsNewDraft
+        && string.Equals(ProfileEditor.EditingId, ActiveProfileId, StringComparison.Ordinal);
 
     public bool HasCorruptionNotice => !string.IsNullOrEmpty(CorruptionNotice);
 
@@ -136,7 +167,7 @@ public partial class SettingsViewModel : ViewModelBase
         SimilarityThresholdEnabled = settings.SimilarityThresholdEnabled;
         SimilarityThresholdText = settings.SimilarityThreshold.ToString("0.###", CultureInfo.InvariantCulture);
         CustomModelDownloadBaseUrl = settings.CustomModelDownloadBaseUrl;
-        ProfilesSummaryText = $"当前已保存档案数：{settings.Profiles.Count}";
+        ProfilesSummaryText = $"{settings.Profiles.Count} 个方案";
         CorruptionNotice = _settingsStore.IsCorrupted
             ? (_settingsStore.LastLoadError ?? "设置文件已损坏，已保留原文件。")
             : string.Empty;
@@ -172,8 +203,19 @@ public partial class SettingsViewModel : ViewModelBase
 
     private void ReloadProfilesCore()
     {
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(ReloadProfilesCoreOnCurrentThread);
+            return;
+        }
+
+        ReloadProfilesCoreOnCurrentThread();
+    }
+
+    private void ReloadProfilesCoreOnCurrentThread()
+    {
         AppSettings settings = _settingsStore.Current;
-        ProfilesSummaryText = $"当前已保存档案数：{settings.Profiles.Count}";
+        ProfilesSummaryText = $"{settings.Profiles.Count} 个方案";
         SyncProfileItems(settings.Profiles);
         _suppressActiveProfileSync = true;
         ActiveProfileId = settings.ActiveProfileId;
@@ -185,46 +227,52 @@ public partial class SettingsViewModel : ViewModelBase
     {
         string? selectedId = SelectedProfileItem?.Id;
         _suppressSelectionHandler = true;
-        for (int i = ProfileItems.Count - 1; i >= 0; i--)
+        try
         {
-            if (profiles.All(p => !string.Equals(p.Id, ProfileItems[i].Id, StringComparison.Ordinal)))
+            for (int i = ProfileItems.Count - 1; i >= 0; i--)
             {
-                ProfileItems.RemoveAt(i);
-            }
-        }
-
-        for (int targetIndex = 0; targetIndex < profiles.Count; targetIndex++)
-        {
-            ModelProfile profile = profiles[targetIndex];
-            ModelProfileListItemViewModel? item = ProfileItems.FirstOrDefault(p => string.Equals(p.Id, profile.Id, StringComparison.Ordinal));
-            if (item == null)
-            {
-                item = new ModelProfileListItemViewModel { Id = profile.Id };
-                ProfileItems.Insert(Math.Min(targetIndex, ProfileItems.Count), item);
-            }
-            else
-            {
-                int currentIndex = ProfileItems.IndexOf(item);
-                if (currentIndex != targetIndex)
+                if (profiles.All(p => !string.Equals(p.Id, ProfileItems[i].Id, StringComparison.Ordinal)))
                 {
-                    ProfileItems.Move(currentIndex, targetIndex);
+                    ProfileItems.RemoveAt(i);
                 }
             }
 
-            item.Name = profile.Name;
-            item.ProviderType = profile.ProviderType;
-        }
-
-        if (selectedId != null)
-        {
-            ModelProfileListItemViewModel? match = ProfileItems.FirstOrDefault(p => string.Equals(p.Id, selectedId, StringComparison.Ordinal));
-            if (!ReferenceEquals(match, SelectedProfileItem))
+            for (int targetIndex = 0; targetIndex < profiles.Count; targetIndex++)
             {
-                SelectedProfileItem = match;
+                ModelProfile profile = profiles[targetIndex];
+                ModelProfileListItemViewModel? item = ProfileItems.FirstOrDefault(p => string.Equals(p.Id, profile.Id, StringComparison.Ordinal));
+                if (item == null)
+                {
+                    item = new ModelProfileListItemViewModel { Id = profile.Id };
+                    ProfileItems.Insert(Math.Min(targetIndex, ProfileItems.Count), item);
+                }
+                else
+                {
+                    int currentIndex = ProfileItems.IndexOf(item);
+                    if (currentIndex != targetIndex)
+                    {
+                        ProfileItems.Move(currentIndex, targetIndex);
+                    }
+                }
+
+                item.Name = profile.Name;
+                item.ProviderType = profile.ProviderType;
+                item.ModelName = profile.ModelName;
+            }
+
+            if (selectedId != null)
+            {
+                ModelProfileListItemViewModel? match = ProfileItems.FirstOrDefault(p => string.Equals(p.Id, selectedId, StringComparison.Ordinal));
+                if (!ReferenceEquals(match, SelectedProfileItem))
+                {
+                    SelectedProfileItem = match;
+                }
             }
         }
-
-        _suppressSelectionHandler = false;
+        finally
+        {
+            _suppressSelectionHandler = false;
+        }
     }
 
     private void RefreshActiveMarkers(string? activeId)
@@ -255,10 +303,13 @@ public partial class SettingsViewModel : ViewModelBase
                 : null;
         }
 
+        IsAdvancedExpanded = false;
+        OnPropertyChanged(nameof(ProfileHeaderText));
+        OnPropertyChanged(nameof(IsSelectedProfileActive));
         if (clearStatus)
         {
             ProfileStatusText = hadUnsavedDraft
-                ? "已切换所选档案；上一档案未保存的修改未写入（仍可通过保存档案写入后生效）。"
+                ? "已放弃上一个方案的未保存修改。"
                 : string.Empty;
         }
     }
@@ -267,11 +318,11 @@ public partial class SettingsViewModel : ViewModelBase
     {
         try
         {
-            await _profileManager.SetActiveProfileAsync(value).ConfigureAwait(false);
+            await _profileManager.SetActiveProfileAsync(value);
             RefreshActiveMarkers(value);
             ProfileStatusText = value == null
-                ? "已取消当前激活档案。"
-                : "当前激活档案已切换（下一轮请求立即生效，进行中的请求不受影响）。";
+                ? "已取消当前使用方案。"
+                : "已设为当前方案，下一轮请求生效（进行中的请求不受影响）。";
         }
         catch (Exception ex)
         {
@@ -289,7 +340,7 @@ public partial class SettingsViewModel : ViewModelBase
         ActiveProfileId = profileId;
         _suppressActiveProfileSync = false;
         RefreshActiveMarkers(profileId);
-        await PersistActiveProfileChangeAsync(profileId).ConfigureAwait(false);
+        await PersistActiveProfileChangeAsync(profileId);
     }
 
     [RelayCommand]
@@ -301,16 +352,93 @@ public partial class SettingsViewModel : ViewModelBase
         _suppressSelectionHandler = true;
         SelectedProfileItem = null;
         _suppressSelectionHandler = false;
-        ProfileStatusText = "正在编辑未保存的新档案，点击“保存档案”后写入 config/settings.json。";
+        IsAdvancedExpanded = false;
+        SelectedSettingsTabIndex = ProfileSettingsTabIndex;
+        ProfileStatusText = "新方案尚未保存；完成配置后点击底部“保存设置”。";
+        OnPropertyChanged(nameof(ProfileHeaderText));
+        OnPropertyChanged(nameof(IsSelectedProfileActive));
     }
 
     [RelayCommand]
-    private async Task SaveProfileAsync()
+    private async Task RequestNewProfileAsync(string? providerType)
+    {
+        if (await ConfirmCurrentDraftAsync().ConfigureAwait(true))
+        {
+            NewProfile(providerType);
+        }
+    }
+
+    public async Task RequestSelectProfileAsync(ModelProfileListItemViewModel? item)
+    {
+        if (_selectionPromptInProgress || ReferenceEquals(SelectedProfileItem, item))
+        {
+            return;
+        }
+
+        _selectionPromptInProgress = true;
+        try
+        {
+            if (!await ConfirmCurrentDraftAsync())
+            {
+                return;
+            }
+
+            _suppressSelectionHandler = true;
+            SelectedProfileItem = item;
+            _suppressSelectionHandler = false;
+            LoadEditorForItem(item, clearStatus: true);
+        }
+        finally
+        {
+            _selectionPromptInProgress = false;
+        }
+    }
+
+    public async Task<bool> ConfirmCurrentDraftAsync()
+    {
+        if (ProfileEditor?.IsDirty != true)
+        {
+            return true;
+        }
+
+        UnsavedProfileChangesDecision decision = UnsavedChangesPrompt != null
+            ? await UnsavedChangesPrompt(ProfileEditor.Name)
+            : UnsavedProfileChangesDecision.Discard;
+        if (decision == UnsavedProfileChangesDecision.Cancel)
+        {
+            return false;
+        }
+
+        if (decision == UnsavedProfileChangesDecision.Save)
+        {
+            return await TrySaveCurrentProfileAsync();
+        }
+
+        return true;
+    }
+
+    [RelayCommand]
+    private void CancelProfileEdit()
+    {
+        ModelProfileListItemViewModel? target = ProfileEditor?.IsNewDraft == true
+            ? ProfileItems.FirstOrDefault()
+            : ProfileItems.FirstOrDefault(p => p.Id == ProfileEditor?.EditingId) ?? ProfileItems.FirstOrDefault();
+        _suppressSelectionHandler = true;
+        SelectedProfileItem = target;
+        _suppressSelectionHandler = false;
+        LoadEditorForItem(target, clearStatus: false);
+        ProfileStatusText = "已取消当前方案的未保存修改。";
+    }
+
+    [RelayCommand]
+    private async Task SaveProfileAsync() => await TrySaveCurrentProfileAsync();
+
+    public async Task<bool> TrySaveCurrentProfileAsync()
     {
         if (ProfileEditor == null)
         {
-            ProfileStatusText = "保存失败：请先点击“新建档案”或在列表中选择档案。";
-            return;
+            ProfileStatusText = "保存失败：请先点击“添加方案”或在列表中选择方案。";
+            return false;
         }
 
         ModelProfile profile = ProfileEditor.ToModelProfile();
@@ -318,27 +446,28 @@ public partial class SettingsViewModel : ViewModelBase
         if (errors.Count > 0)
         {
             ProfileStatusText = "保存失败：" + string.Join("；", errors);
-            return;
+            SelectedSettingsTabIndex = ProfileSettingsTabIndex;
+            return false;
         }
 
         try
         {
-            await _profileManager.SaveProfileAsync(profile).ConfigureAwait(false);
-            ProfileEditor.IsDirty = false;
-            ProfileEditor.IsNewDraft = false;
-            ReloadProfilesCore();
-
+            await _profileManager.SaveProfileAsync(profile);
+            ReloadProfilesCoreOnCurrentThread();
             ModelProfileListItemViewModel? item = ProfileItems.FirstOrDefault(p => string.Equals(p.Id, profile.Id, StringComparison.Ordinal));
             _suppressSelectionHandler = true;
             SelectedProfileItem = item;
             _suppressSelectionHandler = false;
             LoadEditorForItem(item, clearStatus: false);
-            ProfileStatusText = $"档案“{profile.Name}”已保存到 config/settings.json。";
+            SelectedSettingsTabIndex = ProfileSettingsTabIndex;
+            ProfileStatusText = $"方案“{profile.Name}”已保存到 config/settings.json。";
             CorruptionNotice = string.Empty;
+            return true;
         }
         catch (Exception ex)
         {
             ProfileStatusText = "保存失败：" + ex.Message;
+            return false;
         }
     }
 
@@ -347,29 +476,45 @@ public partial class SettingsViewModel : ViewModelBase
     {
         if (ProfileEditor == null)
         {
-            ProfileStatusText = "当前没有可删除的档案。";
+            ProfileStatusText = "当前没有可删除的方案。";
             return;
         }
 
         string id = ProfileEditor.EditingId;
+        string name = ProfileEditor.Name;
+        bool isActive = IsSelectedProfileActive;
+        bool confirmed = DeleteProfilePrompt == null || await DeleteProfilePrompt(name, isActive);
+        if (!confirmed)
+        {
+            return;
+        }
+
         bool exists = _settingsStore.Current.Profiles.Any(p => string.Equals(p.Id, id, StringComparison.Ordinal));
         if (!exists)
         {
-            ProfileEditor = null;
-            ProfileStatusText = "已丢弃未保存的新档案草稿。";
+            ModelProfileListItemViewModel? fallback = ProfileItems.FirstOrDefault();
+            _suppressSelectionHandler = true;
+            SelectedProfileItem = fallback;
+            _suppressSelectionHandler = false;
+            LoadEditorForItem(fallback, clearStatus: false);
+            ProfileStatusText = "已丢弃未保存的新方案。";
             return;
         }
 
         try
         {
-            await _profileManager.DeleteProfileAsync(id).ConfigureAwait(false);
-            ReloadProfilesCore();
-            var next = ProfileItems.FirstOrDefault();
+            await _profileManager.DeleteProfileAsync(id);
+            ReloadProfilesCoreOnCurrentThread();
+            ModelProfileListItemViewModel? next = ProfileItems.FirstOrDefault();
             _suppressSelectionHandler = true;
             SelectedProfileItem = next;
             _suppressSelectionHandler = false;
             LoadEditorForItem(next, clearStatus: false);
-            ProfileStatusText = $"档案已删除。当前激活档案：{(ActiveProfileId != null ? ProfileItems.FirstOrDefault(p => p.Id == ActiveProfileId)?.Name : "无")}。";
+            SelectedSettingsTabIndex = ProfileSettingsTabIndex;
+            string activeName = ActiveProfileId != null
+                ? ProfileItems.FirstOrDefault(p => string.Equals(p.Id, ActiveProfileId, StringComparison.Ordinal))?.Name ?? "无"
+                : "无";
+            ProfileStatusText = $"方案已删除。当前使用方案：{activeName}。";
         }
         catch (Exception ex)
         {
@@ -383,16 +528,33 @@ public partial class SettingsViewModel : ViewModelBase
         string? id = ProfileEditor?.EditingId ?? SelectedProfileItem?.Id;
         if (id == null || _settingsStore.Current.Profiles.All(p => !string.Equals(p.Id, id, StringComparison.Ordinal)))
         {
-            ProfileStatusText = "请先保存该档案，再设为当前激活档案。";
+            ProfileStatusText = "请先保存该方案，再设为当前使用方案。";
             return;
         }
 
-        await SelectActiveProfileAsync(id).ConfigureAwait(false);
+        await SelectActiveProfileAsync(id);
     }
 
     [RelayCommand]
     private async Task SaveSettingsAsync()
-        => await SaveCoreAsync(includeCustomModelUrl: true).ConfigureAwait(false);
+    {
+        if (ProfileEditor?.IsDirty == true)
+        {
+            var errors = ModelProfileManager.ValidateForSave(ProfileEditor.ToModelProfile());
+            if (errors.Count > 0)
+            {
+                ProfileStatusText = "保存失败：" + string.Join("；", errors);
+                SelectedSettingsTabIndex = ProfileSettingsTabIndex;
+                return;
+            }
+        }
+
+        await SaveCoreAsync(includeCustomModelUrl: true);
+        if (SaveStatusText.StartsWith("设置已原子保存", StringComparison.Ordinal) && ProfileEditor?.IsDirty == true)
+        {
+            await TrySaveCurrentProfileAsync();
+        }
+    }
 
     [RelayCommand]
     private async Task SaveRetrievalSettingsAsync()
@@ -461,7 +623,7 @@ public partial class SettingsViewModel : ViewModelBase
                 }
 
                 return s;
-            }).ConfigureAwait(false);
+            });
 
             SaveStatusText = "设置已原子保存到 config/settings.json。";
             CorruptionNotice = string.Empty;
@@ -471,7 +633,7 @@ public partial class SettingsViewModel : ViewModelBase
             SimilarityThresholdEnabled = settings.SimilarityThresholdEnabled;
             SimilarityThresholdText = settings.SimilarityThreshold.ToString("0.###", CultureInfo.InvariantCulture);
             CustomModelDownloadBaseUrl = settings.CustomModelDownloadBaseUrl;
-            ProfilesSummaryText = $"当前已保存档案数：{settings.Profiles.Count}";
+            ProfilesSummaryText = $"{settings.Profiles.Count} 个方案";
             SyncProfileItems(settings.Profiles);
             RefreshActiveMarkers(settings.ActiveProfileId);
         }

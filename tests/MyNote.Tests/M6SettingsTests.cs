@@ -32,8 +32,19 @@ public sealed class M6SettingsTests : IDisposable
         {
             await TestVisualTreeExtensions.PumpUiAsync();
 
+            TabControl tabControl = window.FindByName<TabControl>("SettingsTabControl");
+            Assert.Equal(3, tabControl.Items.Count);
+            Assert.Equal(SettingsViewModel.RetrievalSettingsTabIndex, tabControl.SelectedIndex);
+            Assert.True(window.FindByName<TextBox>("TopKTextBox").IsEffectivelyVisible);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBox>(), t => t.Name == "SettingsModelPathTextBox");
+
+            vm.SelectedSettingsTabIndex = SettingsViewModel.LocalModelSettingsTabIndex;
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            window.UpdateLayout();
+
             Assert.Equal(paths.EmbeddingModelDirectory, vm.ModelDirectory);
             TextBox modelPathBox = window.FindByName<TextBox>("SettingsModelPathTextBox");
+            Assert.True(modelPathBox.IsEffectivelyVisible);
             Assert.True(modelPathBox.IsReadOnly);
             Assert.Equal(paths.EmbeddingModelDirectory, modelPathBox.Text);
             Assert.NotNull(window.FindByName<Button>("SettingsRecheckModelButton"));

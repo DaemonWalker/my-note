@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using MyNote.Infrastructure;
 using MyNote.Models;
@@ -262,8 +263,10 @@ public sealed class ProfilePersistenceAndUiTests : IDisposable
             Assert.Same(settingsVm, window.DataContext);
 
             settingsVm.NewProfileCommand.Execute("Custom");
-            await TestVisualTreeExtensions.PumpUiAsync();
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            window.UpdateLayout();
 
+            Assert.Equal(SettingsViewModel.ProfileSettingsTabIndex, window.FindByName<TabControl>("SettingsTabControl").SelectedIndex);
             ComboBox providerCombo = window.FindByName<ComboBox>("ProviderTypeComboBox");
             Assert.Equal(new[] { "DeepSeek", "月之暗面（Kimi）", "自定义" }, providerCombo.Items.Cast<string>().ToArray());
             ComboBox modelCombo = window.FindByName<ComboBox>("ModelNameComboBox");
@@ -321,7 +324,8 @@ public sealed class ProfilePersistenceAndUiTests : IDisposable
             await TestVisualTreeExtensions.PumpUiAsync();
             SettingsWindow window = windowService.CurrentInstance!;
             settingsVm.NewProfileCommand.Execute(ProfileProviderTypes.Custom);
-            await TestVisualTreeExtensions.PumpUiAsync();
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            window.UpdateLayout();
 
             ProfileEditorViewModel editor = settingsVm.ProfileEditor!;
             editor.ApiKey = "sk-local-keep";
@@ -404,6 +408,8 @@ public sealed class ProfilePersistenceAndUiTests : IDisposable
             SettingsWindow window = windowService.CurrentInstance!;
 
             settingsVm.NewProfileCommand.Execute(ProfileProviderTypes.Custom);
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            window.UpdateLayout();
             settingsVm.ProfileEditor!.Name = "本地 Qwen";
             settingsVm.ProfileEditor.BaseUrl = "http://localhost:11434/v1";
             settingsVm.ProfileEditor.ModelName = "qwen2.5:7b";
@@ -447,8 +453,12 @@ public sealed class ProfilePersistenceAndUiTests : IDisposable
             window.FindByName<TextBox>("ProfileNameBox").Text = "未保存的改名";
             await TestVisualTreeExtensions.PumpUiAsync();
             Assert.Equal("本地 Qwen", store.Current.Profiles[0].Name);
+            window.UnsavedChangesPromptOverride = _ => Task.FromResult(UnsavedProfileChangesDecision.Discard);
             windowService.CurrentInstance!.Close();
-            await TestVisualTreeExtensions.PumpUiAsync();
+            for (int i = 0; i < 50 && windowService.CurrentInstance != null; i++)
+            {
+                await TestVisualTreeExtensions.PumpUiAsync(20);
+            }
             Assert.Equal(beforeClose, await File.ReadAllTextAsync(paths.SettingsFile));
 
             // 重开窗口加载磁盘配置
@@ -533,6 +543,65 @@ public sealed class ProfilePersistenceAndUiTests : IDisposable
         finally
         {
             windowService.CurrentInstance?.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SettingsWindow_NewProfileSaveThenDelete_ViaUiButtons_Succeeds()
+    {
+        var (store, settingsVm, mainVm, windowService, _) = await CreateUiContextAsync("ui-save-delete");
+        var mainWindow = new MainWindow { DataContext = mainVm, Width = 1280, Height = 780 };
+        mainWindow.Show();
+        try
+        {
+            mainVm.OpenSettingsCommand.Execute(null);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            SettingsWindow window = windowService.CurrentInstance!;
+
+            TabItem profileTab = window.FindByName<TabItem>("ProfileSettingsTab");
+            profileTab.IsSelected = true;
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            window.UpdateLayout();
+
+            Button newButton = window.FindByName<Button>("NewProfileButton");
+            newButton.Command!.Execute(newButton.CommandParameter);
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            window.UpdateLayout();
+            settingsVm.ProfileEditor!.Name = "待删除方案";
+            settingsVm.ProfileEditor.BaseUrl = "https://api.deepseek.com/v1";
+            settingsVm.ProfileEditor.ModelName = "deepseek-flash";
+            settingsVm.ProfileEditor.ApiKey = "sk-delete-test";
+
+            window.DeleteProfilePromptOverride = (_, _) => Task.FromResult(true);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => b.Name == "SaveProfileButton");
+            Button saveButton = window.FindByName<Button>("SaveSettingsButton");
+            saveButton.Command!.Execute(saveButton.CommandParameter);
+            for (int i = 0; i < 100 && store.Current.Profiles.Count == 0; i++)
+            {
+                await TestVisualTreeExtensions.PumpUiAsync(20);
+            }
+            Assert.Single(store.Current.Profiles);
+            await TestVisualTreeExtensions.PumpUiAsync();
+
+            Button deleteButton = window.FindByName<Button>("DeleteProfileButton");
+            deleteButton.Command!.Execute(deleteButton.CommandParameter);
+            for (int i = 0; i < 100 && store.Current.Profiles.Count != 0; i++)
+            {
+                await TestVisualTreeExtensions.PumpUiAsync(20);
+            }
+            await TestVisualTreeExtensions.PumpUiAsync(50);
+
+            Assert.Empty(store.Current.Profiles);
+            Assert.Null(store.Current.ActiveProfileId);
+            Assert.Empty(settingsVm.ProfileItems);
+            Assert.Null(settingsVm.ProfileEditor);
+            Assert.Contains("已删除", window.FindByName<TextBlock>("ProfileStatusText").Text);
+        }
+        finally
+        {
+            windowService.CurrentInstance?.Close();
+            mainWindow.Close();
+            await TestVisualTreeExtensions.PumpUiAsync();
         }
     }
 
@@ -682,6 +751,9 @@ public sealed class ProfilePersistenceAndUiTests : IDisposable
             await TestVisualTreeExtensions.PumpUiAsync();
             window.UpdateLayout();
 
+            settingsVm.IsAdvancedExpanded = true;
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            window.UpdateLayout();
             ItemsControl list = window.FindByName<ItemsControl>("ParametersItemsControl");
             Assert.Equal(4, settingsVm.ProfileEditor!.Parameters.Count); // temperature, top_p, max_tokens, reasoning_effort
 
@@ -723,6 +795,192 @@ public sealed class ProfilePersistenceAndUiTests : IDisposable
         {
             windowService.CurrentInstance?.Close();
             await TestVisualTreeExtensions.PumpUiAsync();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ApiSchemeWorkspace_UsesUnifiedSave_CollapsedAdvancedAndMaskedApiKey()
+    {
+        var (store, settingsVm, mainVm, windowService, _) = await CreateUiContextAsync("api-scheme-workspace");
+        try
+        {
+            mainVm.OpenSettingsCommand.Execute(null);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            SettingsWindow window = windowService.CurrentInstance!;
+            settingsVm.SelectedSettingsTabIndex = SettingsViewModel.ProfileSettingsTabIndex;
+            settingsVm.NewProfileCommand.Execute(ProfileProviderTypes.Custom);
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            window.UpdateLayout();
+
+            TabItem profileTab = window.FindByName<TabItem>("ProfileSettingsTab");
+            Assert.Equal("API 方案", profileTab.Header);
+            Assert.Equal("＋ 添加方案", window.FindByName<Button>("NewProfileButton").Content);
+            Assert.Equal("设为当前", window.FindByName<Button>("ActivateProfileButton").Content);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => b.Name == "SaveProfileButton");
+
+            Expander advanced = window.FindByName<Expander>("AdvancedSettingsExpander");
+            Assert.False(settingsVm.IsAdvancedExpanded);
+            Assert.False(advanced.IsExpanded);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<ItemsControl>(), c => c.IsEffectivelyVisible && c.Name == "ParametersItemsControl");
+
+            TextBox apiKeyBox = window.FindByName<TextBox>("ApiKeyBox");
+            Assert.NotEqual('\0', apiKeyBox.PasswordChar);
+            apiKeyBox.Text = "sk-secret-for-mask-test";
+            Button visibility = window.FindByName<Button>("ApiKeyVisibilityButton");
+            visibility.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal('\0', apiKeyBox.PasswordChar);
+            Assert.Equal("隐藏", visibility.Content);
+            visibility.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.NotEqual('\0', apiKeyBox.PasswordChar);
+
+            settingsVm.ProfileEditor!.Name = "统一保存测试";
+            settingsVm.ProfileEditor.BaseUrl = "http://127.0.0.1:11434/v1";
+            settingsVm.ProfileEditor.ModelName = "qwen3";
+            settingsVm.TopKText = "8";
+            settingsVm.ProfileEditor.IdleTimeoutSecondsText = "45";
+            Assert.Contains("45", settingsVm.ProfileEditor.AdvancedSummary);
+            await settingsVm.SaveSettingsCommand.ExecuteAsync(null);
+
+            Assert.Equal("统一保存测试", Assert.Single(store.Current.Profiles).Name);
+            Assert.Equal(8, store.Current.TopK);
+            Assert.Equal("sk-secret-for-mask-test", store.Current.Profiles[0].ApiKey);
+            Assert.False(settingsVm.ProfileEditor.IsDirty);
+
+            settingsVm.IsAdvancedExpanded = true;
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            window.UpdateLayout();
+            Assert.Contains(window.GetVisualDescendants().OfType<ItemsControl>(), c => c.IsEffectivelyVisible && c.Name == "ParametersItemsControl");
+        }
+        finally
+        {
+            windowService.CurrentInstance?.Close();
+            await TestVisualTreeExtensions.PumpUiAsync();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ApiSchemeWorkspace_SwitchPrompt_CancelDiscardSaveAndDeleteConfirm()
+    {
+        var (store, settingsVm, mainVm, windowService, _) = await CreateUiContextAsync("api-scheme-switch-prompt");
+        var manager = new ModelProfileManager(store);
+        await manager.SaveProfileAsync(new ModelProfile
+        {
+            Id = "first",
+            Name = "方案一",
+            BaseUrl = ModelPresets.DeepSeekBaseUrl,
+            ModelName = "deepseek-flash"
+        });
+        await manager.SaveProfileAsync(new ModelProfile
+        {
+            Id = "second",
+            Name = "方案二",
+            BaseUrl = ModelPresets.KimiBaseUrl,
+            ModelName = "kimi-k3"
+        });
+        settingsVm.LoadFromStore();
+
+        try
+        {
+            mainVm.OpenSettingsCommand.Execute(null);
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            SettingsWindow window = windowService.CurrentInstance!;
+            settingsVm.SelectedSettingsTabIndex = SettingsViewModel.ProfileSettingsTabIndex;
+            settingsVm.SelectedProfileItem = settingsVm.ProfileItems.Single(i => i.Id == "first");
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            window.UpdateLayout();
+
+            settingsVm.ProfileEditor!.Name = "方案一（未保存）";
+            UnsavedProfileChangesDecision decision = UnsavedProfileChangesDecision.Cancel;
+            int promptCount = 0;
+            window.UnsavedChangesPromptOverride = _ =>
+            {
+                promptCount++;
+                return Task.FromResult(decision);
+            };
+            ListBox list = window.FindByName<ListBox>("ProfileListBox");
+            ModelProfileListItemViewModel secondItem = settingsVm.ProfileItems.Single(i => i.Id == "second");
+
+            list.SelectedItem = secondItem;
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            Assert.Equal(1, promptCount);
+            Assert.Equal("first", settingsVm.SelectedProfileItem?.Id);
+            Assert.True(settingsVm.ProfileEditor.IsDirty);
+
+            decision = UnsavedProfileChangesDecision.Discard;
+            list.SelectedItem = secondItem;
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            Assert.Equal("second", settingsVm.SelectedProfileItem?.Id);
+            Assert.Equal("方案二", settingsVm.ProfileEditor!.Name);
+            Assert.Equal("方案一", store.Current.Profiles.Single(p => p.Id == "first").Name);
+
+            settingsVm.ProfileEditor.Name = "方案二（已保存）";
+            decision = UnsavedProfileChangesDecision.Save;
+            list.SelectedItem = settingsVm.ProfileItems.Single(i => i.Id == "first");
+            for (int i = 0; i < 50 && settingsVm.SelectedProfileItem?.Id != "first"; i++)
+            {
+                await TestVisualTreeExtensions.PumpUiAsync(20);
+            }
+            Assert.Equal("first", settingsVm.SelectedProfileItem?.Id);
+            Assert.Equal("方案二（已保存）", store.Current.Profiles.Single(p => p.Id == "second").Name);
+
+            window.DeleteProfilePromptOverride = (_, _) => Task.FromResult(false);
+            await settingsVm.DeleteProfileCommand.ExecuteAsync(null);
+            Assert.Equal(2, store.Current.Profiles.Count);
+            window.DeleteProfilePromptOverride = (_, _) => Task.FromResult(true);
+            await settingsVm.DeleteProfileCommand.ExecuteAsync(null);
+            Assert.Single(store.Current.Profiles);
+        }
+        finally
+        {
+            SettingsWindow? window = windowService.CurrentInstance;
+            if (window != null)
+            {
+                window.UnsavedChangesPromptOverride = _ => Task.FromResult(UnsavedProfileChangesDecision.Discard);
+            }
+            window?.Close();
+            await TestVisualTreeExtensions.PumpUiAsync();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SettingsWindow_CloseWithDirtyProfile_CancelKeepsWindowThenDiscardClosesWithoutWriting()
+    {
+        var (store, settingsVm, _, _, _) = await CreateUiContextAsync("api-scheme-close-prompt");
+        settingsVm.NewProfileCommand.Execute(ProfileProviderTypes.DeepSeek);
+        settingsVm.ProfileEditor!.Name = "关闭测试方案";
+        var window = new SettingsWindow { DataContext = settingsVm };
+        window.Show();
+        try
+        {
+            await TestVisualTreeExtensions.PumpUiAsync();
+            int prompts = 0;
+            window.UnsavedChangesPromptOverride = _ =>
+            {
+                prompts++;
+                return Task.FromResult(UnsavedProfileChangesDecision.Cancel);
+            };
+            window.Close();
+            await TestVisualTreeExtensions.PumpUiAsync(30);
+            Assert.True(window.IsVisible);
+            Assert.Equal(1, prompts);
+            Assert.Empty(store.Current.Profiles);
+
+            window.UnsavedChangesPromptOverride = _ => Task.FromResult(UnsavedProfileChangesDecision.Discard);
+            window.Close();
+            for (int i = 0; i < 50 && window.IsVisible; i++)
+            {
+                await TestVisualTreeExtensions.PumpUiAsync(20);
+            }
+            Assert.False(window.IsVisible);
+            Assert.Empty(store.Current.Profiles);
+        }
+        finally
+        {
+            if (window.IsVisible)
+            {
+                window.UnsavedChangesPromptOverride = _ => Task.FromResult(UnsavedProfileChangesDecision.Discard);
+                window.Close();
+            }
         }
     }
 }

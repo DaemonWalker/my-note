@@ -71,9 +71,15 @@ public partial class ModelProfileListItemViewModel : ObservableObject
     [ObservableProperty]
     private bool _isActive;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ModelDisplayName))]
+    private string _modelName = string.Empty;
+
     public required string Id { get; init; }
 
     public string ProviderDisplayName => ProfileProviderTypes.ToDisplayName(ProviderType);
+
+    public string ModelDisplayName => string.IsNullOrWhiteSpace(ModelName) ? "未设置模型 ID" : ModelName;
 }
 
 public partial class ProfileEditorViewModel : ObservableObject
@@ -97,6 +103,7 @@ public partial class ProfileEditorViewModel : ObservableObject
     private string _name = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProviderDisplayName))]
     private string _providerType = ProfileProviderTypes.Custom;
 
     [ObservableProperty]
@@ -141,6 +148,19 @@ public partial class ProfileEditorViewModel : ObservableObject
     public bool CanTestConnection => !IsTestingConnection;
 
     public bool IsCustomProvider => ProviderType == ProfileProviderTypes.Custom;
+
+    public string ProviderDisplayName => ProfileProviderTypes.ToDisplayName(ProviderType);
+
+    public string AdvancedSummary
+    {
+        get
+        {
+            string streamText = StreamEnabled ? "流式输出" : "非流式输出";
+            int customCount = Parameters.Count(p => p.Enabled) + CustomHeaders.Count;
+            string customText = customCount > 0 ? $" · {customCount} 项自定义" : string.Empty;
+            return $"{streamText} · 空闲超时 {IdleTimeoutSecondsText} 秒{customText}";
+        }
+    }
 
     public int ProviderTypeIndex
     {
@@ -229,8 +249,17 @@ public partial class ProfileEditorViewModel : ObservableObject
     partial void OnNameChanged(string value) => MarkDirty();
     partial void OnApiKeyChanged(string value) => MarkDirty();
     partial void OnModelNameChanged(string value) => MarkDirty();
-    partial void OnIdleTimeoutSecondsTextChanged(string value) => MarkDirty();
-    partial void OnStreamEnabledChanged(bool value) => MarkDirty();
+    partial void OnIdleTimeoutSecondsTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(AdvancedSummary));
+        MarkDirty();
+    }
+
+    partial void OnStreamEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(AdvancedSummary));
+        MarkDirty();
+    }
     partial void OnProxyUrlChanged(string value) => MarkDirty();
     partial void OnExtraJsonChanged(string value) => MarkDirty();
 
@@ -272,7 +301,7 @@ public partial class ProfileEditorViewModel : ObservableObject
         var profile = new ModelProfile
         {
             Id = Guid.NewGuid().ToString("N"),
-            Name = "新档案",
+            Name = "新方案",
             BaseUrl = ModelPresets.GetDefaultBaseUrl(normalized),
             ModelName = ModelPresets.GetDefaultModelName(normalized),
             IdleTimeoutSeconds = 60,
@@ -410,15 +439,31 @@ public partial class ProfileEditorViewModel : ObservableObject
             AttachDirtyToHeader(h);
         }
 
-        Parameters.CollectionChanged += (_, _) => MarkDirty();
-        CustomHeaders.CollectionChanged += (_, _) => MarkDirty();
+        Parameters.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(AdvancedSummary));
+            MarkDirty();
+        };
+        CustomHeaders.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(AdvancedSummary));
+            MarkDirty();
+        };
     }
 
     private void AttachDirtyToParameter(ProfileParameterEditViewModel item)
-        => item.PropertyChanged += (_, _) => MarkDirty();
+        => item.PropertyChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(AdvancedSummary));
+            MarkDirty();
+        };
 
     private void AttachDirtyToHeader(ProfileCustomHeaderEditViewModel item)
-        => item.PropertyChanged += (_, _) => MarkDirty();
+        => item.PropertyChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(AdvancedSummary));
+            MarkDirty();
+        };
 
     private void MarkDirty()
     {

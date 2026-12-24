@@ -740,8 +740,12 @@
                                             <StackPanel Spacing="6">
                                                 <TextBlock Text="{Binding ExpansionChat.DraftSourceHeaderText}" FontSize="11.5" TextWrapping="Wrap"
                                                            Foreground="{StaticResource AccentBrush}" />
-                                                <SelectableTextBlock Background="Transparent" Text="{Binding ExpansionChat.DraftQuotedText}" TextWrapping="Wrap" FontSize="12"
-                                                                     SelectionBrush="{StaticResource SolarizedSelectionBrush}" AutomationProperties.AutomationId="DraftQuoteTextBlock" />
+                                                <ScrollViewer x:Name="DraftQuoteTextScrollViewer" MaxHeight="140"
+                                                              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                                                              AutomationProperties.AutomationId="DraftQuoteTextScrollViewer">
+                                                    <SelectableTextBlock Background="Transparent" Text="{Binding ExpansionChat.DraftQuotedText}" TextWrapping="Wrap" FontSize="12"
+                                                                         SelectionBrush="{StaticResource SolarizedSelectionBrush}" AutomationProperties.AutomationId="DraftQuoteTextBlock" />
+                                                </ScrollViewer>
                                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                                     <Button Content="重新引用" Command="{Binding ExpansionChat.RequoteSelectionCommand}"
                                                             Padding="8,3" MinHeight="26" FontSize="11" Classes="ghost" AutomationProperties.AutomationId="RequoteSelectionButton" />
