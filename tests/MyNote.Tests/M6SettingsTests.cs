@@ -85,43 +85,56 @@ public sealed class M6SettingsTests : IDisposable
     [Fact]
     public async Task RecheckModel_RealIntegrityCheck_OnlyReadsLocalFiles_ReportsFailureWithoutDeletingGoodFiles()
     {
-        string root = Path.Combine(_tempRoot, "model-check");
-        var paths = new AppPaths(root);
-        string modelDir = paths.EmbeddingModelDirectory;
-        Directory.CreateDirectory(modelDir);
-        string baseline = TestModelPaths.ResolveModelDirectory();
-        foreach (ModelFileSpec spec in ModelManifest.BgeSmallZhV15.Files)
+        string baseline = Path.GetFullPath(TestModelPaths.ResolveModelDirectory());
+        string root = Path.Combine(AppContext.BaseDirectory, "mynote-m6-model-check-" + Guid.NewGuid().ToString("N"));
+        if (!string.Equals(Path.GetPathRoot(root), Path.GetPathRoot(baseline), StringComparison.OrdinalIgnoreCase))
         {
-            string src = Path.Combine(baseline, spec.LocalFileName);
-            string dst = Path.Combine(modelDir, spec.LocalFileName);
-            Assert.True(CreateHardLink(dst, src, IntPtr.Zero), $"创建硬链接失败：{src}");
+            string modelParent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(baseline))!;
+            root = Path.Combine(modelParent, "mynote-m6-model-check-" + Guid.NewGuid().ToString("N"));
         }
 
-        var store = new SettingsStore(paths.SettingsFile);
-        await store.LoadAsync(TestContext.Current.CancellationToken);
-        var vm = new SettingsViewModel(store, paths: paths);
-        Assert.Equal(modelDir, vm.ModelDirectory);
+        try
+        {
+            var paths = new AppPaths(root);
+            string modelDir = paths.EmbeddingModelDirectory;
+            Directory.CreateDirectory(modelDir);
+            foreach (ModelFileSpec spec in ModelManifest.BgeSmallZhV15.Files)
+            {
+                string src = Path.Combine(baseline, spec.LocalFileName);
+                string dst = Path.Combine(modelDir, spec.LocalFileName);
+                Assert.True(CreateHardLink(dst, src, IntPtr.Zero), $"创建硬链接失败：{src}");
+            }
 
-        await vm.RecheckModelCommand.ExecuteAsync(null);
-        Assert.True(vm.HasModelCheckDetails);
-        Assert.Contains("本地模型检查通过", vm.ModelCheckStatusText);
-        Assert.Contains("未访问网络", vm.ModelCheckStatusText);
-        Assert.False(vm.IsModelChecking);
+            var store = new SettingsStore(paths.SettingsFile);
+            await store.LoadAsync(TestContext.Current.CancellationToken);
+            var vm = new SettingsViewModel(store, paths: paths);
+            Assert.Equal(modelDir, vm.ModelDirectory);
 
-        string badVocab = Path.Combine(modelDir, "vocab.txt");
-        File.Delete(badVocab);
-        File.WriteAllText(badVocab, "corrupted vocab", Encoding.UTF8);
+            await vm.RecheckModelCommand.ExecuteAsync(null);
+            Assert.True(vm.HasModelCheckDetails);
+            Assert.Contains("本地模型检查通过", vm.ModelCheckStatusText);
+            Assert.Contains("未访问网络", vm.ModelCheckStatusText);
+            Assert.False(vm.IsModelChecking);
 
-        await vm.RecheckModelCommand.ExecuteAsync(null);
-        Assert.False(vm.IsModelChecking);
-        Assert.Contains("本地模型检查未通过", vm.ModelCheckStatusText);
-        Assert.Contains("vocab.txt", vm.ModelCheckStatusText);
-        Assert.Contains("未删除或修改任何已有文件", vm.ModelCheckDetailsText);
-        Assert.True(File.Exists(Path.Combine(modelDir, "model.onnx")));
-        Assert.Equal("corrupted vocab", File.ReadAllText(badVocab, Encoding.UTF8));
+            string badVocab = Path.Combine(modelDir, "vocab.txt");
+            File.Delete(badVocab);
+            File.WriteAllText(badVocab, "corrupted vocab", Encoding.UTF8);
 
-        ModelIntegrityReport baselineCheck = await ModelIntegrityChecker.CheckAsync(baseline, ModelManifest.BgeSmallZhV15);
-        Assert.True(baselineCheck.IsComplete, "测试不得破坏仓库根开发基准模型");
+            await vm.RecheckModelCommand.ExecuteAsync(null);
+            Assert.False(vm.IsModelChecking);
+            Assert.Contains("本地模型检查未通过", vm.ModelCheckStatusText);
+            Assert.Contains("vocab.txt", vm.ModelCheckStatusText);
+            Assert.Contains("未删除或修改任何已有文件", vm.ModelCheckDetailsText);
+            Assert.True(File.Exists(Path.Combine(modelDir, "model.onnx")));
+            Assert.Equal("corrupted vocab", File.ReadAllText(badVocab, Encoding.UTF8));
+
+            ModelIntegrityReport baselineCheck = await ModelIntegrityChecker.CheckAsync(baseline, ModelManifest.BgeSmallZhV15);
+            Assert.True(baselineCheck.IsComplete, "测试不得破坏仓库根开发基准模型");
+        }
+        finally
+        {
+            TestModelPaths.SafeDeleteDir(root);
+        }
     }
 
     [AvaloniaFact]

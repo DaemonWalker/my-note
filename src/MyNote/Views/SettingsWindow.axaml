@@ -26,9 +26,9 @@
                         Click="OnTitleBarMinimizeButtonClick"
                         ToolTip.Tip="最小化" AutomationProperties.Name="最小化"
                         AutomationProperties.AutomationId="SettingsTitleBarMinimizeButton">
-                    <Path Width="13" Height="13" Stretch="Uniform"
-                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                          StrokeThickness="1.4" StrokeLineCap="Round" Data="M4,12 H20" />
+                    <Border Width="13" Height="1.5" CornerRadius="0.75"
+                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                 </Button>
                 <Button x:Name="SettingsTitleBarCloseButton" Classes="caption caption-close"
                         Click="OnTitleBarCloseButtonClick"
@@ -197,7 +197,7 @@
                                                 Command="{Binding SetActiveProfileCommand}"
                                                 IsVisible="{Binding HasProfileEditor}"
                                                 IsEnabled="{Binding !IsSelectedProfileActive}"
-                                                Padding="12,4" Classes="ghost" AutomationProperties.AutomationId="ActivateProfileButton" />
+                                                Padding="12,4" AutomationProperties.AutomationId="ActivateProfileButton" />
                                     </Grid>
                                 </Border>
 
@@ -268,16 +268,16 @@
                                                         IsVisible="{Binding ProfileEditor.IsCustomProvider}"
                                                         AutomationProperties.AutomationId="LocalServiceShortcutPanel">
                                                 <TextBlock Text="本地服务：" VerticalAlignment="Center" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
-                                                <Button x:Name="OllamaShortcutButton" Content="Ollama" Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost"
+                                                <Button x:Name="OllamaShortcutButton" Content="Ollama" Padding="8,2" MinHeight="26" FontSize="12"
                                                         Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://localhost:11434/v1"
                                                         AutomationProperties.AutomationId="OllamaShortcutButton" />
-                                                <Button x:Name="LlamaCppShortcutButton" Content="llama.cpp" Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost"
+                                                <Button x:Name="LlamaCppShortcutButton" Content="llama.cpp" Padding="8,2" MinHeight="26" FontSize="12"
                                                         Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://127.0.0.1:8080/v1"
                                                         AutomationProperties.AutomationId="LlamaCppShortcutButton" />
-                                                <Button x:Name="StrataShortcutButton" Content="Strata" Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost"
+                                                <Button x:Name="StrataShortcutButton" Content="Strata" Padding="8,2" MinHeight="26" FontSize="12"
                                                         Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://127.0.0.1:8080/v1"
                                                         AutomationProperties.AutomationId="StrataShortcutButton" />
-                                                <Button x:Name="BasaltShortcutButton" Content="Basalt" Padding="8,2" MinHeight="26" FontSize="12" Classes="ghost"
+                                                <Button x:Name="BasaltShortcutButton" Content="Basalt" Padding="8,2" MinHeight="26" FontSize="12"
                                                         Command="{Binding ProfileEditor.ApplyLocalBaseUrlCommand}" CommandParameter="http://127.0.0.1:8080/v1"
                                                         AutomationProperties.AutomationId="BasaltShortcutButton" />
                                             </StackPanel>
@@ -291,7 +291,7 @@
                                                              AutomationProperties.AutomationId="ApiKeyBox" />
                                                     <Button x:Name="ApiKeyVisibilityButton" Grid.Column="1" Content="显示"
                                                             Click="OnApiKeyVisibilityButtonClick" Padding="10,4" MinWidth="58"
-                                                            Classes="ghost" VerticalAlignment="Stretch"
+                                                            VerticalAlignment="Stretch"
                                                             AutomationProperties.AutomationId="ApiKeyVisibilityButton" />
                                                 </Grid>
                                                 <TextBlock Text="本地明文保存在 settings.json；留空则不发送默认 Authorization。"
@@ -304,7 +304,7 @@
                                                         IsEnabled="{Binding ProfileEditor.CanTestConnection}"
                                                         AutomationProperties.AutomationId="TestConnectionButton" />
                                                 <Button x:Name="CancelTestConnectionButton" Content="取消测试" Padding="10,4"
-                                                        IsVisible="{Binding ProfileEditor.IsTestingConnection}" Classes="ghost"
+                                                        IsVisible="{Binding ProfileEditor.IsTestingConnection}"
                                                         Command="{Binding ProfileEditor.CancelTestConnectionCommand}"
                                                         AutomationProperties.AutomationId="CancelTestConnectionButton" />
                                             </StackPanel>
@@ -365,14 +365,14 @@
                                                                                   SelectedItem="{Binding Kind, Mode=TwoWay}" FontSize="12" />
                                                                         <TextBox Width="130" MinHeight="30" Padding="8,4" Text="{Binding Value, Mode=TwoWay}" FontSize="12"
                                                                                  PlaceholderText="值，如 0.7" />
-                                                                        <Button Content="移除" Padding="7,2" MinHeight="28" FontSize="12" Classes="ghost"
+                                                                        <Button Content="移除" Padding="7,2" MinHeight="28" FontSize="12"
                                                                                 Command="{Binding RemoveCommand}" />
                                                                     </StackPanel>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
                                                         <Button x:Name="AddParameterButton" Content="＋ 添加参数" Padding="8,3" MinHeight="28" FontSize="12"
-                                                                Classes="ghost" HorizontalAlignment="Left" Command="{Binding ProfileEditor.AddParameterCommand}"
+                                                                HorizontalAlignment="Left" Command="{Binding ProfileEditor.AddParameterCommand}"
                                                                 AutomationProperties.AutomationId="AddParameterButton" />
                                                         <TextBlock Text="{Binding ProfileEditor.PresetSourceHint}" FontSize="11" TextWrapping="Wrap"
                                                                    Foreground="{StaticResource TextMutedBrush}" />
@@ -392,14 +392,14 @@
                                                                                  PlaceholderText="Header 名称" />
                                                                         <TextBox Width="230" MinHeight="30" Padding="8,4" Text="{Binding Value, Mode=TwoWay}" FontSize="12"
                                                                                  PlaceholderText="Header 值" />
-                                                                        <Button Content="删除" Padding="8,2" MinHeight="28" FontSize="12" Classes="ghost"
+                                                                        <Button Content="删除" Padding="8,2" MinHeight="28" FontSize="12"
                                                                                 Command="{Binding RemoveCommand}" />
                                                                     </StackPanel>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
                                                         <Button x:Name="AddHeaderButton" Content="＋ 添加请求头" Padding="8,3" MinHeight="28" FontSize="12"
-                                                                Classes="ghost" HorizontalAlignment="Left" Command="{Binding ProfileEditor.AddHeaderCommand}"
+                                                                HorizontalAlignment="Left" Command="{Binding ProfileEditor.AddHeaderCommand}"
                                                                 AutomationProperties.AutomationId="AddHeaderButton" />
                                                     </StackPanel>
                                                 </Border>
@@ -426,7 +426,7 @@
                                         <Button x:Name="CancelProfileEditButton" Grid.Column="1" Content="取消修改"
                                                 Command="{Binding CancelProfileEditCommand}"
                                                 IsEnabled="{Binding ProfileEditor.IsDirty}" IsVisible="{Binding HasProfileEditor}"
-                                                Padding="10,4" FontSize="12" Classes="ghost"
+                                                Padding="10,4" FontSize="12"
                                                 AutomationProperties.AutomationId="CancelProfileEditButton" />
                                         <TextBlock x:Name="ProfileStatusText" Grid.Column="3" Text="{Binding ProfileStatusText}" FontSize="11.5" MaxWidth="430"
                                                    TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center"

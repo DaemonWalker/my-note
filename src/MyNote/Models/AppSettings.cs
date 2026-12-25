@@ -6,6 +6,12 @@ namespace MyNote.Models;
 public sealed class AppSettings
 {
     public const double DefaultSimilarityThresholdValue = 0.52;
+    public const double DefaultLeftPanelWidth = 320;
+    public const double MinLeftPanelWidth = 260;
+    public const double MaxLeftPanelWidth = 520;
+
+    [JsonPropertyName("LeftPanelWidth")]
+    public double LeftPanelWidth { get; set; } = DefaultLeftPanelWidth;
 
     [JsonPropertyName("TopK")]
     public int TopK { get; set; } = 5;
@@ -36,6 +42,12 @@ public sealed class AppSettings
 
     public IEnumerable<string> Validate()
     {
+        if (double.IsNaN(LeftPanelWidth) || double.IsInfinity(LeftPanelWidth)
+            || LeftPanelWidth < MinLeftPanelWidth || LeftPanelWidth > MaxLeftPanelWidth)
+        {
+            yield return $"LeftPanelWidth={LeftPanelWidth} 超出合法范围（{MinLeftPanelWidth}～{MaxLeftPanelWidth}）。";
+        }
+
         if (TopK < 1)
         {
             yield return $"TopK={TopK} 必须为正整数（>=1）。";

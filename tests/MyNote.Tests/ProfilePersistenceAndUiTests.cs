@@ -483,7 +483,7 @@ public sealed class ProfilePersistenceAndUiTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task MainWindowDropdown_AndSettingsPage_ActiveSelection_SyncBothWays()
+    public async Task MainWindowProfileMenu_AndSettingsPage_ActiveSelection_SyncBothWays()
     {
         var (store, settingsVm, mainVm, windowService, _) = await CreateUiContextAsync("ui-active-sync");
         try
@@ -499,44 +499,74 @@ public sealed class ProfilePersistenceAndUiTests : IDisposable
             try
             {
                 await TestVisualTreeExtensions.PumpUiAsync();
-                ComboBox combo = window.FindByName<ComboBox>("ActiveProfileComboBox");
-                Assert.Equal(2, combo.Items.Count);
-                var selected = Assert.IsType<ModelProfileListItemViewModel>(combo.SelectedItem);
-                Assert.Equal("p1", selected.Id);
+                Button profileBtn = window.FindByName<Button>("ActiveProfileMenuButton");
+                Assert.Equal("DeepSeek 对话", settingsVm.ActiveProfileDisplayName);
+                Assert.Contains(profileBtn.GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.Text == settingsVm.ActiveProfileDisplayName);
 
-                // 主窗口右上角下拉切换到 p2
-                combo.SelectedItem = settingsVm.ProfileItems.First(i => i.Id == "p2");
+                Flyout flyout = Assert.IsType<Flyout>(profileBtn.Flyout);
+                profileBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await TestVisualTreeExtensions.PumpUiAsync();
+                Assert.True(flyout.IsOpen);
+                var flyoutRoot = Assert.IsAssignableFrom<Avalonia.Visual>(flyout.Content);
+                var itemButtons = flyoutRoot.GetVisualDescendants().OfType<Button>()
+                    .Where(b => b.Tag is string).ToList();
+                Assert.Equal(2, itemButtons.Count);
+                Assert.Equal("p1", itemButtons[0].Tag);
+                Assert.Contains(itemButtons[0].GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.Text == "✓" && t.IsVisible);
+                Assert.DoesNotContain(itemButtons[1].GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.Text == "✓" && t.IsVisible);
+
+                // 主窗口标题栏菜单切换到 p2
+                itemButtons[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 for (int i = 0; i < 50 && store.Current.ActiveProfileId != "p2"; i++)
                 {
                     await Task.Delay(20);
                     await TestVisualTreeExtensions.PumpUiAsync();
                 }
+                Assert.False(flyout.IsOpen);
                 Assert.Equal("p2", store.Current.ActiveProfileId);
                 Assert.Equal("p2", settingsVm.ActiveProfileId);
+                Assert.Equal("本地 Ollama", settingsVm.ActiveProfileDisplayName);
                 Assert.True(settingsVm.ProfileItems.First(i => i.Id == "p2").IsActive);
 
-                // 设置页“设为当前激活”同步回主窗口下拉
+                // 设置页“设为当前激活”同步回主窗口菜单勾选与按钮文字
                 settingsVm.SelectedProfileItem = settingsVm.ProfileItems.First(i => i.Id == "p1");
                 await settingsVm.SetActiveProfileCommand.ExecuteAsync(null);
                 await TestVisualTreeExtensions.PumpUiAsync();
                 Assert.Equal("p1", store.Current.ActiveProfileId);
-                for (int i = 0; i < 50; i++)
-                {
-                    await TestVisualTreeExtensions.PumpUiAsync();
-                    if (combo.SelectedItem is ModelProfileListItemViewModel item && item.Id == "p1") break;
-                    await Task.Delay(20);
-                }
-                Assert.Equal("p1", Assert.IsType<ModelProfileListItemViewModel>(combo.SelectedItem).Id);
+                Assert.Contains(itemButtons[0].GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.Text == "✓" && t.IsVisible);
+                Assert.Equal("DeepSeek 对话", settingsVm.ActiveProfileDisplayName);
 
-                // 删除激活档案后右上角同步到剩余第一个
+                // 菜单底部“管理 API 方案…”打开设置窗口并定位到 API 方案 Tab（已打开时也能切过去）
+                settingsVm.SelectedSettingsTabIndex = SettingsViewModel.LocalModelSettingsTabIndex;
+                mainVm.OpenSettingsCommand.Execute(null);
+                await TestVisualTreeExtensions.PumpUiAsync();
+                SettingsWindow settingsWindow = Assert.IsType<SettingsWindow>(windowService.CurrentInstance);
+                settingsWindow.DeleteProfilePromptOverride = (_, _) => Task.FromResult(true);
+                Assert.Equal(SettingsViewModel.LocalModelSettingsTabIndex,
+                    settingsWindow.FindByName<TabControl>("SettingsTabControl").SelectedIndex);
+
+                var manageBtn = flyoutRoot.GetVisualDescendants().OfType<Button>()
+                    .First(b => Equals(b.Content, "管理 API 方案…"));
+                manageBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await TestVisualTreeExtensions.PumpUiAsync();
+                Assert.Equal(SettingsViewModel.ProfileSettingsTabIndex,
+                    settingsWindow.FindByName<TabControl>("SettingsTabControl").SelectedIndex);
+
+                // 删除激活档案后标题栏同步到剩余第一个
                 settingsVm.SelectedProfileItem = settingsVm.ProfileItems.First(i => i.Id == "p1");
                 await settingsVm.DeleteProfileCommand.ExecuteAsync(null);
                 for (int i = 0; i < 50 && store.Current.ActiveProfileId != "p2"; i++) await Task.Delay(20);
                 Assert.Equal("p2", store.Current.ActiveProfileId);
                 Assert.Equal("p2", settingsVm.ActiveProfileId);
+                Assert.Equal("本地 Ollama", settingsVm.ActiveProfileDisplayName);
             }
             finally
             {
+                windowService.CurrentInstance?.Close();
                 window.Close();
             }
         }

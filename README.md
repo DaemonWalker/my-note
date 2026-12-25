@@ -4,7 +4,7 @@ Windows x64 本地优先个人学习笔记工具：Markdown 文件存正文、�
 
 ## 快速运行
 
-- **直接体验已发布版本**：确保已执行过 `dotnet publish`（仓库当前已有 `publish/MyNote/`），双击根目录 `start-app.cmd`。脚本会把仓库根的开发模型目录挂到发布目录并启动 `publish/MyNote/MyNote.exe`。
+- **Debug 调试运行**：双击根目录 `start-app.cmd`。脚本会编译 Debug 版（`src/MyNote/MyNote.csproj`），把输出目录的 `models` 做成指向仓库根 `models/` 的目录联接（共用同一份模型，不额外占磁盘）并启动 `src/MyNote/bin/Debug/net10.0/win-x64/` 下的 `MyNote.exe`（笔记、配置等数据也写入该输出目录）。若要启动 Release 发布版，执行 `dotnet publish src/MyNote -c Release -r win-x64 --self-contained true -o publish/MyNote` 后直接运行 `publish/MyNote/MyNote.exe`。
 - **便携分发包**：`publish/MyNote-win-x64.zip` 是干净分发包（不含模型与个人数据）。解压到普通可写目录运行 `MyNote.exe`，首次启动按引导下载模型（或手动放入已校验模型后点“重新检查”）。
 - 程序的所有数据都放在 **exe 同级目录**：`notes/`（UTF-8 笔记）、`trash/`（已删笔记）、`models/bge-small-zh-v1.5/`、`data/`（索引与会话库、草稿缓存）、`config/settings.json`（设置与明文 API Key）、`logs/`。请勿放到 `Program Files` 等无写权限目录。
 

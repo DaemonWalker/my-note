@@ -114,6 +114,8 @@ public partial class SettingsViewModel : ViewModelBase
 
     public ObservableCollection<ModelProfileListItemViewModel> ProfileItems { get; }
 
+    public bool HasAnyProfile => ProfileItems.Count > 0;
+
     public bool HasProfileEditor => ProfileEditor != null;
 
     public string ProfileHeaderText => ProfileEditor?.IsNewDraft == true ? "添加 API 方案" : "编辑 API 方案";
@@ -121,6 +123,13 @@ public partial class SettingsViewModel : ViewModelBase
     public bool IsSelectedProfileActive => ProfileEditor != null
         && !ProfileEditor.IsNewDraft
         && string.Equals(ProfileEditor.EditingId, ActiveProfileId, StringComparison.Ordinal);
+
+    public string ActiveProfileDisplayName =>
+        ProfileItems.FirstOrDefault(p => string.Equals(p.Id, ActiveProfileId, StringComparison.Ordinal))?.Name
+        ?? ProfileItems.FirstOrDefault(p => p.IsActive)?.Name
+        ?? "选择 API 方案";
+
+    public string ActiveProfileToolTip => $"当前 API 方案：{ActiveProfileDisplayName}（点击切换，下一轮请求生效）";
 
     public bool HasCorruptionNotice => !string.IsNullOrEmpty(CorruptionNotice);
 
@@ -273,6 +282,10 @@ public partial class SettingsViewModel : ViewModelBase
         {
             _suppressSelectionHandler = false;
         }
+
+        OnPropertyChanged(nameof(ActiveProfileDisplayName));
+        OnPropertyChanged(nameof(ActiveProfileToolTip));
+        OnPropertyChanged(nameof(HasAnyProfile));
     }
 
     private void RefreshActiveMarkers(string? activeId)
@@ -284,6 +297,9 @@ public partial class SettingsViewModel : ViewModelBase
                 item.IsActive = string.Equals(item.Id, activeId, StringComparison.Ordinal);
             }
         }
+
+        OnPropertyChanged(nameof(ActiveProfileDisplayName));
+        OnPropertyChanged(nameof(ActiveProfileToolTip));
     }
 
     private void LoadEditorForItem(ModelProfileListItemViewModel? item, bool clearStatus)

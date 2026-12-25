@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MyNote.Infrastructure;
@@ -10,6 +11,8 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 {
     public const string NewChatConfirmMessage = "开始新对话将清空当前扩写会话，是否继续？";
     public const string QuoteSelectionDisabledHint = "引用选区用于发起新扩写，请先点击顶部‘新对话’";
+
+    private string? _openedHistoryId;
 
     public ExpansionChatViewModel(
         WorkspaceViewModel workspace,
@@ -24,10 +27,19 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         IChatDialogService? dialogs = null)
         : base(workspace, store, searchService, chatClient, profileManager, settingsStore, clipboard, logger, paths, dialogs)
     {
+        HistoryItems = new ObservableCollection<ExpansionHistoryItemViewModel>();
+        HistoryItems.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasHistoryRecords));
     }
 
     public override string SessionId => ChatSessionIds.Expansion;
     public override bool IsQaPanel => false;
+
+    [ObservableProperty]
+    private bool _isHistoryOpen;
+
+    public ObservableCollection<ExpansionHistoryItemViewModel> HistoryItems { get; }
+
+    public bool HasHistoryRecords => HistoryItems.Count > 0;
 
     [ObservableProperty]
     private bool _referenceNotesEnabled = true;
@@ -527,6 +539,177 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         DraftSourceNoteDisplay = null;
     }
 
+    [RelayCommand]
+    public async Task ToggleHistoryAsync()
+    {
+        IsHistoryOpen = !IsHistoryOpen;
+        if (IsHistoryOpen)
+        {
+            await RefreshHistoryAsync();
+        }
+    }
+
+    [RelayCommand]
+    public void CloseHistory() => IsHistoryOpen = false;
+
+    public async Task RefreshHistoryAsync()
+    {
+        if (Store == null)
+        {
+            await WorkspaceViewModel.RunOnUiAsync(HistoryItems.Clear);
+            return;
+        }
+
+        IReadOnlyList<ChatSessionSummary> summaries = await Store
+            .ListSessionsByPrefixAsync(ChatSessionIds.ExpansionHistoryPrefix)
+            .ConfigureAwait(false);
+
+        await WorkspaceViewModel.RunOnUiAsync(() =>
+        {
+            HistoryItems.Clear();
+            foreach (ChatSessionSummary summary in summaries)
+            {
+                HistoryItems.Add(new ExpansionHistoryItemViewModel(summary, this));
+            }
+        });
+    }
+
+    public async Task OpenHistoryItemAsync(ExpansionHistoryItemViewModel item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (IsGenerating || Store == null
+            || !item.SessionId.StartsWith(ChatSessionIds.ExpansionHistoryPrefix, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            if (!await ArchiveCurrentSessionAsync())
+            {
+                return;
+            }
+
+            ChatSessionData loaded = await Store.LoadSessionAsync(item.SessionId).ConfigureAwait(false);
+            if (loaded.Messages.Count == 0)
+            {
+                NoticeText = "该历史记录已为空或不存在。";
+                await RefreshHistoryAsync();
+                return;
+            }
+
+            loaded.SessionId = ChatSessionIds.Expansion;
+            foreach (ChatMessageData msg in loaded.Messages)
+            {
+                msg.SessionId = ChatSessionIds.Expansion;
+                msg.Id = Guid.NewGuid().ToString("N");
+            }
+
+            _openedHistoryId = item.SessionId;
+            await WorkspaceViewModel.RunOnUiAsync(() =>
+            {
+                Session = loaded;
+                LoadingState = true;
+                try
+                {
+                    ReferenceNotesEnabled = Session.ReferenceNotesEnabled;
+                }
+                finally
+                {
+                    LoadingState = false;
+                }
+
+                InputPrompt = string.Empty;
+                ClearDraftQuoteState();
+                ErrorText = string.Empty;
+                NoticeText = "已打开历史扩写记录，可继续追问或插入编辑器。";
+                IsHistoryOpen = false;
+                RebuildMessageItemsOnUi();
+            });
+            await PersistSessionAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger?.Log(AppLogLevel.Error, "打开扩写历史记录失败", ex);
+            ErrorText = "打开历史记录失败：" + ex.Message;
+        }
+    }
+
+    public async Task DeleteHistoryItemAsync(ExpansionHistoryItemViewModel item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (IsGenerating || Store == null
+            || !item.SessionId.StartsWith(ChatSessionIds.ExpansionHistoryPrefix, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        bool confirmed = await Dialogs.ConfirmAsync(
+            "删除扩写历史",
+            "确定删除这条历史扩写记录吗？当前正在进行的会话不受影响。");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        try
+        {
+            await Store.DeleteSessionAsync(item.SessionId);
+            if (string.Equals(_openedHistoryId, item.SessionId, StringComparison.Ordinal))
+            {
+                _openedHistoryId = null;
+            }
+
+            await RefreshHistoryAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger?.Log(AppLogLevel.Error, "删除扩写历史记录失败", ex);
+            ErrorText = "删除历史记录失败：" + ex.Message;
+        }
+    }
+
+    private async Task<bool> ArchiveCurrentSessionAsync()
+    {
+        if (Store == null)
+        {
+            return true;
+        }
+
+        ChatSessionData? snapshot = await WorkspaceViewModel.RunOnUiAsync<ChatSessionData?>(() =>
+        {
+            if (Session.Messages.Count == 0)
+            {
+                return null;
+            }
+
+            ChatSessionData clone = Session.Clone();
+            clone.SessionId = _openedHistoryId ?? ChatSessionIds.ExpansionHistoryPrefix + Guid.NewGuid().ToString("N");
+            foreach (ChatMessageData msg in clone.Messages)
+            {
+                msg.Id = Guid.NewGuid().ToString("N");
+            }
+            return clone;
+        });
+
+        if (snapshot == null)
+        {
+            return true;
+        }
+
+        try
+        {
+            await Store.SaveSessionAsync(snapshot).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logger?.Log(AppLogLevel.Error, "归档扩写历史记录失败", ex);
+            ErrorText = "历史会话保存失败，已取消本次切换以免丢失内容：" + ex.Message;
+            return false;
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanInteract))]
     public async Task NewConversationAsync()
     {
@@ -544,8 +727,15 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             }
         }
 
+        if (!await ArchiveCurrentSessionAsync())
+        {
+            return;
+        }
+
         await WorkspaceViewModel.RunOnUiAsync(() =>
         {
+            _openedHistoryId = null;
+            IsHistoryOpen = false;
             Session.ClearExpansionHistoryAndSource(resetReferenceSwitch: true);
             LoadingState = true;
             try

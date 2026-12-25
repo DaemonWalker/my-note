@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
 using MyNote.Infrastructure;
+using MyNote.Models;
 using MyNote.Services;
 using MyNote.ViewModels;
 using System.ComponentModel;
@@ -25,6 +26,15 @@ public partial class MainWindow : Window
         InitializeComponent();
         AddHandler(KeyDownEvent, OnWindowKeyDownTunnel, RoutingStrategies.Tunnel, handledEventsToo: true);
         Closing += OnMainWindowClosing;
+        LeftPanelSplitter.DragCompleted += async (_, _) =>
+        {
+            if (DataContext is MainWindowViewModel vm)
+            {
+                double width = ShellColumnsGrid.ColumnDefinitions[1].Width.Value;
+                vm.SetLeftPanelWidth(width);
+                await vm.SaveLeftPanelWidthAsync().ConfigureAwait(false);
+            }
+        };
         PropertyChanged += OnWindowPropertyChanged;
         UpdateTitleBarMaximizeIcon();
     }
@@ -75,7 +85,8 @@ public partial class MainWindow : Window
         }
 
         if (e.Source is Visual source
-            && (source is Button || source.GetVisualAncestors().OfType<Button>().Any()))
+            && (source is Button or ComboBox
+                || source.GetVisualAncestors().Any(a => a is Button or ComboBox)))
         {
             return;
         }
@@ -98,33 +109,49 @@ public partial class MainWindow : Window
         base.OnDataContextChanged(e);
         if (_observedViewModel != null)
         {
-            _observedViewModel.Settings.PropertyChanged -= OnSettingsPropertyChangedForProfileCombo;
+            _observedViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
         }
 
         _observedViewModel = DataContext as MainWindowViewModel;
         if (_observedViewModel != null)
         {
-            _observedViewModel.Settings.PropertyChanged += OnSettingsPropertyChangedForProfileCombo;
-            SyncActiveProfileComboSelection(_observedViewModel);
+            _observedViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
+            ApplyLeftPanelWidth(_observedViewModel);
         }
     }
 
-    private void OnSettingsPropertyChangedForProfileCombo(object? sender, PropertyChangedEventArgs e)
+    private void OnMainViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(SettingsViewModel.ActiveProfileId) or nameof(SettingsViewModel.ProfileItems)
-            && DataContext is MainWindowViewModel vm)
+        if (e.PropertyName is nameof(MainWindowViewModel.LeftPanelWidth)
+            or nameof(MainWindowViewModel.IsLeftPanelCollapsed)
+            && sender is MainWindowViewModel vm)
         {
-            Dispatcher.UIThread.Post(() => SyncActiveProfileComboSelection(vm), DispatcherPriority.Background);
+            ApplyLeftPanelWidth(vm);
         }
     }
 
-    private void SyncActiveProfileComboSelection(MainWindowViewModel vm)
+    private void ApplyLeftPanelWidth(MainWindowViewModel vm)
     {
-        ModelProfileListItemViewModel? target = vm.Settings.ProfileItems
-            .FirstOrDefault(p => string.Equals(p.Id, vm.Settings.ActiveProfileId, StringComparison.Ordinal));
-        if (!ReferenceEquals(ActiveProfileComboBox.SelectedItem, target))
+        ColumnDefinition column = ShellColumnsGrid.ColumnDefinitions[1];
+        if (vm.IsLeftPanelCollapsed)
         {
-            ActiveProfileComboBox.SelectedItem = target;
+            column.MinWidth = 0;
+            column.Width = new GridLength(0);
+        }
+        else
+        {
+            column.MinWidth = AppSettings.MinLeftPanelWidth;
+            column.MaxWidth = AppSettings.MaxLeftPanelWidth;
+            column.Width = new GridLength(vm.LeftPanelWidth);
+        }
+    }
+
+    private async void OnLeftPanelSplitterDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        e.Handled = true;
+        if (DataContext is MainWindowViewModel vm)
+        {
+            await vm.ResetLeftPanelWidthAsync().ConfigureAwait(false);
         }
     }
 
@@ -250,23 +277,120 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnActiveProfileComboBoxSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void OnActiveProfileMenuButtonClick(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is MainWindowViewModel vm
-            && ActiveProfileComboBox.SelectedItem is ModelProfileListItemViewModel item
-            && !string.Equals(item.Id, vm.Settings.ActiveProfileId, StringComparison.Ordinal))
+        if (ActiveProfileMenuButton.Flyout is Flyout flyout && !flyout.IsOpen)
         {
-            _ = vm.Settings.SelectActiveProfileAsync(item.Id);
+            flyout.ShowAt(ActiveProfileMenuButton);
         }
+    }
+
+    private async void OnProfileFlyoutItemClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string id } && DataContext is MainWindowViewModel vm)
+        {
+            if (ActiveProfileMenuButton.Flyout is Flyout flyout)
+            {
+                flyout.Hide();
+            }
+
+            if (!string.Equals(id, vm.Settings.ActiveProfileId, StringComparison.Ordinal))
+            {
+                await vm.Settings.SelectActiveProfileAsync(id);
+            }
+        }
+    }
+
+    private void OnManageApiProfilesClick(object? sender, RoutedEventArgs e)
+    {
+        if (ActiveProfileMenuButton.Flyout is Flyout flyout)
+        {
+            flyout.Hide();
+        }
+
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.OpenApiSettingsCommand.Execute(null);
+        }
+    }
+
+    private void OnBeginNewNoteButtonClick(object? sender, RoutedEventArgs e)
+    {
+        Dispatcher.UIThread.Post(() => NewNoteNameBox.Focus(NavigationMethod.Unspecified, KeyModifiers.None),
+            DispatcherPriority.Input);
     }
 
     private void OnNewNoteNameBoxKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && DataContext is MainWindowViewModel vm
-            && vm.Workspace.Notes.CreateNewNoteCommand.CanExecute(null))
+        if (DataContext is not MainWindowViewModel vm)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            vm.Workspace.Notes.CancelNewNoteCommand.Execute(null);
+        }
+        else if (e.Key == Key.Enter && vm.Workspace.Notes.CreateNewNoteCommand.CanExecute(null))
         {
             e.Handled = true;
             vm.Workspace.Notes.CreateNewNoteCommand.Execute(null);
+        }
+    }
+
+    private void OnBeginNoteRenameClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm
+            && sender is MenuItem { DataContext: NoteListItemViewModel item })
+        {
+            vm.Workspace.Notes.BeginRename(item);
+        }
+    }
+
+    private async void OnDeleteNoteClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm
+            && sender is MenuItem { DataContext: NoteListItemViewModel item })
+        {
+            vm.Workspace.Notes.SelectItem(item);
+            await vm.Workspace.Notes.DeleteSelectedNoteAsync();
+        }
+    }
+
+    private async void OnRenameNoteButtonClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm
+            && sender is Control { DataContext: NoteListItemViewModel item })
+        {
+            await vm.Workspace.Notes.RenameItemAsync(item);
+        }
+    }
+
+    private void OnCancelNoteRenameClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.Workspace.Notes.CancelRename();
+        }
+    }
+
+    private async void OnRenameNoteNameBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            vm.Workspace.Notes.CancelRename();
+        }
+        else if (e.Key == Key.Enter && sender is Control { DataContext: NoteListItemViewModel item })
+        {
+            e.Handled = true;
+            await vm.Workspace.Notes.RenameItemAsync(item);
         }
     }
 

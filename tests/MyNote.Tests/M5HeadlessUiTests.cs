@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -90,7 +91,7 @@ public sealed class M5HeadlessUiTests
             Assert.Single(bubbles);
             List<Button> btns = ButtonsInside(bubbles[0]);
             Assert.Equal(2, btns.Count);
-            Assert.Equal(new[] { "复制", "重新生成" }, btns.Select(b => b.Content?.ToString()).ToArray());
+            Assert.Equal(new[] { "复制", "重新生成" }, btns.Select(AutomationProperties.GetName).ToArray());
             Assert.True(btns[0].IsEnabled); // 复制可用
             Assert.False(btns[1].IsEnabled); // 生成中重新生成禁用
 
@@ -144,7 +145,7 @@ public sealed class M5HeadlessUiTests
             Border bubble = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "QaAssistantBubbleBorder" && b.IsEffectivelyVisible && b.DataContext is ChatMessageItemViewModel { IsAssistant: true });
             List<Button> btns = ButtonsInside(bubble);
             Assert.Equal(2, btns.Count);
-            Assert.Equal("复制", btns[0].Content?.ToString());
+            Assert.Equal("复制", AutomationProperties.GetName(btns[0]));
 
             // 复制按钮 -> 剪贴板精确 Content
             btns[0].Command!.Execute(null);
@@ -206,9 +207,9 @@ public sealed class M5HeadlessUiTests
             Border bubble = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "ExpansionAssistantBubbleBorder" && b.IsEffectivelyVisible && b.DataContext is ChatMessageItemViewModel { IsAssistant: true });
             List<Button> btns = ButtonsInside(bubble);
             Assert.Equal(3, btns.Count);
-            Assert.Equal(new[] { "插入到光标后", "替换选中内容", "复制 Markdown" }, btns.Select(b => b.Content?.ToString()).ToArray());
+            Assert.Equal(new[] { "插入到光标后", "替换选中内容", "复制 Markdown" }, btns.Select(AutomationProperties.GetName).ToArray());
             Assert.False(btns[1].IsEnabled); // 纯输入来源禁用替换
-            Assert.DoesNotContain(btns, b => Equals(b.Content, "重新生成"));
+            Assert.DoesNotContain(btns, b => Equals(AutomationProperties.GetName(b), "重新生成"));
 
             // 引用按钮：有历史禁用 + 提示显示
             Button quoteBtn = window.FindByName<Button>("QuoteCurrentSelectionButton");
@@ -319,7 +320,7 @@ public sealed class M5HeadlessUiTests
 
             await TestVisualTreeExtensions.PumpUiAsync();
             Button editBtn = window.GetVisualDescendants().OfType<Button>()
-                .First(b => Equals(b.Content, "编辑") && b.IsVisible);
+                .First(b => Equals(AutomationProperties.GetName(b), "编辑") && b.IsVisible);
             Click(editBtn);
             await TestVisualTreeExtensions.PumpUiAsync();
 

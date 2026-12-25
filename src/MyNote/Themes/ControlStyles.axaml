@@ -7,6 +7,7 @@
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Padding" Value="12,5" />
         <Setter Property="MinHeight" Value="30" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
@@ -36,20 +37,47 @@
         <Setter Property="Height" Value="30" />
         <Setter Property="MinHeight" Value="30" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Background" Value="{StaticResource TransparentBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource TransparentBrush}" />
-        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="{StaticResource CardBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Foreground" Value="{StaticResource TextBodyBrush}" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.tool:pointerover">
         <Setter Property="Background" Value="{StaticResource SubtleFillBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderStrongBrush}" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
     </Style>
     <Style Selector="Button.tool:pressed">
         <Setter Property="Background" Value="{StaticResource HoverFillBrush}" />
         <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    </Style>
+
+    <Style Selector="Button.icon">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="MinWidth" Value="32" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="{StaticResource TransparentBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource TransparentBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Foreground" Value="{StaticResource TextBodyBrush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.icon:pointerover">
+        <Setter Property="Background" Value="{StaticResource SubtleFillBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.icon:pressed">
+        <Setter Property="Background" Value="{StaticResource HoverFillBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.icon:disabled">
+        <Setter Property="Opacity" Value="0.45" />
     </Style>
 
     <!-- 危险幽灵按钮（删除等） -->
@@ -153,7 +181,10 @@
         <Setter Property="FontSize" Value="13" />
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="Padding" Value="20,8" />
-        <Setter Property="Margin" Value="0,0,4,4" />
+        <Setter Property="Margin" Value="0,0,4,0" />
+        <Setter Property="CornerRadius" Value="6,6,0,0" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="1,1,1,0" />
     </Style>
 
     <!-- 自定义标题栏窗口控制按钮 -->

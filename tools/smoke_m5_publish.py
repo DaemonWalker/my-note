@@ -304,6 +304,29 @@ switch ($Action) {
         Write-Output "COMBO_SELECTED"
         break
     }
+    "select-profile-menu" {
+        $id = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "ActiveProfileMenuButton")
+        $btn = $main.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $id)
+        if ($null -eq $btn) { throw "找不到 ActiveProfileMenuButton" }
+        $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Milliseconds 450
+        $mid = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "ActiveProfileMenuItem")
+        $mct = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+        $and = New-Object System.Windows.Automation.AndCondition($mid, $mct)
+        $items = $main.FindAll([System.Windows.Automation.TreeScope]::Descendants, $and)
+        if ($items.Count -eq 0) {
+            $pidCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $TargetPid)
+            $allAnd = New-Object System.Windows.Automation.AndCondition($and, $pidCond)
+            $items = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, $allAnd)
+        }
+        $visible = New-Object System.Collections.Generic.List[System.Windows.Automation.AutomationElement]
+        foreach ($it in $items) { if (-not $it.Current.IsOffscreen) { $visible.Add($it) } }
+        if ($Index -lt 0 -or $Index -ge $visible.Count) { throw "档案菜单项索引越界 index=$Index count=$($visible.Count)" }
+        $visible[$Index].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Milliseconds 300
+        Write-Output "PROFILE_MENU_SELECTED"
+        break
+    }
     "dialog-button" {
         $winsCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $TargetPid)
         $allWins = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $winsCond)
@@ -439,6 +462,9 @@ class SmokeDriver:
 
     def select_combo(self, aid: str, index: int) -> None:
         self.call("select-combo-index", automation_id=aid, index=index)
+
+    def select_profile_menu(self, index: int) -> None:
+        self.call("select-profile-menu", index=index)
 
     def clipboard(self) -> str:
         out = self.call("get-clipboard")
@@ -798,8 +824,8 @@ def main() -> int:
             "stopped_badge_visible": "已停止" in d1.all_texts("QaStoppedBadge"),
         }
 
-        # 5. 切换右上角激活档案到非流式档案 -> 下一轮非流式取消不写空 assistant
-        d1.select_combo("ActiveProfileComboBox", 1)
+        # 5. 切换标题栏激活档案到非流式档案 -> 下一轮非流式取消不写空 assistant
+        d1.select_profile_menu(1)
         wait_until(lambda: json.loads((cfg_dir / "settings.json").read_text(encoding="utf-8")).get("ActiveProfileId") == "p-non", 8, "切换激活档案写入 settings.json")
 
         d1.set_value("ChatInputBox", "M5_SMOKE_NONSTREAM_HANG 非流式取消")
@@ -821,7 +847,7 @@ def main() -> int:
         }
 
         # 切回流式档案供后续使用
-        d1.select_combo("ActiveProfileComboBox", 0)
+        d1.select_profile_menu(0)
         wait_until(lambda: json.loads((cfg_dir / "settings.json").read_text(encoding="utf-8")).get("ActiveProfileId") == "p-stream", 8, "切回流式档案")
 
         # 清空问答并再发一轮留作重启恢复验证

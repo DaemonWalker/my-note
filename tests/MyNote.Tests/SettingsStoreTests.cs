@@ -32,6 +32,7 @@ public sealed class SettingsStoreTests : IDisposable
         var store = new SettingsStore(NewSettingsFile("defaults"));
         AppSettings loaded = await store.LoadAsync(TestContext.Current.CancellationToken);
 
+        Assert.Equal(320, loaded.LeftPanelWidth);
         Assert.Equal(5, loaded.TopK);
         Assert.True(loaded.SimilarityThresholdEnabled);
         Assert.Equal(AppSettings.DefaultSimilarityThresholdValue, loaded.SimilarityThreshold);
@@ -132,6 +133,8 @@ public sealed class SettingsStoreTests : IDisposable
     [InlineData("{\"TopK\": 0, \"Profiles\": []}")]
     [InlineData("{\"TopK\": 5, \"SimilarityThreshold\": 2.5, \"Profiles\": []}")]
     [InlineData("{\"TopK\": 5, \"CustomModelDownloadBaseUrl\": null, \"Profiles\": []}")]
+    [InlineData("{\"LeftPanelWidth\": 100, \"Profiles\": []}")]
+    [InlineData("{\"LeftPanelWidth\": 600, \"Profiles\": []}")]
     public async Task CorruptOrInvalidSettings_BackupAndOriginalPreserved_RefuseToOverwriteApiKeys(string badJson)
     {
         string file = NewSettingsFile(Guid.NewGuid().ToString("N"));

@@ -58,7 +58,7 @@ public sealed class MainWindowShellTests
 
             // 精修暖纸主题覆盖 FluentTheme 关键 Brush
             Assert.Equal(Color.Parse("#FFFFFF"), Assert.IsType<SolidColorBrush>(window.FindByName<TextBox>("NotesSearchBox").Background).Color);
-            Assert.Equal(Color.Parse("#EAE5D8"), Assert.IsType<SolidColorBrush>(window.FindByName<Button>("OpenSettingsButton").Background).Color);
+            Assert.Equal(Color.Parse("#FFFFFF"), Assert.IsType<SolidColorBrush>(window.FindByName<Button>("OpenSettingsButton").Background).Color);
             Assert.Equal(Color.Parse("#FAF8F2"), Assert.IsType<SolidColorBrush>(window.Background).Color);
 
             Button chatBtn = window.FindByName<Button>("ActivityChatButton");
@@ -124,6 +124,18 @@ public sealed class MainWindowShellTests
             Assert.Equal("扩写草稿内容", window.FindByName<TextBox>("ExpansionInputBox").Text);
 
             // 默认尺寸下各列不重叠，缩放后工作区仍可用
+            Button openSettingsButton = window.FindByName<Button>("OpenSettingsButton");
+            Button activeProfileButton = window.FindByName<Button>("ActiveProfileMenuButton");
+            Assert.True(openSettingsButton.IsEffectivelyVisible);
+            Assert.True(activeProfileButton.IsEffectivelyVisible);
+            Assert.True(openSettingsButton.Bounds.Width >= 30);
+            Point settingsRightTop = openSettingsButton.TranslatePoint(
+                new Point(openSettingsButton.Bounds.Width, 0), window) ?? default;
+            Point profileTopLeft = activeProfileButton.TranslatePoint(new Point(0, 0), window) ?? default;
+            Point windowTopRight = new Point(window.ClientSize.Width, 0);
+            Assert.True(settingsRightTop.X <= windowTopRight.X + 1,
+                $"设置按钮右边界 {settingsRightTop.X} 超出窗口右边界 {windowTopRight.X}");
+            Assert.True(profileTopLeft.X >= windowTopRight.X - 500);
             AssertLayoutHealthy(window, activityBar, workspaceHost);
             window.Width = 1024;
             window.Height = 640;
@@ -226,7 +238,7 @@ public sealed class MainWindowShellTests
 
             Assert.False(vm.IsLeftPanelCollapsed);
             Assert.True(vm.IsLeftPanelExpanded);
-            Assert.Equal(292, columnsGrid.ColumnDefinitions[1].Width.Value);
+            Assert.Equal(320, columnsGrid.ColumnDefinitions[1].Width.Value);
             double workspaceWidthBefore = workspaceHost.Bounds.Width;
             Assert.False(expandBtn.IsVisible);
 
@@ -239,7 +251,7 @@ public sealed class MainWindowShellTests
             Assert.Equal(0, columnsGrid.ColumnDefinitions[1].Width.Value);
             Assert.True(leftPanelBorder.Bounds.Width <= 0.5);
             Assert.Equal(48, activityBar.Bounds.Width, 1);
-            Assert.True(workspaceHost.Bounds.Width >= workspaceWidthBefore + 290);
+            Assert.True(workspaceHost.Bounds.Width >= workspaceWidthBefore + 315);
             Assert.True(expandBtn.IsVisible);
             Assert.True(window.FindByName<StackPanel>("NotesPanel").IsVisible);
             Assert.Equal("侧栏收起前输入", notesSearch.Text);
@@ -248,11 +260,11 @@ public sealed class MainWindowShellTests
             ClickButtonCenter(window, expandBtn);
             await TestVisualTreeExtensions.PumpUiAsync();
             Assert.False(vm.IsLeftPanelCollapsed);
-            Assert.Equal(292, columnsGrid.ColumnDefinitions[1].Width.Value);
+            Assert.Equal(320, columnsGrid.ColumnDefinitions[1].Width.Value);
             Assert.Equal(workspaceWidthBefore, workspaceHost.Bounds.Width, 1);
             Assert.False(expandBtn.IsVisible);
 
-            // 编辑器顶栏常驻切换按钮
+            // Tab 条左侧常驻切换按钮
             ClickButtonCenter(window, toggleBtn);
             await TestVisualTreeExtensions.PumpUiAsync();
             Assert.True(vm.IsLeftPanelCollapsed);
@@ -260,7 +272,7 @@ public sealed class MainWindowShellTests
             ClickButtonCenter(window, toggleBtn);
             await TestVisualTreeExtensions.PumpUiAsync();
             Assert.False(vm.IsLeftPanelCollapsed);
-            Assert.Equal(292, columnsGrid.ColumnDefinitions[1].Width.Value);
+            Assert.Equal(320, columnsGrid.ColumnDefinitions[1].Width.Value);
 
             // Ctrl+B 隧道快捷键往返
             window.KeyPress(Key.B, RawInputModifiers.Control, PhysicalKey.B, "b");
@@ -270,7 +282,7 @@ public sealed class MainWindowShellTests
             window.KeyPress(Key.B, RawInputModifiers.Control, PhysicalKey.B, "b");
             await TestVisualTreeExtensions.PumpUiAsync();
             Assert.False(vm.IsLeftPanelCollapsed);
-            Assert.Equal(292, columnsGrid.ColumnDefinitions[1].Width.Value);
+            Assert.Equal(320, columnsGrid.ColumnDefinitions[1].Width.Value);
 
             Assert.Equal("侧栏收起前输入", notesSearch.Text);
             List<TextEditor> editorsAfter = editorsControl.GetVisualDescendants().OfType<TextEditor>().ToList();
@@ -282,6 +294,104 @@ public sealed class MainWindowShellTests
         }
         finally
         {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task LeftPanelWidth_CanBeAdjustedClampedAndPersisted()
+    {
+        var (window, vm, _, root) = CreateWindow();
+        try
+        {
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Grid columnsGrid = window.FindByName<Grid>("ShellColumnsGrid");
+            var splitter = window.FindByName<Avalonia.Controls.GridSplitter>("LeftPanelSplitter");
+            Point dragStart = splitter.TranslatePoint(new Point(3, 80), window) ?? default;
+            Point dragEnd = new(dragStart.X + 80, dragStart.Y);
+            Assert.True(window.GetVisualsAt(dragStart).Any(v => ReferenceEquals(v, splitter)
+                || v.GetVisualAncestors().Any(ancestor => ReferenceEquals(ancestor, splitter))),
+                $"分隔条未命中：bounds={splitter.Bounds}，左栏={window.FindByName<Border>("LeftPanelBorder").Bounds}，工作区={window.FindByName<Border>("EditorWorkspaceHost").Bounds}，命中={string.Join(",", window.GetVisualsAt(dragStart).Select(v => $"{v.GetType().Name}:{v.Bounds}"))}");
+            window.MouseMove(dragStart);
+            window.MouseDown(dragStart, MouseButton.Left);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            for (int step = 1; step <= 8; step++)
+            {
+                Point stepPoint = new(dragStart.X + (dragEnd.X - dragStart.X) * step / 8, dragStart.Y);
+                window.MouseMove(stepPoint, RawInputModifiers.LeftMouseButton);
+                await TestVisualTreeExtensions.PumpUiAsync();
+            }
+
+            window.MouseUp(dragEnd, MouseButton.Left, RawInputModifiers.LeftMouseButton);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.True(vm.LeftPanelWidth >= 390, $"拖拽后宽度未按预期增大：{vm.LeftPanelWidth}");
+            Assert.Equal(vm.LeftPanelWidth, columnsGrid.ColumnDefinitions[1].Width.Value);
+
+            vm.SetLeftPanelWidth(410);
+            await vm.SaveLeftPanelWidthAsync();
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.Equal(410, columnsGrid.ColumnDefinitions[1].Width.Value);
+
+            vm.ToggleLeftPanelCommand.Execute(null);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.Equal(0, columnsGrid.ColumnDefinitions[1].Width.Value);
+            vm.ToggleLeftPanelCommand.Execute(null);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Assert.Equal(410, columnsGrid.ColumnDefinitions[1].Width.Value);
+
+            using (var reloadedStore = new SettingsStore(new AppPaths(root)))
+            {
+                await reloadedStore.LoadAsync();
+                Assert.Equal(410, reloadedStore.Current.LeftPanelWidth);
+                var restartedVm = new MainWindowViewModel(
+                    vm.Workspace, new SettingsViewModel(reloadedStore), reloadedStore,
+                    new SettingsWindowService(() => new SettingsWindow()));
+                Assert.Equal(410, restartedVm.LeftPanelWidth);
+            }
+
+            vm.SetLeftPanelWidth(900);
+            Assert.Equal(520, vm.LeftPanelWidth);
+            vm.SetLeftPanelWidth(10);
+            Assert.Equal(260, vm.LeftPanelWidth);
+            await vm.ResetLeftPanelWidthAsync();
+            Assert.Equal(320, vm.LeftPanelWidth);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TitleBar_HostsProfileAndSettings_AndTabsSitAboveFormattingToolbar()
+    {
+        var (window, _, settingsService, _) = CreateWindow();
+        try
+        {
+            await TestVisualTreeExtensions.PumpUiAsync();
+
+            Grid titleBar = window.FindByName<Grid>("TitleBar");
+            Button profileBtn = window.FindByName<Button>("ActiveProfileMenuButton");
+            Button settingsBtn = window.FindByName<Button>("OpenSettingsButton");
+            Button minBtn = window.FindByName<Button>("TitleBarMinimizeButton");
+            Button toggleBtn = window.FindByName<Button>("ToggleLeftPanelButton");
+            WrapPanel toolbar = window.FindByName<WrapPanel>("FormattingToolbar");
+
+            Assert.Contains(profileBtn.GetVisualAncestors(), a => ReferenceEquals(a, titleBar));
+            Assert.Contains(settingsBtn.GetVisualAncestors(), a => ReferenceEquals(a, titleBar));
+            Assert.True(profileBtn.TranslatePoint(new Point(0, 0), window)!.Value.Y < 36);
+            Assert.True(settingsBtn.TranslatePoint(new Point(0, 0), window)!.Value.Y < 36);
+            Assert.True(settingsBtn.TranslatePoint(new Point(settingsBtn.Bounds.Width, 0), window)!.Value.X
+                        <= minBtn.TranslatePoint(new Point(0, 0), window)!.Value.X + 0.5);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "笔记工作区");
+
+            double toggleTop = toggleBtn.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+            double toolbarTop = toolbar.TranslatePoint(new Point(0, 0), window)!.Value.Y;
+            Assert.True(toggleTop >= 36 - 0.5 && toggleTop < toolbarTop);
+        }
+        finally
+        {
+            settingsService.CurrentInstance?.Close();
             window.Close();
         }
     }

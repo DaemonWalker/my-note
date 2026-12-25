@@ -1,10 +1,12 @@
 using System.Text;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
 using MyNote.Infrastructure;
@@ -69,6 +71,17 @@ public sealed class M2WorkspaceUiTests
         window.MouseDown(point, MouseButton.Left);
         window.MouseUp(point, MouseButton.Left);
         await TestVisualTreeExtensions.PumpUiAsync(20);
+    }
+
+    private static void InvokeNoteMenuItem(Window window, NoteListItemViewModel note, string header)
+    {
+        Button moreButton = window.GetVisualDescendants().OfType<Button>()
+            .First(b => ReferenceEquals(b.DataContext, note)
+                && Equals(AutomationProperties.GetName(b), "更多笔记操作"));
+        var flyout = Assert.IsType<MenuFlyout>(moreButton.Flyout);
+        MenuItem menuItem = flyout.Items.OfType<MenuItem>().First(m => Equals(m.Header, header));
+        menuItem.DataContext = note;
+        menuItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, string message)
@@ -194,7 +207,21 @@ public sealed class M2WorkspaceUiTests
             Assert.Equal("2026-05", f.Workspace.Notes.SelectedMonthGroup?.Month);
             Assert.True(f.Workspace.Notes.SelectedMonthGroup!.IsSelected);
 
+            MonthGroupViewModel mayGroup = f.Workspace.Notes.SelectedMonthGroup!;
+            Assert.True(mayGroup.IsExpanded);
+            Button toggleMonthButton = f.Window.GetVisualDescendants().OfType<Button>()
+                .First(b => ReferenceEquals(b.DataContext, mayGroup)
+                    && Equals(AutomationProperties.GetName(b), "展开或收起月份"));
+            await ClickAsync(f.Window, toggleMonthButton);
+            Assert.False(mayGroup.IsExpanded);
+            await ClickAsync(f.Window, toggleMonthButton);
+            Assert.True(mayGroup.IsExpanded);
+
+            Button beginNewButton = f.Window.FindByName<Button>("BeginNewNoteButton");
+            Assert.True(beginNewButton.IsEffectivelyVisible);
+            await ClickAsync(f.Window, beginNewButton);
             TextBox newBox = f.Window.FindByName<TextBox>("NewNoteNameBox");
+            Assert.True(newBox.IsEffectivelyVisible);
             newBox.Text = "界面新建";
             await TestVisualTreeExtensions.PumpUiAsync();
             await ClickAsync(f.Window, f.Window.FindByName<Button>("NewNoteButton"));
@@ -224,10 +251,16 @@ public sealed class M2WorkspaceUiTests
             Assert.False(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF);
             Assert.Equal("通过界面输入的正文", Encoding.UTF8.GetString(bytes));
 
-            TextBox renameBox = f.Window.FindByName<TextBox>("RenameNoteNameBox");
+            NoteListItemViewModel createdItem = f.Workspace.Notes.SelectedNote!;
+            InvokeNoteMenuItem(f.Window, createdItem, "重命名");
+            await TestVisualTreeExtensions.PumpUiAsync();
+            TextBox renameBox = f.Window.GetVisualDescendants().OfType<TextBox>()
+                .First(t => t.Name == "RenameNoteNameBox" && t.IsEffectivelyVisible);
             renameBox.Text = "界面重命名";
             await TestVisualTreeExtensions.PumpUiAsync();
-            await ClickAsync(f.Window, f.Window.FindByName<Button>("RenameNoteButton"));
+            Button renameButton = f.Window.GetVisualDescendants().OfType<Button>()
+                .First(b => b.Name == "RenameNoteButton" && b.IsEffectivelyVisible);
+            await ClickAsync(f.Window, renameButton);
 
             string renamedPath = Path.Combine(f.Paths.NotesDirectory, "2026-05", "界面重命名.md");
             await WaitUntilAsync(() => File.Exists(renamedPath) && tab.FilePath == renamedPath, "重命名按钮应移动文件并更新打开 Tab 路径");
@@ -237,7 +270,7 @@ public sealed class M2WorkspaceUiTests
             f.Dialogs.DefaultConfirmDelete = true;
             await f.Workspace.Notes.RefreshAsync("2026-05", renamedPath);
             await TestVisualTreeExtensions.PumpUiAsync(30);
-            await ClickAsync(f.Window, f.Window.FindByName<Button>("DeleteNoteButton"));
+            InvokeNoteMenuItem(f.Window, f.Workspace.Notes.SelectedNote!, "删除");
 
             await WaitUntilAsync(() => !File.Exists(renamedPath) && f.Workspace.Tabs.Count == 0, "确认删除后应关闭 Tab 并移入 trash");
             Assert.True(Directory.EnumerateFiles(f.Paths.TrashDirectory, "*.md").Any());

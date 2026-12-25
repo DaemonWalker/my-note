@@ -21,15 +21,27 @@ public partial class MonthGroupViewModel : ViewModelBase
 
     public string HeaderText => $"{Month}";
 
+    public string NoteCountText => Notes.Count.ToString();
+
     public ObservableCollection<NoteListItemViewModel> Notes { get; }
 
     [ObservableProperty]
     private bool _isSelected;
 
+    [ObservableProperty]
+    private bool _isExpanded = true;
+
+    public string ExpandCollapseGlyph => IsExpanded ? "▾" : "▸";
+
+    partial void OnIsExpandedChanged(bool value) => OnPropertyChanged(nameof(ExpandCollapseGlyph));
+
     public Action<MonthGroupViewModel> OnSelectRequested { get; }
 
     [RelayCommand]
     private void SelectMonth() => OnSelectRequested(this);
+
+    [RelayCommand]
+    private void ToggleExpanded() => IsExpanded = !IsExpanded;
 }
 
 public partial class NoteListItemViewModel : ViewModelBase
@@ -37,6 +49,7 @@ public partial class NoteListItemViewModel : ViewModelBase
     public NoteListItemViewModel(NoteInfo info, Func<NoteListItemViewModel, Task> onOpen)
     {
         Info = info;
+        RenameText = info.Title;
         OnOpenRequested = onOpen;
     }
 
@@ -46,8 +59,25 @@ public partial class NoteListItemViewModel : ViewModelBase
     public string FilePath => Info.FilePath;
     public string Month => Info.Month;
 
+    public string ModifiedTimeText
+    {
+        get
+        {
+            DateTime localTime = Info.LastWriteTimeUtc.LocalDateTime;
+            return localTime.Date == DateTime.Today
+                ? $"今天 {localTime:HH:mm}"
+                : localTime.ToString("MM-dd HH:mm");
+        }
+    }
+
     [ObservableProperty]
     private bool _isSelected;
+
+    [ObservableProperty]
+    private bool _isRenaming;
+
+    [ObservableProperty]
+    private string _renameText = string.Empty;
 
     public Func<NoteListItemViewModel, Task> OnOpenRequested { get; }
 
@@ -95,9 +125,12 @@ public partial class NotesListViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isRefreshing;
 
+    [ObservableProperty]
+    private bool _isNewNoteInputVisible;
+
     public string SelectedMonthDisplay => SelectedMonthGroup == null
         ? $"新建默认月份：当前月份（{DateTime.Now:yyyy-MM}）"
-        : $"已选月份分组：{SelectedMonthGroup.Month}";
+        : $"目标月份：{SelectedMonthGroup.Month}";
 
     [RelayCommand]
     private Task RefreshNotesAsync() => RefreshAsync();
@@ -234,6 +267,42 @@ public partial class NotesListViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void BeginNewNote()
+    {
+        CancelRename();
+        IsNewNoteInputVisible = true;
+    }
+
+    [RelayCommand]
+    private void CancelNewNote()
+    {
+        NewNoteName = string.Empty;
+        IsNewNoteInputVisible = false;
+    }
+
+    public void BeginRename(NoteListItemViewModel item)
+    {
+        IsNewNoteInputVisible = false;
+        foreach (NoteListItemViewModel note in MonthGroups.SelectMany(g => g.Notes))
+        {
+            note.IsRenaming = ReferenceEquals(note, item);
+        }
+
+        SelectItem(item);
+        item.RenameText = item.Info.Title;
+        RenameInput = item.RenameText;
+        item.IsRenaming = true;
+    }
+
+    public void CancelRename()
+    {
+        foreach (NoteListItemViewModel note in MonthGroups.SelectMany(g => g.Notes))
+        {
+            note.IsRenaming = false;
+        }
+    }
+
+    [RelayCommand]
     public async Task<bool> CreateNewNoteAsync()
     {
         if (_noteFiles == null)
@@ -247,6 +316,7 @@ public partial class NotesListViewModel : ViewModelBase
             NoteInfo created = await _noteFiles.CreateAsync(targetMonth, NewNoteName);
             string selectedMonth = created.Month;
             NewNoteName = string.Empty;
+            IsNewNoteInputVisible = false;
             await RefreshAsync(selectedMonth, created.FilePath);
             await _workspace.OpenNoteAsync(created.FilePath);
             _workspace.ReportExternalStatus($"已新建并打开「{created.FileName}」（{created.Month}）");
@@ -275,7 +345,20 @@ public partial class NotesListViewModel : ViewModelBase
             return false;
         }
 
-        return await _workspace.RenameNoteAsync(SelectedNote.FilePath, RenameInput);
+        bool renamed = await _workspace.RenameNoteAsync(SelectedNote.FilePath, RenameInput);
+        if (renamed)
+        {
+            CancelRename();
+        }
+
+        return renamed;
+    }
+
+    public async Task<bool> RenameItemAsync(NoteListItemViewModel item)
+    {
+        SelectItem(item);
+        RenameInput = item.RenameText;
+        return await RenameSelectedNoteAsync();
     }
 
     [RelayCommand]

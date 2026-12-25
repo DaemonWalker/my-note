@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MyNote.Infrastructure;
+using MyNote.Models;
 using MyNote.Services;
 
 namespace MyNote.ViewModels;
@@ -53,6 +54,7 @@ public partial class MainWindowViewModel : ViewModelBase
         QaChat = qaChat ?? new QaChatViewModel(workspace);
         ExpansionChat = expansionChat ?? new ExpansionChatViewModel(workspace);
         ModelSetup = modelSetup;
+        LeftPanelWidth = ClampLeftPanelWidth(settingsStore.Current.LeftPanelWidth);
         IsMainInterfaceVisible = modelSetup == null;
         IsModelSetupVisible = modelSetup != null;
 
@@ -75,6 +77,9 @@ public partial class MainWindowViewModel : ViewModelBase
     private bool _isLeftPanelCollapsed;
 
     public bool IsLeftPanelExpanded => !IsLeftPanelCollapsed;
+
+    [ObservableProperty]
+    private double _leftPanelWidth = AppSettings.DefaultLeftPanelWidth;
 
     public WorkspaceViewModel Workspace { get; }
 
@@ -156,6 +161,7 @@ public partial class MainWindowViewModel : ViewModelBase
         try
         {
             await _settingsStore.LoadAsync();
+            LeftPanelWidth = ClampLeftPanelWidth(_settingsStore.Current.LeftPanelWidth);
             Settings.LoadFromStore();
             if (_settingsStore.IsCorrupted)
             {
@@ -253,12 +259,62 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void ToggleLeftPanel() => IsLeftPanelCollapsed = !IsLeftPanelCollapsed;
 
+    public void SetLeftPanelWidth(double width)
+        => LeftPanelWidth = ClampLeftPanelWidth(width);
+
+    public async Task ResetLeftPanelWidthAsync()
+    {
+        LeftPanelWidth = AppSettings.DefaultLeftPanelWidth;
+        await SaveLeftPanelWidthAsync().ConfigureAwait(false);
+    }
+
+    public async Task SaveLeftPanelWidthAsync()
+    {
+        if (_settingsStore.IsCorrupted)
+        {
+            return;
+        }
+
+        try
+        {
+            double width = LeftPanelWidth;
+            await _settingsStore.UpdateAsync(s =>
+            {
+                s.LeftPanelWidth = width;
+                return s;
+            }).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is SettingsStoreException or IOException or UnauthorizedAccessException)
+        {
+            _logger?.Log(AppLogLevel.Warn, "保存左侧栏宽度失败", ex);
+        }
+    }
+
+    private static double ClampLeftPanelWidth(double width)
+    {
+        if (double.IsNaN(width) || double.IsInfinity(width))
+        {
+            return AppSettings.DefaultLeftPanelWidth;
+        }
+
+        return Math.Clamp(width, AppSettings.MinLeftPanelWidth, AppSettings.MaxLeftPanelWidth);
+    }
+
     [RelayCommand]
     private void OpenSettings()
     {
         Settings.ReloadProfilesFromStore();
         _settingsWindowService.ShowOrFocus(Settings);
         StatusMessage = "已打开/聚焦统一设置容器";
+    }
+
+    [RelayCommand]
+    private void OpenApiSettings()
+    {
+        Settings.ReloadProfilesFromStore();
+        Settings.SelectedSettingsTabIndex = SettingsViewModel.ProfileSettingsTabIndex;
+        _settingsWindowService.ShowOrFocus(Settings);
+        StatusMessage = "已打开/聚焦 API 方案设置";
     }
 
     [RelayCommand]

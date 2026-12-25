@@ -282,6 +282,90 @@ public sealed class ChatDatabaseStore : IDisposable
         }
     }
 
+    public async Task<IReadOnlyList<ChatSessionSummary>> ListSessionsByPrefixAsync(
+        string idPrefix,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(idPrefix);
+        await InitializeAsync(cancellationToken).ConfigureAwait(false);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            EnsureConnectionOpen();
+            var summaries = new List<ChatSessionSummary>();
+            await using (var cmd = _connection!.CreateCommand())
+            {
+                cmd.CommandText = """
+                    SELECT s.id, s.updated_at, s.source_note_relative_path,
+                           (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id) AS msg_count,
+                           (SELECT CASE WHEN COALESCE(m.content, '') <> '' THEN m.content ELSE COALESCE(m.quoted_text, '') END
+                            FROM chat_messages m WHERE m.session_id = s.id AND m.role = 'user'
+                            ORDER BY m.sequence ASC LIMIT 1) AS preview
+                    FROM chat_sessions s
+                    WHERE s.id LIKE @pattern
+                      AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.session_id = s.id);
+                    """;
+                cmd.Parameters.AddWithValue("@pattern", idPrefix + "%");
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    DateTimeOffset updatedAt = DateTimeOffset.Parse(
+                        reader.GetString(1),
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.RoundtripKind);
+                    string preview = reader.IsDBNull(4) ? string.Empty : reader.GetString(4);
+                    summaries.Add(new ChatSessionSummary(
+                        reader.GetString(0),
+                        updatedAt,
+                        reader.GetInt32(3),
+                        preview,
+                        reader.IsDBNull(2) ? null : reader.GetString(2)));
+                }
+            }
+
+            return summaries.OrderByDescending(s => s.UpdatedAt).ToList();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        await InitializeAsync(cancellationToken).ConfigureAwait(false);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            EnsureConnectionOpen();
+            using (var tx = _connection!.BeginTransaction())
+            {
+                await using (var delMsg = _connection.CreateCommand())
+                {
+                    delMsg.Transaction = tx;
+                    delMsg.CommandText = "DELETE FROM chat_messages WHERE session_id = @id;";
+                    delMsg.Parameters.AddWithValue("@id", sessionId);
+                    await delMsg.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                await using (var delSession = _connection.CreateCommand())
+                {
+                    delSession.Transaction = tx;
+                    delSession.CommandText = "DELETE FROM chat_sessions WHERE id = @id;";
+                    delSession.Parameters.AddWithValue("@id", sessionId);
+                    await delSession.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                tx.Commit();
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private static List<ReferenceSnapshot> DeserializeRefs(string json)
         => JsonSerializer.Deserialize<List<ReferenceSnapshot>>(json, JsonOptions) ?? new List<ReferenceSnapshot>();
 

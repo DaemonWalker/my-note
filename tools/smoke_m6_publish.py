@@ -111,6 +111,29 @@ EXTRA_PS = r"""
         Write-Output "COMBO_SELECTED"
         break
     }
+    "select-profile-menu" {
+        $id = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "ActiveProfileMenuButton")
+        $btn = $main.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $id)
+        if ($null -eq $btn) { throw "找不到 ActiveProfileMenuButton" }
+        $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Milliseconds 450
+        $mid = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, "ActiveProfileMenuItem")
+        $mct = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+        $and = New-Object System.Windows.Automation.AndCondition($mid, $mct)
+        $items = $main.FindAll([System.Windows.Automation.TreeScope]::Descendants, $and)
+        if ($items.Count -eq 0) {
+            $pidCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $TargetPid)
+            $allAnd = New-Object System.Windows.Automation.AndCondition($and, $pidCond)
+            $items = [System.Windows.Automation.AutomationElement]::RootElement.FindAll([System.Windows.Automation.TreeScope]::Descendants, $allAnd)
+        }
+        $visible = New-Object System.Collections.Generic.List[System.Windows.Automation.AutomationElement]
+        foreach ($it in $items) { if (-not $it.Current.IsOffscreen) { $visible.Add($it) } }
+        if ($Index -lt 0 -or $Index -ge $visible.Count) { throw "档案菜单项索引越界 index=$Index count=$($visible.Count)" }
+        $visible[$Index].GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        Start-Sleep -Milliseconds 300
+        Write-Output "PROFILE_MENU_SELECTED"
+        break
+    }
 """
 
 
@@ -144,6 +167,9 @@ class Driver(m3.SmokeDriver):
 
     def select_combo(self, aid: str, index: int) -> None:
         self.call("select-combo-index", automation_id=aid, index=index)
+
+    def select_profile_menu(self, index: int) -> None:
+        self.call("select-profile-menu", index=index)
 
     def buttons_names_by_id(self, aid: str) -> list[str]:
         out = self.call("buttons-by-id", automation_id=aid)
@@ -684,7 +710,7 @@ def main() -> int:
         assert pkg_a_old_note_sha_after == pkg_a_note_sha_before == pkg_b_note_sha_before
 
         # LLM 断网可读错误（ActiveProfile 切到 p-offline，指向未监听端口）且不影响本地笔记、日志不含 Key
-        d4.select_combo("ActiveProfileComboBox", 1)
+        d4.select_profile_menu(1)
         m5.wait_until(lambda: json.loads((pkg_b / "config" / "settings.json").read_text(encoding="utf-8")).get("ActiveProfileId") == "p-offline" or None, 10, "切换离线档案")
         d4.invoke_id("ActivityChatButton")
         time.sleep(0.4)

@@ -7,7 +7,15 @@ public static class ChatSessionIds
 {
     public const string Qa = "qa";
     public const string Expansion = "expansion";
+    public const string ExpansionHistoryPrefix = "expansion-history:";
 }
+
+public sealed record ChatSessionSummary(
+    string SessionId,
+    DateTimeOffset UpdatedAt,
+    int MessageCount,
+    string Preview,
+    string? SourceNoteRelativePath);
 
 public static class ChatRoles
 {

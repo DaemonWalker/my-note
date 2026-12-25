@@ -25,7 +25,7 @@
 已知的文档与现状差异（不要按旧文档“改回”）：
 
 - 编辑器现在通过 [MarkdownHighlighting.cs](src/MyNote/Views/MarkdownHighlighting.cs) 启用 AvaloniaEdit 内置 Markdown 语法着色；早期文档的“无语法高亮”已过时。仍**不做** Markdown 预览、WebView 或 Markdown 渲染库。
-- 主题为 Solarized Light 精修的暖纸浅色主题（[SolarizedLight.axaml](src/MyNote/Themes/SolarizedLight.axaml) + [ControlStyles.axaml](src/MyNote/Themes/ControlStyles.axaml)）；主窗口为 36px 自定义标题栏 + 可收起左侧栏（默认 292px，`Ctrl+B` 或按钮收起为 0 宽但不销毁面板/编辑器状态）。
+- 主题为 Solarized Light 精修的暖纸浅色主题（[SolarizedLight.axaml](src/MyNote/Themes/SolarizedLight.axaml) + [ControlStyles.axaml](src/MyNote/Themes/ControlStyles.axaml)）；主窗口为 36px 自定义标题栏 + 可拖宽、可收起左侧栏（默认 320px，可拖范围 260～520px，宽度持久化到 `LeftPanelWidth`，双击分隔条恢复默认；`Ctrl+B` 或按钮收起为 0 宽但不销毁面板/编辑器状态）。
 
 ## 3. 构建、测试、运行与发布
 
@@ -44,12 +44,16 @@ dotnet test MyNote.sln -c Release
   `dotnet test MyNote.sln -c Release --filter "Category!=OnlineModelDownload"`。
 - 无本地基准模型时可进一步排除真实模型用例：`--filter "Category!=RequiresModel"`（正式验收不应跳过模型基准）。
 - UI 测试用 `Avalonia.Headless.XUnit`；涉及 Avalonia UI 的测试类加入 `[Collection("AvaloniaUi")]`（定义见 [AvaloniaUiCollection.cs](tests/MyNote.Tests/AvaloniaUiCollection.cs)），该集合禁止并行。
+- **已知测试偶发（仅限指定时序断言）**：`SqliteIndexStoreTests.ParallelReaders_SeeImmutableConsistentSnapshots_AndIncrementalUpdateDoesNotReadDbBlobs` 不在 `AvaloniaUi` 集合中，会与其他非 UI 测试并行执行；全量跑 CPU/线程池繁忙时，25 轮数据库更新可能在后台 4 个读取线程首次被调度前完成并 `stop.Cancel()`，导致 `readerChecks > 0` 断言失败。仅当失败为该 `readerChecks > 0` 时序断言时，单独重跑该用例即可（通过即视为通过，无需重跑全量）：
+  `dotnet test tests/MyNote.Tests -c Release --filter "FullyQualifiedName~SqliteIndexStoreTests.ParallelReaders_SeeImmutableConsistentSnapshots_AndIncrementalUpdateDoesNotReadDbBlobs"`。
+  若失败来自 `invalidReads != 0`、快照内容/偏移一致性或增量 BLOB 重读断言，属于真实一致性/并发问题，必须排查代码，不得靠重跑放过。
+- `M6SettingsTests.RecheckModel_RealIntegrityCheck_...` 使用硬链接复用基准模型，硬链接不能跨磁盘卷，因此该用例临时目录放在测试输出目录（与仓库基准模型同卷）并在 `finally` 清理，不要改回 `Path.GetTempPath()`。
 - 测试**绝不调用 Python**；网络客户端测试用本机回环服务（`FakeHttpServer.cs` / `LoopbackChatServer.cs`）。
 
 本地运行与发布：
 
 - 生产数据目录严格取 **exe 所在目录**（[AppPaths.cs](src/MyNote/Infrastructure/AppPaths.cs)）。直接 `dotnet run` 会把 `notes/`、`data/`、`config/` 写到 `bin/.../` 下且找不到根目录模型，不推荐用于日常体验。
-- 日常启动已发布版本：运行根目录 [start-app.cmd](start-app.cmd)（会把仓库根模型以目录联接/复制方式挂到 `publish/MyNote/models/` 后启动 `publish/MyNote/MyNote.exe`）。
+- 日常 Debug 调试启动：运行根目录 [start-app.cmd](start-app.cmd)（执行 `dotnet build -c Debug`，将 `src/MyNote/bin/Debug/net10.0/win-x64/models` 目录联接（`mklink /J`）到仓库根 `models/` 后启动该输出目录下的 `MyNote.exe`；该目录下会生成独立的 `notes/`、`data/`、`config/`）。
 - 标准发布与干净分发 zip：
 
 ```bash
@@ -116,22 +120,22 @@ logs/                     运行与崩溃日志（必须脱敏，不写完整 Ap
 ### 问答与扩写边界
 
 - AI 气泡统一 `SelectableTextBlock` 纯文本原样显示，支持划选原始 Markdown 子串复制。
-- 问答气泡严格只有 `复制` / `重新生成` 两按钮（重生成删除目标 AI 及其后全部消息后重发，不重复插 user）；顶部 `清空/新对话`；单会话 SQLite 持久化恢复。
-- 扩写气泡严格只有 `插入到光标后` / `替换选中内容` / `复制 Markdown` 三按钮；写回只改编辑器缓冲区标 `*` 且一步 `Ctrl+Z` 可撤销、不加 AI 包装。替换仅限选区引用来源，且校验原范围文本等于原快照；插入取点击时最近激活编辑器光标（选区来源原 Tab 已关则中止，纯输入来源有激活编辑器即可，纯输入禁用替换）。
+- 问答气泡严格只有复制 / 重新生成两个动作（现用图标按钮，Automation Name 保留原动作名；重生成删除目标 AI 及其后全部消息后重发，不重复插 user）；顶部新对话动作（现用图标按钮，原“清空/新对话”确认逻辑不变）；单会话 SQLite 持久化恢复。
+- 扩写气泡严格只有插入到光标后 / 替换选中内容 / 复制 Markdown 三个动作（按钮短文案为“插入/替换/复制”，Automation Name 保留完整原动作名）；写回只改编辑器缓冲区标 `*` 且一步 `Ctrl+Z` 可撤销、不加 AI 包装。替换仅限选区引用来源，且校验原范围文本等于原快照；插入取点击时最近激活编辑器光标（选区来源原 Tab 已关则中止，纯输入来源有激活编辑器即可，纯输入禁用替换）。
 - 输入区进行中 `发送` 切 `停止生成`：流式有文本保留部分文本并标“已停止”（标记不入 `Content`）计入历史；非流式零文本取消只留 user、不插空 assistant、不弹错误框。生成期间禁止并发发送/编辑/重生成。
 - 每次报文 `messages = [system: 角色说明 + 本轮生效本地参考] + 完整线性历史`；历史参考快照仅供 UI 展示，不重复注入后续 system。检索取最近 2 轮完整对话 + 当前问题；**不截断历史、不做摘要压缩**，超限明确报错。
-- 编辑用户消息：截断该条之后全部历史、重新检索并生成。扩写引用卡仅空白会话可生成且不随光标变化；`新对话` 确认后清空当前扩写内存/SQLite 与草稿。参考本地笔记默认开：首轮排除源选区自身（合并前过滤）但允许同笔记其他段落；后续追问去重追加（每轮 `ceil(Top-K/2)`，累计上限 20），首轮原始参考始终保留；开关关闭当轮不新检索但保留已有参考。带引用首轮编辑只改 Prompt（引用快照不变），纯输入首轮改全文，后续追问编辑回滚该轮起的追加参考。
+- 编辑用户消息：截断该条之后全部历史、重新检索并生成。扩写引用卡仅空白会话可生成且不随光标变化；`新对话` 确认后清空当前扩写会话视图与草稿（非空旧会话先自动归档到扩写历史，当前激活会话仍存 `chat.db` 的 `expansion` 行，历史存 `expansion-history:*` 行）。扩写标题栏右侧历史图标按钮可查看/恢复/删除历史，恢复后可继续追问与插入/替换。参考本地笔记默认开：首轮排除源选区自身（合并前过滤）但允许同笔记其他段落；后续追问去重追加（每轮 `ceil(Top-K/2)`，累计上限 20），首轮原始参考始终保留；开关关闭当轮不新检索但保留已有参考。带引用首轮编辑只改 Prompt（引用快照不变），纯输入首轮改全文，后续追问编辑回滚该轮起的追加参考。
 
 ### 当前 UI 契约（以 [docs/ENGINEERING.md](docs/ENGINEERING.md) 第 3 节和代码为准）
 
 - 固定浅色暖纸主题、简体中文硬编码文案（不做主题/语言切换框架）；48px 矢量活动栏三项（笔记列表/AI 问答/扩写）。
-- 主窗口顶部 36px 自定义标题栏（`WindowDecorations="BorderOnly"`），下方 `[48px 活动栏][左侧三视图面板（默认 292px，可收起为 0 宽）][常驻编辑器工作区]`，底部状态栏；切换左栏或收起面板**不销毁/重建**编辑器与输入状态。主窗口与设置窗口关闭统一走 `Close()` 以触发原有关闭/草稿保存流程。
+- 主窗口顶部 36px 自定义标题栏（`WindowDecorations="BorderOnly"`，右上角放全局激活档案切换按钮（插头图标 + 当前方案名，弹出菜单切换，底部「管理 API 方案…」直达设置 API 方案 Tab）与设置图标按钮），下方 `[48px 活动栏（底部 << 收起 / >> 展开按钮互斥同位）][左侧三视图面板（默认 320px，分隔条可拖宽 260～520px，可收起为 0 宽）][常驻编辑器工作区（Tab 条（左端侧栏开关）在上、格式化工具栏居中、TextEditor 在下，无“笔记工作区”面包屑行）]`，底部状态栏；切换左栏、拖宽或收起面板**不销毁/重建**编辑器与输入状态。笔记列表采用可展开月份（含数量）、文件名 + 修改时间两行条目；新建从顶部 `＋` 展开内联输入，重命名/删除在条目 `…` 菜单。搜索、新建、刷新、设置、新对话、复制、重生成、编辑等高频明确动作用矢量图标（保留 Tooltip 与 Automation Name），保存/发送为图标 + 文字，扩写 AI 动作保持插入/替换/复制三个紧凑按钮。主窗口与设置窗口关闭统一走 `Close()` 以触发原有关闭/草稿保存流程。
 - 右上角全局激活档案下拉 + `设置` 按钮打开同一个统一设置窗口（含自定义标题栏，内分「检索设置」默认、「本地模型与下载」、「API 方案」三个 Tab）；自定义模型下载根地址只在统一设置页的「本地模型与下载」Tab 提供，首启阻塞下载引导页不放该输入框。API 方案 Tab 为方案列表 + 编辑详情，高级设置默认折叠，底部「保存设置」统一保存当前方案，切换/关闭有未保存修改时三按钮确认。
 
 ## 6. 工作纪律与验收要求
 
 - **先查现状再改**：查看 `git status`、相关源码与测试；不擅自回滚用户未提交改动，不顺手修复无关缺陷或改宽既有断言。
-- **V1 不做项**（除非用户明确要求扩展，完整清单见 [docs/ENGINEERING.md](docs/ENGINEERING.md) 第 7 节）：macOS/Linux、云同步/多设备、自定义数据根目录、正文自动保存、Markdown 预览/WebView、`[[双链]]`/图片、深色主题切换、多语言框架、标签/收藏/移动/复制/回收站恢复界面、查询改写、上下文自动压缩、多会话管理、Python 运行时。
+- **V1 不做项**（除非用户明确要求扩展，完整清单见 [docs/ENGINEERING.md](docs/ENGINEERING.md) 第 7 节）：macOS/Linux、云同步/多设备、自定义数据根目录、正文自动保存、Markdown 预览/WebView、`[[双链]]`/图片、深色主题切换、多语言框架、标签/收藏/移动/复制/回收站恢复界面、查询改写、上下文自动压缩、问答多会话管理（扩写历史归档/恢复已实现）、Python 运行时。
 - **新逻辑配测试**：沿用 xUnit v3 + Headless + 回环 HTTP 测试模式。日志、报告、提交与 zip 中不得泄露真实 API Key。
 - **三层验收如实区分**：① 自动化单元/Headless/集成测试；② 发布 exe / zip 进程级冒烟；③ 真人视觉、手感、跨干净物理机、真实收费 API 联调。未实际执行的第③类必须标“未验证（待用户手测）”，不得冒充已验证。历史遗留未验证项清单见 [docs/V1_ACCEPTANCE_REPORT.md 第 15 节](docs/V1_ACCEPTANCE_REPORT.md)。
 - **模型与发布清理**：仓库长期只保留根 `models/` 一份基准权重；发布冒烟或测试放入 `publish/` 或 `bin/` 的临时模型副本验收后清理。交付干净 zip 前确认不含个人 `notes/`、`config/settings.json`、`data/`、`logs/`。

@@ -30,9 +30,9 @@
     <SolidColorBrush x:Key="AccentBrush" Color="#1F74B8" />
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#1B6BAB" />
     <SolidColorBrush x:Key="AccentPressedBrush" Color="#15588C" />
-    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#E1DCCD" />
-    <SolidColorBrush x:Key="BorderStrongBrush" Color="#CFC7B4" />
-    <SolidColorBrush x:Key="InputBorderBrush" Color="#D5CEBE" />
+    <SolidColorBrush x:Key="BorderSubtleBrush" Color="#D8D0BE" />
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#BDB39D" />
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#C9BFA9" />
     <SolidColorBrush x:Key="DangerBrush" Color="#C93B32" />
     <SolidColorBrush x:Key="DangerHoverBrush" Color="#B32F27" />
     <SolidColorBrush x:Key="DangerSoftBrush" Color="#FBEFED" />
@@ -102,8 +102,8 @@
     <StaticResource x:Key="ComboBoxItemForegroundSelected" ResourceKey="AccentBrush" />
 
     <!-- Buttons -->
-    <StaticResource x:Key="ButtonBackground" ResourceKey="SubtleFillBrush" />
-    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="HoverFillBrush" />
+    <StaticResource x:Key="ButtonBackground" ResourceKey="CardBrush" />
+    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="SubtleFillBrush" />
     <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PressedFillBrush" />
     <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SubtleFillBrush" />
     <StaticResource x:Key="ButtonForeground" ResourceKey="TextPrimaryBrush" />
@@ -132,9 +132,9 @@
     <StaticResource x:Key="ListBoxItemForegroundSelected" ResourceKey="AccentBrush" />
 
     <!-- Tab / Flyout -->
-    <StaticResource x:Key="TabItemHeaderBackgroundUnselected" ResourceKey="SidebarBrush" />
-    <StaticResource x:Key="TabItemHeaderBackgroundSelected" ResourceKey="CanvasBrush" />
-    <StaticResource x:Key="TabItemHeaderBackgroundSelectedPointerOver" ResourceKey="CanvasBrush" />
+    <StaticResource x:Key="TabItemHeaderBackgroundUnselected" ResourceKey="SubtleFillBrush" />
+    <StaticResource x:Key="TabItemHeaderBackgroundSelected" ResourceKey="CardBrush" />
+    <StaticResource x:Key="TabItemHeaderBackgroundSelectedPointerOver" ResourceKey="CardBrush" />
     <StaticResource x:Key="TabItemHeaderBackgroundSelectedPressed" ResourceKey="SidebarBrush" />
     <StaticResource x:Key="TabItemHeaderBackgroundDisabled" ResourceKey="SidebarBrush" />
     <StaticResource x:Key="TabItemHeaderForegroundUnselected" ResourceKey="TextBodyBrush" />
