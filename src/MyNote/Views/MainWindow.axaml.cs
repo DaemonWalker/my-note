@@ -230,10 +230,12 @@ public partial class MainWindow : Window
             tab.AttachViewHandlers(
                 (start, length) =>
                 {
-                    editor.Select(start, length);
+                    int safeStart = editor.Document != null ? Math.Clamp(start, 0, editor.Document.TextLength) : 0;
+                    int safeLength = editor.Document != null ? Math.Clamp(length, 0, editor.Document.TextLength - safeStart) : 0;
+                    editor.Select(safeStart, safeLength);
                     if (editor.Document != null)
                     {
-                        var loc = editor.Document.GetLocation(start);
+                        var loc = editor.Document.GetLocation(safeStart);
                         editor.ScrollTo(loc.Line, loc.Column);
                     }
 

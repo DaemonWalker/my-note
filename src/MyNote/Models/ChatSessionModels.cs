@@ -21,6 +21,7 @@ public static class ChatRoles
 {
     public const string User = "user";
     public const string Assistant = "assistant";
+    public const string Tool = "tool";
 }
 
 public sealed class ReferenceSnapshot
@@ -104,12 +105,18 @@ public sealed class ChatMessageData
     public bool IsStopped { get; set; }
     public List<ReferenceSnapshot> References { get; set; } = new();
     public List<string> AddedReferenceIds { get; set; } = new();
+    public List<ToolCallInfo> ToolCalls { get; set; } = new();
+    public string? ToolCallId { get; set; }
+    public string? ToolReceiptJson { get; set; }
 
     [JsonIgnore]
     public bool IsUser => Role == ChatRoles.User;
 
     [JsonIgnore]
     public bool IsAssistant => Role == ChatRoles.Assistant;
+
+    [JsonIgnore]
+    public bool IsTool => Role == ChatRoles.Tool;
 
     public ChatMessageData Clone()
     {
@@ -129,7 +136,10 @@ public sealed class ChatMessageData
             CreatedAt = CreatedAt,
             IsStopped = IsStopped,
             References = References.Select(r => r.Clone()).ToList(),
-            AddedReferenceIds = new List<string>(AddedReferenceIds)
+            AddedReferenceIds = new List<string>(AddedReferenceIds),
+            ToolCalls = ToolCalls.Select(t => t.Clone()).ToList(),
+            ToolCallId = ToolCallId,
+            ToolReceiptJson = ToolReceiptJson
         };
     }
 }
@@ -139,6 +149,7 @@ public sealed class ChatSessionData
     public string SessionId { get; set; } = string.Empty;
     public List<ChatMessageData> Messages { get; set; } = new();
     public bool ReferenceNotesEnabled { get; set; } = true;
+    public string ExpansionMode { get; set; } = ExpansionModes.Auto;
     public string InitialKnowledgeText { get; set; } = string.Empty;
     public string InitialPrompt { get; set; } = string.Empty;
     public string? SourceNoteRelativePath { get; set; }
@@ -172,6 +183,7 @@ public sealed class ChatSessionData
         SourceTextSnapshot = null;
         OriginalReferences = new List<ReferenceSnapshot>();
         AccumulatedReferences = new List<ReferenceSnapshot>();
+        ExpansionMode = ExpansionModes.Auto;
         if (resetReferenceSwitch)
         {
             ReferenceNotesEnabled = true;
@@ -185,6 +197,7 @@ public sealed class ChatSessionData
             SessionId = SessionId,
             Messages = Messages.OrderBy(m => m.Sequence).Select(m => m.Clone()).ToList(),
             ReferenceNotesEnabled = ReferenceNotesEnabled,
+            ExpansionMode = ExpansionModes.Normalize(ExpansionMode),
             InitialKnowledgeText = InitialKnowledgeText,
             InitialPrompt = InitialPrompt,
             SourceNoteRelativePath = SourceNoteRelativePath,

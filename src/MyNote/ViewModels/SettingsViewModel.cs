@@ -65,6 +65,15 @@ public partial class SettingsViewModel : ViewModelBase
     private string _customModelDownloadBaseUrl = string.Empty;
 
     [ObservableProperty]
+    private string _expansionToolFailureRetryLimitText = AppSettings.DefaultExpansionToolFailureRetryLimit.ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
+    private string _expansionToolMaxStepsText = AppSettings.DefaultExpansionToolMaxSteps.ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
+    private string _expansionTurnOutputTokenBudgetText = AppSettings.DefaultExpansionTurnOutputTokenBudget.ToString(CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
     private string _saveStatusText = string.Empty;
 
     [ObservableProperty]
@@ -176,6 +185,9 @@ public partial class SettingsViewModel : ViewModelBase
         SimilarityThresholdEnabled = settings.SimilarityThresholdEnabled;
         SimilarityThresholdText = settings.SimilarityThreshold.ToString("0.###", CultureInfo.InvariantCulture);
         CustomModelDownloadBaseUrl = settings.CustomModelDownloadBaseUrl;
+        ExpansionToolFailureRetryLimitText = settings.ExpansionToolFailureRetryLimit.ToString(CultureInfo.InvariantCulture);
+        ExpansionToolMaxStepsText = settings.ExpansionToolMaxSteps.ToString(CultureInfo.InvariantCulture);
+        ExpansionTurnOutputTokenBudgetText = settings.ExpansionTurnOutputTokenBudget.ToString(CultureInfo.InvariantCulture);
         ProfilesSummaryText = $"{settings.Profiles.Count} 个方案";
         CorruptionNotice = _settingsStore.IsCorrupted
             ? (_settingsStore.LastLoadError ?? "设置文件已损坏，已保留原文件。")
@@ -626,6 +638,28 @@ public partial class SettingsViewModel : ViewModelBase
             thresholdToSave = disabledThreshold;
         }
 
+        if (!int.TryParse(ExpansionToolFailureRetryLimitText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int retryLimit))
+        {
+            SaveStatusText = "保存失败：扩写连续失败重试上限必须是整数（0～2）。";
+            return;
+        }
+
+        if (!int.TryParse(ExpansionToolMaxStepsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int maxSteps))
+        {
+            SaveStatusText = "保存失败：扩写单轮工具步数上限必须是整数（1～50）。";
+            return;
+        }
+
+        if (!int.TryParse(ExpansionTurnOutputTokenBudgetText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int tokenBudget))
+        {
+            SaveStatusText = "保存失败：扩写单轮输出 Token 预算必须是整数（500～200000）。";
+            return;
+        }
+
+        retryLimit = Math.Clamp(retryLimit, 0, 2);
+        maxSteps = Math.Clamp(maxSteps, 1, 50);
+        tokenBudget = Math.Clamp(tokenBudget, 500, 200000);
+
         try
         {
             await _settingsStore.UpdateAsync(s =>
@@ -633,6 +667,9 @@ public partial class SettingsViewModel : ViewModelBase
                 s.TopK = topK;
                 s.SimilarityThresholdEnabled = SimilarityThresholdEnabled;
                 s.SimilarityThreshold = thresholdToSave;
+                s.ExpansionToolFailureRetryLimit = retryLimit;
+                s.ExpansionToolMaxSteps = maxSteps;
+                s.ExpansionTurnOutputTokenBudget = tokenBudget;
                 if (includeCustomModelUrl)
                 {
                     s.CustomModelDownloadBaseUrl = customUrl;
@@ -649,6 +686,9 @@ public partial class SettingsViewModel : ViewModelBase
             SimilarityThresholdEnabled = settings.SimilarityThresholdEnabled;
             SimilarityThresholdText = settings.SimilarityThreshold.ToString("0.###", CultureInfo.InvariantCulture);
             CustomModelDownloadBaseUrl = settings.CustomModelDownloadBaseUrl;
+            ExpansionToolFailureRetryLimitText = settings.ExpansionToolFailureRetryLimit.ToString(CultureInfo.InvariantCulture);
+            ExpansionToolMaxStepsText = settings.ExpansionToolMaxSteps.ToString(CultureInfo.InvariantCulture);
+            ExpansionTurnOutputTokenBudgetText = settings.ExpansionTurnOutputTokenBudget.ToString(CultureInfo.InvariantCulture);
             ProfilesSummaryText = $"{settings.Profiles.Count} 个方案";
             SyncProfileItems(settings.Profiles);
             RefreshActiveMarkers(settings.ActiveProfileId);

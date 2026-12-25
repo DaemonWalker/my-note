@@ -83,6 +83,32 @@
                                 </Grid>
                             </StackPanel>
                         </Border>
+
+                        <Border Classes="card" Padding="22,18">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="扩写工具循环" FontSize="16" FontWeight="SemiBold"
+                                           Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="仅作用于扩写工具自动续轮的预算闸门；保存后立即生效，只走统一的 config/settings.json。非法超范围数值会自动钳制到合法范围。"
+                                           FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" />
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="14">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="连续失败重试上限（0～2）" FontSize="12" Foreground="{StaticResource TextBodyBrush}" />
+                                        <TextBox x:Name="ExpansionToolFailureRetryLimitBox" Text="{Binding ExpansionToolFailureRetryLimitText, Mode=TwoWay}"
+                                                 AutomationProperties.AutomationId="ExpansionToolFailureRetryLimitBox" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="单轮最大工具步数（1～50）" FontSize="12" Foreground="{StaticResource TextBodyBrush}" />
+                                        <TextBox x:Name="ExpansionToolMaxStepsBox" Text="{Binding ExpansionToolMaxStepsText, Mode=TwoWay}"
+                                                 AutomationProperties.AutomationId="ExpansionToolMaxStepsBox" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="单轮输出 Token 预算（500～200000）" FontSize="12" Foreground="{StaticResource TextBodyBrush}" />
+                                        <TextBox x:Name="ExpansionTurnOutputTokenBudgetBox" Text="{Binding ExpansionTurnOutputTokenBudgetText, Mode=TwoWay}"
+                                                 AutomationProperties.AutomationId="ExpansionTurnOutputTokenBudgetBox" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

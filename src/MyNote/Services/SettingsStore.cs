@@ -88,6 +88,7 @@ public sealed class SettingsStore : ISettingsStore, IDisposable
                     throw new JsonException("JSON 根节点不是对象。");
                 }
 
+                loaded.NormalizeExpansionToolSettings();
                 string[] problems = loaded.Validate().ToArray();
                 if (problems.Length > 0)
                 {
@@ -151,6 +152,7 @@ public sealed class SettingsStore : ISettingsStore, IDisposable
 
             AppSettings baseSnapshot = Current;
             AppSettings next = update(baseSnapshot) ?? throw new SettingsStoreException("设置更新回调返回了 null。");
+            next.NormalizeExpansionToolSettings();
             string[] problems = next.Validate().ToArray();
             if (problems.Length > 0)
             {

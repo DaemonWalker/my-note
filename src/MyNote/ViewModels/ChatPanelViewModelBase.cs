@@ -32,8 +32,8 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
     protected readonly AppPaths? Paths;
     protected readonly IChatDialogService Dialogs;
 
-    private readonly object _streamSync = new();
-    private readonly StringBuilder _streamBuffer = new();
+    protected readonly object StreamBufferSync = new();
+    protected readonly StringBuilder StreamBuffer = new();
     private readonly object _persistSync = new();
     private Task _persistChain = Task.CompletedTask;
     private CancellationTokenSource? _activeCts;
@@ -160,13 +160,16 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
     protected void RebuildMessageItemsOnUi()
     {
         Messages.Clear();
-        foreach (ChatMessageData msg in Session.Messages.OrderBy(m => m.Sequence).ToList())
+        foreach (ChatMessageData msg in Session.Messages.OrderBy(m => m.Sequence).Where(m => !m.IsTool).ToList())
         {
-            Messages.Add(new ChatMessageItemViewModel(msg, this));
+            Messages.Add(CreateMessageItem(msg));
         }
 
         NotifyPanelSpecificState();
     }
+
+    protected virtual ChatMessageItemViewModel CreateMessageItem(ChatMessageData msg)
+        => new(msg, this);
 
     protected long NextSequence() => Session.Messages.Count == 0 ? 1 : Session.Messages.Max(m => m.Sequence) + 1;
 
@@ -328,9 +331,9 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
         finally
         {
             await WorkspaceViewModel.RunOnUiAsync(() => IsGenerating = false);
-            lock (_streamSync)
+            lock (StreamBufferSync)
             {
-                _streamBuffer.Clear();
+                StreamBuffer.Clear();
             }
 
             _activeCts?.Dispose();
@@ -371,18 +374,18 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
             NotifyPanelSpecificState();
         });
 
-        lock (_streamSync)
+        lock (StreamBufferSync)
         {
-            _streamBuffer.Clear();
+            StreamBuffer.Clear();
         }
 
         Action<string> onDelta = delta =>
         {
             string snapshotText;
-            lock (_streamSync)
+            lock (StreamBufferSync)
             {
-                _streamBuffer.Append(delta);
-                snapshotText = _streamBuffer.ToString();
+                StreamBuffer.Append(delta);
+                snapshotText = StreamBuffer.ToString();
             }
 
             Dispatcher.UIThread.Post(() =>
@@ -441,11 +444,11 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
         }
     }
 
-    private string ReadStreamBuffer()
+    protected string ReadStreamBuffer()
     {
-        lock (_streamSync)
+        lock (StreamBufferSync)
         {
-            return _streamBuffer.ToString();
+            return StreamBuffer.ToString();
         }
     }
 
@@ -551,16 +554,8 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
         NoticeText = string.Empty;
     }
 
-    public virtual bool CanReplace(ChatMessageItemViewModel item) => false;
-
     public virtual Task RegenerateAsync(ChatMessageItemViewModel item)
         => Task.CompletedTask;
-
-    public virtual Task InsertToCursorAsync(ChatMessageItemViewModel item)
-        => Task.FromResult(false);
-
-    public virtual Task ReplaceSelectedSourceAsync(ChatMessageItemViewModel item)
-        => Task.FromResult(false);
 
     public void BeginEdit(ChatMessageItemViewModel item)
     {

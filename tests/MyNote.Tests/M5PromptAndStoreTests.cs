@@ -126,7 +126,7 @@ public sealed class M5PromptAndStoreTests
         List<ChatMessage> msgs = ChatPromptBuilder.BuildChatMessages(quotedWithPrompt, Array.Empty<ReferenceSnapshot>(), "SYS");
         Assert.Equal(4, msgs.Count);
         Assert.Equal("SYS", msgs[0].Content);
-        Assert.Equal("【知识点原文】\n原始知识点\n\n【扩写要求】\n请分三点展开", msgs[1].Content);
+        Assert.Equal("【原文】\n原始知识点\n\n【扩写要求】\n请分三点展开", msgs[1].Content);
         Assert.Equal("展开结果", msgs[2].Content);
         Assert.Equal("再精简", msgs[3].Content);
 
@@ -139,7 +139,7 @@ public sealed class M5PromptAndStoreTests
             }
         };
         List<ChatMessage> msgs2 = ChatPromptBuilder.BuildChatMessages(noPrompt, Array.Empty<ReferenceSnapshot>(), "SYS");
-        Assert.Equal("【知识点原文】\n纯选区\n\n【扩写要求】\n请直接对以上知识点进行扩写。", msgs2[1].Content);
+        Assert.Equal("【原文】\n纯选区\n\n【扩写要求】\n" + ChatPromptBuilder.DefaultExpansionInstruction, msgs2[1].Content);
     }
 
     [Fact]

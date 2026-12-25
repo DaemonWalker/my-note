@@ -14,7 +14,8 @@ public interface IChatClient
         ModelProfile profile,
         IReadOnlyList<ChatMessage> messages,
         Action<string>? onDelta = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<ChatToolDefinition>? tools = null);
 
     Task<ConnectionTestResult> TestConnectionAsync(
         ModelProfile profile,
@@ -39,8 +40,9 @@ public sealed class ChatClient : IChatClient, IDisposable
         ModelProfile profile,
         IReadOnlyList<ChatMessage> messages,
         Action<string>? onDelta = null,
-        CancellationToken cancellationToken = default)
-        => SendCoreAsync(profile, messages, onDelta, initialStreamOverride: null, cancellationToken);
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<ChatToolDefinition>? tools = null)
+        => SendCoreAsync(profile, messages, onDelta, initialStreamOverride: null, cancellationToken, tools);
 
     public async Task<ConnectionTestResult> TestConnectionAsync(ModelProfile profile, CancellationToken cancellationToken = default)
     {
@@ -52,7 +54,8 @@ public sealed class ChatClient : IChatClient, IDisposable
                 new[] { new ChatMessage("user", "ping") },
                 onDelta: null,
                 initialStreamOverride: false,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                tools: null).ConfigureAwait(false);
 
             if (result.CompletionState == ChatCompletionState.UserCancelled)
             {
@@ -137,7 +140,8 @@ public sealed class ChatClient : IChatClient, IDisposable
         IReadOnlyList<ChatMessage> messages,
         bool? initialStreamOverride,
         out string url,
-        out bool finalStream)
+        out bool finalStream,
+        IReadOnlyList<ChatToolDefinition>? tools = null)
     {
         if (!ModelProfileUrl.TryBuildChatCompletionsUrl(profile.BaseUrl, out url, out string? urlError))
         {
@@ -165,17 +169,62 @@ public sealed class ChatClient : IChatClient, IDisposable
         };
 
         var messageArray = new JsonArray();
-        foreach (ChatMessage message in messages)
+        foreach (ChatMessage message in ToolCallHistorySanitizer.Sanitize(messages))
         {
-            messageArray.Add(new JsonObject
+            var messageObject = new JsonObject
             {
-                ["role"] = message.Role ?? string.Empty,
-                ["content"] = message.Content ?? string.Empty
-            });
+                ["role"] = message.Role ?? string.Empty
+            };
+            if (message.Role == ChatRoles.Assistant
+                && message.ToolCalls is { Count: > 0 }
+                && string.IsNullOrEmpty(message.Content))
+            {
+                messageObject["content"] = null;
+            }
+            else
+            {
+                messageObject["content"] = message.Content ?? string.Empty;
+            }
+
+            if (message.ToolCalls is { Count: > 0 })
+            {
+                var callsArray = new JsonArray();
+                foreach (ToolCallInfo call in message.ToolCalls)
+                {
+                    callsArray.Add(new JsonObject
+                    {
+                        ["id"] = call.Id ?? string.Empty,
+                        ["type"] = string.IsNullOrWhiteSpace(call.Type) ? "function" : call.Type,
+                        ["function"] = new JsonObject
+                        {
+                            ["name"] = call.Function?.Name ?? string.Empty,
+                            ["arguments"] = call.Function?.Arguments ?? string.Empty
+                        }
+                    });
+                }
+                messageObject["tool_calls"] = callsArray;
+            }
+
+            if (!string.IsNullOrEmpty(message.ToolCallId))
+            {
+                messageObject["tool_call_id"] = message.ToolCallId;
+            }
+
+            messageArray.Add(messageObject);
         }
 
         root["messages"] = messageArray;
         root["stream"] = initialStreamOverride ?? profile.StreamEnabled;
+
+        if (tools is { Count: > 0 })
+        {
+            var toolsArray = new JsonArray();
+            foreach (ChatToolDefinition tool in tools)
+            {
+                toolsArray.Add(tool.ToToolNode());
+            }
+            root["tools"] = toolsArray;
+        }
 
         foreach (ProfileParameter parameter in profile.EnabledParameters ?? new List<ProfileParameter>())
         {
@@ -230,7 +279,8 @@ public sealed class ChatClient : IChatClient, IDisposable
         IReadOnlyList<ChatMessage> messages,
         Action<string>? onDelta,
         bool? initialStreamOverride,
-        CancellationToken userToken)
+        CancellationToken userToken,
+        IReadOnlyList<ChatToolDefinition>? tools)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -239,6 +289,7 @@ public sealed class ChatClient : IChatClient, IDisposable
         bool finalStream = initialStreamOverride ?? profile.StreamEnabled;
         var contentBuilder = new StringBuilder();
         int? promptTokens = null;
+        int? completionTokens = null;
 
         try
         {
@@ -247,9 +298,10 @@ public sealed class ChatClient : IChatClient, IDisposable
                 return BuildCancelledResult(finalStream, contentBuilder.ToString(), promptTokens);
             }
 
-            string jsonBody = BuildRequestJson(profile, messages, initialStreamOverride, out url, out finalStream);
+            string jsonBody = BuildRequestJson(profile, messages, initialStreamOverride, out url, out finalStream, tools);
             TimeSpan idleTimeout = TimeSpan.FromSeconds(profile.IdleTimeoutSeconds);
             HttpClient httpClient = GetOrCreateHttpClient(string.IsNullOrWhiteSpace(profile.ProxyUrl) ? null : profile.ProxyUrl.Trim());
+            using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(userToken);
 
             using var request = new HttpRequestMessage(HttpMethod.Post, url)
             {
@@ -257,7 +309,7 @@ public sealed class ChatClient : IChatClient, IDisposable
             };
             ApplyHeaders(request, profile);
 
-            _logger?.Log(AppLogLevel.Info, $"LLM 请求开始：{url}（stream={finalStream}，空闲超时 {profile.IdleTimeoutSeconds}s）");
+            _logger?.Log(AppLogLevel.Info, $"LLM 请求开始：{url}（stream={finalStream}，空闲超时 {profile.IdleTimeoutSeconds}s，tools={(tools?.Count ?? 0)}）");
 
             HttpResponseMessage response;
             using (var headerTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(userToken))
@@ -290,15 +342,23 @@ public sealed class ChatClient : IChatClient, IDisposable
                     await ThrowForNonSuccessAsync(response, profile, idleTimeout, userToken, contentBuilder, promptTokens).ConfigureAwait(false);
                 }
 
-                await using Stream bodyStream = await response.Content.ReadAsStreamAsync(userToken).ConfigureAwait(false);
+                await using Stream bodyStream = await response.Content.ReadAsStreamAsync(requestCts.Token).ConfigureAwait(false);
                 if (!finalStream)
                 {
-                    ChatResult nonStream = await ReadNonStreamingAsync(bodyStream, statusCode, profile, idleTimeout, contentBuilder, promptTokens, userToken).ConfigureAwait(false);
-                    return nonStream;
+                    return await ReadNonStreamingAsync(bodyStream, statusCode, profile, idleTimeout, contentBuilder, promptTokens, completionTokens, userToken).ConfigureAwait(false);
                 }
 
-                ChatResult streamResult = await ReadStreamingAsync(bodyStream, profile, idleTimeout, onDelta, contentBuilder, userToken).ConfigureAwait(false);
-                return streamResult;
+                return await ReadStreamingAsync(
+                    bodyStream,
+                    profile,
+                    idleTimeout,
+                    onDelta,
+                    contentBuilder,
+                    userToken,
+                    () =>
+                    {
+                        try { requestCts.Cancel(); } catch (ObjectDisposedException) { }
+                    }).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (userToken.IsCancellationRequested && IsCancellationLike(ex))
@@ -324,6 +384,7 @@ public sealed class ChatClient : IChatClient, IDisposable
         TimeSpan idleTimeout,
         StringBuilder contentBuilder,
         int? promptTokens,
+        int? completionTokens,
         CancellationToken userToken)
     {
         byte[] bodyBytes = await ReadAllBytesWithIdleTimeoutAsync(bodyStream, idleTimeout, userToken).ConfigureAwait(false);
@@ -354,17 +415,32 @@ public sealed class ChatClient : IChatClient, IDisposable
         }
 
         string text = ExtractContentString(message["content"]) ?? string.Empty;
-        int? tokens = ExtractPromptTokens(root["usage"]) ?? promptTokens;
+        int? tokens = ExtractUsageTokens(root["usage"], "prompt_tokens") ?? promptTokens;
+        int? outTokens = ExtractUsageTokens(root["usage"], "completion_tokens") ?? completionTokens;
         string? finishReason = ReadStringOrNull(firstChoice["finish_reason"]);
+        List<ToolCallInfo> toolCalls = ReadToolCallsFromArray(message["tool_calls"]);
+        if (toolCalls.Any(t => t.Function.Arguments.Length > MaxToolArgumentsChars))
+        {
+            throw new ChatClientException(ChatErrorKind.ProtocolError, "本次工具参数输出异常已中止", statusCode: statusCode)
+            {
+                IsToolArgumentOverflow = true,
+                EffectiveStream = false
+            };
+        }
+
         return new ChatResult
         {
             Content = text,
             CompletionState = ChatCompletionState.Completed,
             IsStream = false,
             PromptTokens = tokens,
-            FinishReason = finishReason
+            CompletionTokens = outTokens,
+            FinishReason = finishReason,
+            ToolCalls = toolCalls
         };
     }
+
+    internal const int MaxToolArgumentsChars = 30000;
 
     private async Task<ChatResult> ReadStreamingAsync(
         Stream bodyStream,
@@ -372,87 +448,139 @@ public sealed class ChatClient : IChatClient, IDisposable
         TimeSpan idleTimeout,
         Action<string>? onDelta,
         StringBuilder contentBuilder,
-        CancellationToken userToken)
+        CancellationToken userToken,
+        Action cancelStreamForOverflow)
     {
         var parser = new SseIncrementalParser();
         Decoder decoder = Encoding.UTF8.GetDecoder();
         byte[] buffer = new byte[16384];
         char[] charBuffer = new char[Encoding.UTF8.GetMaxCharCount(buffer.Length) + 1];
+        var toolBuffers = new SortedDictionary<int, ToolCallAccumulator>();
         int? promptTokens = null;
+        int? completionTokens = null;
         string? finishReason = null;
         bool done = false;
+        bool overflowCancelled = false;
 
-        while (!done)
+        try
         {
-            int read = await ReadChunkWithIdleTimeoutAsync(bodyStream, buffer, idleTimeout, userToken).ConfigureAwait(false);
-            bool isFinal = read == 0;
-            int charCount;
-            if (read > 0)
+            while (!done)
             {
-                charCount = decoder.GetChars(buffer, 0, read, charBuffer, 0, flush: false);
-            }
-            else
-            {
-                charCount = decoder.GetChars(Array.Empty<byte>(), 0, 0, charBuffer, 0, flush: true);
-            }
-
-            List<string> events = parser.Append(new string(charBuffer, 0, charCount), isFinal);
-            foreach (string data in events)
-            {
-                if (data.Trim() == "[DONE]")
+                int read = await ReadChunkWithIdleTimeoutAsync(bodyStream, buffer, idleTimeout, userToken).ConfigureAwait(false);
+                bool isFinal = read == 0;
+                int charCount;
+                if (read > 0)
                 {
-                    done = true;
-                    break;
+                    charCount = decoder.GetChars(buffer, 0, read, charBuffer, 0, flush: false);
+                }
+                else
+                {
+                    charCount = decoder.GetChars(Array.Empty<byte>(), 0, 0, charBuffer, 0, flush: true);
                 }
 
-                JsonNode? node;
-                try
+                List<string> events = parser.Append(new string(charBuffer, 0, charCount), isFinal);
+                foreach (string data in events)
                 {
-                    node = JsonNode.Parse(data);
-                }
-                catch (JsonException ex)
-                {
-                    throw new ChatClientException(ChatErrorKind.ProtocolError, $"SSE data 不是合法 JSON：{ex.Message}", partialContent: contentBuilder.ToString(), innerException: ex);
-                }
-
-                if (node is not JsonObject chunk)
-                {
-                    throw new ChatClientException(ChatErrorKind.ProtocolError, "SSE data 的 JSON 根节点不是对象。", partialContent: contentBuilder.ToString());
-                }
-
-                promptTokens = ExtractPromptTokens(chunk["usage"]) ?? promptTokens;
-                if (chunk["choices"] is JsonArray choices)
-                {
-                    foreach (JsonNode? choiceNode in choices)
+                    if (data.Trim() == "[DONE]")
                     {
-                        if (choiceNode is not JsonObject choice)
-                        {
-                            continue;
-                        }
+                        done = true;
+                        break;
+                    }
 
-                        string? fr = ReadStringOrNull(choice["finish_reason"]);
-                        if (!string.IsNullOrEmpty(fr))
-                        {
-                            finishReason = fr;
-                        }
+                    JsonNode? node;
+                    try
+                    {
+                        node = JsonNode.Parse(data);
+                    }
+                    catch (JsonException ex)
+                    {
+                        throw new ChatClientException(ChatErrorKind.ProtocolError, $"SSE data 不是合法 JSON：{ex.Message}", partialContent: contentBuilder.ToString(), innerException: ex);
+                    }
 
-                        if (choice["delta"] is JsonObject delta)
+                    if (node is not JsonObject chunk)
+                    {
+                        throw new ChatClientException(ChatErrorKind.ProtocolError, "SSE data 的 JSON 根节点不是对象。", partialContent: contentBuilder.ToString());
+                    }
+
+                    promptTokens = ExtractUsageTokens(chunk["usage"], "prompt_tokens") ?? promptTokens;
+                    completionTokens = ExtractUsageTokens(chunk["usage"], "completion_tokens") ?? completionTokens;
+                    if (chunk["choices"] is JsonArray choices)
+                    {
+                        foreach (JsonNode? choiceNode in choices)
                         {
-                            string? piece = ExtractContentString(delta["content"]);
-                            if (!string.IsNullOrEmpty(piece))
+                            if (choiceNode is not JsonObject choice)
                             {
-                                contentBuilder.Append(piece);
-                                onDelta?.Invoke(piece);
+                                continue;
+                            }
+
+                            string? fr = ReadStringOrNull(choice["finish_reason"]);
+                            if (!string.IsNullOrEmpty(fr))
+                            {
+                                finishReason = fr;
+                            }
+
+                            if (choice["delta"] is JsonObject delta)
+                            {
+                                string? piece = ExtractContentString(delta["content"]);
+                                if (!string.IsNullOrEmpty(piece))
+                                {
+                                    contentBuilder.Append(piece);
+                                    onDelta?.Invoke(piece);
+                                }
+
+                                if (delta["tool_calls"] is JsonArray deltaCalls)
+                                {
+                                    foreach (JsonNode? callNode in deltaCalls)
+                                    {
+                                        if (callNode is not JsonObject callObject)
+                                        {
+                                            continue;
+                                        }
+
+                                        int toolIndex = ReadToolCallIndex(callObject["index"]);
+                                        if (!toolBuffers.TryGetValue(toolIndex, out ToolCallAccumulator? acc))
+                                        {
+                                            acc = new ToolCallAccumulator();
+                                            toolBuffers[toolIndex] = acc;
+                                        }
+
+                                        acc.Append(callObject);
+                                        if (acc.Arguments.Length > MaxToolArgumentsChars || acc.HasSevereRepetition())
+                                        {
+                                            overflowCancelled = true;
+                                            cancelStreamForOverflow();
+                                            throw new ChatClientException(ChatErrorKind.ProtocolError, "本次工具参数输出异常已中止")
+                                            {
+                                                IsToolArgumentOverflow = true,
+                                                EffectiveStream = true
+                                            };
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (isFinal)
-            {
-                break;
+                if (isFinal)
+                {
+                    break;
+                }
             }
+        }
+        catch (OperationCanceledException) when (overflowCancelled)
+        {
+            throw new ChatClientException(ChatErrorKind.ProtocolError, "本次工具参数输出异常已中止")
+            {
+                IsToolArgumentOverflow = true,
+                EffectiveStream = true
+            };
+        }
+
+        var toolCalls = new List<ToolCallInfo>();
+        foreach (KeyValuePair<int, ToolCallAccumulator> pair in toolBuffers)
+        {
+            toolCalls.Add(pair.Value.Build());
         }
 
         return new ChatResult
@@ -461,8 +589,113 @@ public sealed class ChatClient : IChatClient, IDisposable
             CompletionState = ChatCompletionState.Completed,
             IsStream = true,
             PromptTokens = promptTokens,
-            FinishReason = finishReason
+            CompletionTokens = completionTokens,
+            FinishReason = finishReason,
+            ToolCalls = toolCalls
         };
+    }
+
+    private static int ReadToolCallIndex(JsonNode? node)
+    {
+        if (node is JsonValue value)
+        {
+            if (value.TryGetValue<int>(out int index)) return Math.Max(0, index);
+            if (value.TryGetValue<long>(out long longIndex)) return (int)Math.Clamp(longIndex, 0, int.MaxValue);
+        }
+        return 0;
+    }
+
+    private static List<ToolCallInfo> ReadToolCallsFromArray(JsonNode? node)
+    {
+        var result = new List<ToolCallInfo>();
+        if (node is not JsonArray array) return result;
+        foreach (JsonNode? item in array)
+        {
+            if (item is not JsonObject obj) continue;
+            string arguments = ExtractContentString(obj["function"]?["arguments"])
+                ?? obj["function"]?["arguments"]?.ToJsonString()
+                ?? string.Empty;
+            result.Add(new ToolCallInfo
+            {
+                Id = ReadStringOrNull(obj["id"]) ?? string.Empty,
+                Type = ReadStringOrNull(obj["type"]) ?? "function",
+                Function = new ToolCallFunction
+                {
+                    Name = ReadStringOrNull(obj["function"]?["name"]) ?? string.Empty,
+                    Arguments = arguments
+                }
+            });
+        }
+        return result;
+    }
+
+    private sealed class ToolCallAccumulator
+    {
+        private readonly StringBuilder _id = new();
+        private readonly StringBuilder _type = new();
+        private readonly StringBuilder _name = new();
+        private readonly StringBuilder _arguments = new();
+
+        public StringBuilder Arguments => _arguments;
+
+        public void Append(JsonObject obj)
+        {
+            AppendIfPresent(_id, obj["id"]);
+            AppendIfPresent(_type, obj["type"]);
+            if (obj["function"] is JsonObject fn)
+            {
+                AppendIfPresent(_name, fn["name"]);
+                AppendIfPresent(_arguments, fn["arguments"]);
+            }
+        }
+
+        public ToolCallInfo Build() => new()
+        {
+            Id = _id.ToString(),
+            Type = _type.Length > 0 ? _type.ToString() : "function",
+            Function = new ToolCallFunction
+            {
+                Name = _name.ToString(),
+                Arguments = _arguments.ToString()
+            }
+        };
+
+        public bool HasSevereRepetition()
+        {
+            string text = _arguments.ToString();
+            if (text.Length < 128) return false;
+            for (int unitLength = 8; unitLength <= 128; unitLength += 4)
+            {
+                if (text.Length < unitLength * 16) continue;
+                int start = text.Length - unitLength;
+                var distinct = new HashSet<char>();
+                for (int k = start; k < start + unitLength; k++) distinct.Add(text[k]);
+                if (distinct.Count < 3) continue;
+
+                bool repeated = true;
+                for (int r = 1; r < 16; r++)
+                {
+                    if (string.CompareOrdinal(text, start, text, start - r * unitLength, unitLength) != 0)
+                    {
+                        repeated = false;
+                        break;
+                    }
+                }
+
+                if (repeated) return true;
+            }
+
+            return false;
+        }
+
+        private static void AppendIfPresent(StringBuilder builder, JsonNode? node)
+        {
+            string? value = ExtractContentString(node);
+            if (!string.IsNullOrEmpty(value))
+            {
+                builder.Append(value);
+            }
+        }
     }
 
     private async Task ThrowForNonSuccessAsync(
@@ -702,8 +935,11 @@ public sealed class ChatClient : IChatClient, IDisposable
     }
 
     private static int? ExtractPromptTokens(JsonNode? usageNode)
+        => ExtractUsageTokens(usageNode, "prompt_tokens");
+
+    private static int? ExtractUsageTokens(JsonNode? usageNode, string propertyName)
     {
-        if (usageNode is JsonObject usage && usage["prompt_tokens"] is JsonValue value)
+        if (usageNode is JsonObject usage && usage[propertyName] is JsonValue value)
         {
             if (value.TryGetValue<int>(out int intTokens))
             {

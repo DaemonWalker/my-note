@@ -84,7 +84,7 @@ public sealed class FakeSemanticSearchService : ISemanticSearchService
 
 public sealed class FakeChatClient : IChatClient
 {
-    public sealed record Request(ModelProfile Profile, IReadOnlyList<ChatMessage> Messages);
+    public sealed record Request(ModelProfile Profile, IReadOnlyList<ChatMessage> Messages, IReadOnlyList<ChatToolDefinition>? Tools = null);
 
     private readonly List<Request> _requests = new();
     public IReadOnlyList<Request> Requests { get { lock (_requests) { return _requests.ToList(); } } }
@@ -92,12 +92,12 @@ public sealed class FakeChatClient : IChatClient
 
     public Func<int, ModelProfile, IReadOnlyList<ChatMessage>, Action<string>?, CancellationToken, Task<ChatResult>>? Handler { get; set; }
 
-    public Task<ChatResult> SendAsync(ModelProfile profile, IReadOnlyList<ChatMessage> messages, Action<string>? onDelta = null, CancellationToken cancellationToken = default)
+    public Task<ChatResult> SendAsync(ModelProfile profile, IReadOnlyList<ChatMessage> messages, Action<string>? onDelta = null, CancellationToken cancellationToken = default, IReadOnlyList<ChatToolDefinition>? tools = null)
     {
         int index;
         lock (_requests)
         {
-            _requests.Add(new Request(profile.DeepClone(), messages.ToList()));
+            _requests.Add(new Request(profile.DeepClone(), messages.ToList(), tools?.ToList()));
             index = _requests.Count - 1;
         }
 
@@ -228,8 +228,8 @@ public sealed class M5TestContext : IDisposable
     public QaChatViewModel NewQaVm(ChatDatabaseStore? store = null, ModelProfileManager? pm = null) =>
         new(Workspace, store ?? Store, Search, Chat, pm ?? ProfileManager, SettingsStore, Clipboard, NullAppLogger.Instance, Paths, Dialogs);
 
-    public ExpansionChatViewModel NewExpansionVm(ChatDatabaseStore? store = null) =>
-        new(Workspace, store ?? Store, Search, Chat, ProfileManager, SettingsStore, Clipboard, NullAppLogger.Instance, Paths, Dialogs);
+    public ExpansionChatViewModel NewExpansionVm(ChatDatabaseStore? store = null, IChatClient? chatClient = null) =>
+        new(Workspace, store ?? Store, Search, chatClient ?? Chat, ProfileManager, SettingsStore, Clipboard, NullAppLogger.Instance, Paths, Dialogs);
 
     public async Task<string> WriteNoteOnDiskAsync(string fileName, string text)
     {

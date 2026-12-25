@@ -1,4 +1,9 @@
 using System.Collections.ObjectModel;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MyNote.Infrastructure;
@@ -11,7 +16,18 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 {
     public const string NewChatConfirmMessage = "开始新对话将清空当前扩写会话，是否继续？";
     public const string QuoteSelectionDisabledHint = "引用选区用于发起新扩写，请先点击顶部‘新对话’";
+    public const string BudgetStopNotice = "已达本轮工具/输出预算上限，已停止自动继续；你可以继续发消息接手";
+    public const string RerunNoRollbackNotice = "重跑不会撤销此前已写入的文档修改，如需回滚请先点对应回执的「撤销本次修改」。";
+    public const string ToolArgumentOverflowNotice = "本次工具参数输出异常已中止";
 
+    private static readonly JsonSerializerOptions ToolJsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private readonly ExpansionEditExecutor _editExecutor;
+    private readonly Dictionary<string, ChatMessageData> _deferredToolResultsByCallId = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _liveUndoableToolMessageIds = new(StringComparer.Ordinal);
     private string? _openedHistoryId;
 
     public ExpansionChatViewModel(
@@ -29,6 +45,9 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
     {
         HistoryItems = new ObservableCollection<ExpansionHistoryItemViewModel>();
         HistoryItems.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasHistoryRecords));
+        PromptSuggestions = new ObservableCollection<PromptSuggestionItemViewModel>();
+        _editExecutor = new ExpansionEditExecutor(workspace, Paths, logger);
+        RefreshPromptSuggestions(ExpansionModes.Auto);
     }
 
     public override string SessionId => ChatSessionIds.Expansion;
@@ -39,7 +58,26 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 
     public ObservableCollection<ExpansionHistoryItemViewModel> HistoryItems { get; }
 
+    public ObservableCollection<PromptSuggestionItemViewModel> PromptSuggestions { get; }
+
+    [ObservableProperty]
+    private int _selectedModeIndex;
+
+    public IReadOnlyList<string> ModeOptions => ExpansionModes.DisplayNames;
+    public string CurrentModeLabel => ExpansionModes.GetDisplayName(Session.ExpansionMode);
+    public string CurrentModeKey => ExpansionModes.Normalize(Session.ExpansionMode);
+
     public bool HasHistoryRecords => HistoryItems.Count > 0;
+
+    [ObservableProperty]
+    private string _rerunNoticeText = string.Empty;
+
+    public bool HasRerunNotice => !string.IsNullOrEmpty(RerunNoticeText);
+
+    partial void OnRerunNoticeTextChanged(string value) => OnPropertyChanged(nameof(HasRerunNotice));
+
+    public AskUserCardViewModel? PendingAskUserCard
+        => Messages.Select(m => m.AskUserCard).FirstOrDefault(c => c is { IsInteractive: true });
 
     [ObservableProperty]
     private bool _referenceNotesEnabled = true;
@@ -98,6 +136,47 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 
     partial void OnHasDraftQuoteCardChanged(bool value) => OnPropertyChanged(nameof(CanQuoteSelection));
 
+    partial void OnSelectedModeIndexChanged(int value)
+    {
+        if (value < 0 || value >= ExpansionModes.Keys.Count)
+        {
+            return;
+        }
+
+        string mode = ExpansionModes.FromIndex(value);
+        RefreshPromptSuggestions(mode);
+        Session.ExpansionMode = mode;
+        OnPropertyChanged(nameof(CurrentModeLabel));
+        OnPropertyChanged(nameof(CurrentModeKey));
+        if (!LoadingState)
+        {
+            _ = PersistSessionAsync();
+            if (HasHistory)
+            {
+                NoticeText = $"已切换为「{ExpansionModes.GetDisplayName(mode)}」模式，后续追问生效；点击“重做首轮”可按此模式重新生成首轮。";
+            }
+        }
+    }
+
+    private void RefreshPromptSuggestions(string mode)
+    {
+        PromptSuggestions.Clear();
+        foreach ((string label, string prompt) in ExpansionModes.GetPromptSuggestionItems(mode))
+        {
+            PromptSuggestions.Add(new PromptSuggestionItemViewModel(label, prompt, text => ApplyPromptSuggestion(text)));
+        }
+    }
+
+    private void SyncModeFromSessionOnUi()
+    {
+        string mode = ExpansionModes.Normalize(Session.ExpansionMode);
+        Session.ExpansionMode = mode;
+        SelectedModeIndex = ExpansionModes.GetIndex(mode);
+        RefreshPromptSuggestions(mode);
+        OnPropertyChanged(nameof(CurrentModeLabel));
+        OnPropertyChanged(nameof(CurrentModeKey));
+    }
+
     protected override void NotifyPanelSpecificState()
     {
         OnPropertyChanged(nameof(HasHistory));
@@ -105,6 +184,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         OnPropertyChanged(nameof(ShowQuoteDisabledHint));
         OnPropertyChanged(nameof(SessionHasSourceSelection));
         OnPropertyChanged(nameof(SourceSummaryLabel));
+        OnPropertyChanged(nameof(PendingAskUserCard));
         if (!LoadingState)
         {
             QuoteCurrentSelectionCommand.NotifyCanExecuteChanged();
@@ -117,6 +197,8 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
     {
         SendExpansionCommand.NotifyCanExecuteChanged();
         NewConversationCommand.NotifyCanExecuteChanged();
+        ApplyPromptSuggestionCommand.NotifyCanExecuteChanged();
+        ReapplyModeToFirstTurnCommand.NotifyCanExecuteChanged();
         QuoteCurrentSelectionCommand.NotifyCanExecuteChanged();
         RequoteSelectionCommand.NotifyCanExecuteChanged();
         ClearDraftQuoteCommand.NotifyCanExecuteChanged();
@@ -131,12 +213,50 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             try
             {
                 ReferenceNotesEnabled = Session.ReferenceNotesEnabled;
+                SyncModeFromSessionOnUi();
             }
             finally
             {
                 LoadingState = false;
             }
         });
+        await EnsureRestoredToolHistoryCleanAsync();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanInteract))]
+    public void ApplyPromptSuggestion(string? suggestion)
+    {
+        if (string.IsNullOrWhiteSpace(suggestion))
+        {
+            return;
+        }
+
+        string text = suggestion.Trim();
+        if (string.IsNullOrWhiteSpace(InputPrompt))
+        {
+            InputPrompt = text;
+        }
+        else if (!InputPrompt.Contains(text, StringComparison.Ordinal))
+        {
+            InputPrompt = InputPrompt.TrimEnd() + "\n" + text;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanInteract))]
+    public async Task ReapplyModeToFirstTurnAsync()
+    {
+        if (IsGenerating)
+        {
+            return;
+        }
+
+        ChatMessageItemViewModel? firstUser = Messages.FirstOrDefault(m => m.IsUser);
+        if (firstUser == null)
+        {
+            return;
+        }
+
+        await ConfirmEditAsync(firstUser, firstUser.Model.Content);
     }
 
     public override async Task ConfirmEditAsync(ChatMessageItemViewModel item, string? newText)
@@ -173,6 +293,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 
         ErrorText = string.Empty;
         NoticeText = string.Empty;
+        RerunNoticeText = RerunNoRollbackNotice;
 
         // Pre-compute rollback base from current surviving turns before mutating accumulated references.
         List<ReferenceSnapshot>? rolledBackBase = null;
@@ -234,7 +355,14 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
                 item.IsEditing = false;
             });
 
-            await RemoveMessagesOnUiAsync(m => m.Sequence > target.Sequence);
+            await WorkspaceViewModel.RunOnUiAsync(() =>
+            {
+                List<ChatMessageData> kept = ToolCallHistorySanitizer.TruncateSessionAfterSequencePreservingPairs(Session.Messages, target.Sequence);
+                Session.Messages.Clear();
+                Session.Messages.AddRange(kept);
+                RebuildMessageItemsOnUi();
+            });
+            _deferredToolResultsByCallId.Clear();
             await PersistSessionAsync();
 
             if (isFirst)
@@ -257,9 +385,8 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             }
 
             List<ReferenceSnapshot> effective = Session.AccumulatedReferences.Select(r => r.Clone()).ToList();
-            string systemPrompt = ChatPromptBuilder.BuildSystemPrompt(isExpansion: true, effective);
-            List<ChatMessage> messages = ChatPromptBuilder.BuildChatMessages(Session, effective, systemPrompt);
-            await RunAssistantGenerationAsync(profile, messages, effective, token);
+            string systemPrompt = BuildExpansionSystemPrompt(effective);
+            await RunAgentLoopAsync(profile, systemPrompt, effective, token);
         });
     }
 
@@ -272,6 +399,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 
         ErrorText = string.Empty;
         NoticeText = string.Empty;
+        RerunNoticeText = string.Empty;
 
         bool hasHistory = Session.Messages.Count > 0;
         bool hasCard = HasDraftQuoteCard && !string.IsNullOrEmpty(DraftQuotedText);
@@ -362,6 +490,12 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             AddedReferenceIds = new List<string>()
         };
         InputPrompt = string.Empty;
+        if (PendingAskUserCard != null)
+        {
+            await SkipPendingAskUserCardOnUiAsync();
+            followUp.Sequence = NextSequence();
+        }
+
         await AddUserMessageOnUiAsync(followUp);
         await StartExclusiveTurnAsync(ct => RunExpansionFollowUpAsync(profile, followUp, ct));
     }
@@ -393,9 +527,8 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 
         await PersistSessionAsync();
         List<ReferenceSnapshot> effective = Session.AccumulatedReferences.Select(r => r.Clone()).ToList();
-        string systemPrompt = ChatPromptBuilder.BuildSystemPrompt(isExpansion: true, effective);
-        List<ChatMessage> messages = ChatPromptBuilder.BuildChatMessages(Session, effective, systemPrompt);
-        await RunAssistantGenerationAsync(profile, messages, effective, token);
+        string systemPrompt = BuildExpansionSystemPrompt(effective);
+        await RunAgentLoopAsync(profile, systemPrompt, effective, token);
     }
 
     private async Task RunExpansionFollowUpAsync(ModelProfile profile, ChatMessageData followUp, CancellationToken token)
@@ -404,9 +537,8 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         await PersistSessionAsync();
 
         List<ReferenceSnapshot> effective = Session.AccumulatedReferences.Select(r => r.Clone()).ToList();
-        string systemPrompt = ChatPromptBuilder.BuildSystemPrompt(isExpansion: true, effective);
-        List<ChatMessage> messages = ChatPromptBuilder.BuildChatMessages(Session, effective, systemPrompt);
-        await RunAssistantGenerationAsync(profile, messages, effective, token);
+        string systemPrompt = BuildExpansionSystemPrompt(effective);
+        await RunAgentLoopAsync(profile, systemPrompt, effective, token);
     }
 
     private async Task AppendFollowUpReferencesAsync(ChatMessageData followUp, CancellationToken token)
@@ -613,6 +745,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
                 try
                 {
                     ReferenceNotesEnabled = Session.ReferenceNotesEnabled;
+                    SyncModeFromSessionOnUi();
                 }
                 finally
                 {
@@ -622,7 +755,9 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
                 InputPrompt = string.Empty;
                 ClearDraftQuoteState();
                 ErrorText = string.Empty;
-                NoticeText = "已打开历史扩写记录，可继续追问或插入编辑器。";
+                RerunNoticeText = string.Empty;
+                _deferredToolResultsByCallId.Clear();
+                NoticeText = "已打开历史扩写记录，可继续追问；修改笔记由模型通过工具完成。";
                 IsHistoryOpen = false;
                 RebuildMessageItemsOnUi();
             });
@@ -741,6 +876,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             try
             {
                 ReferenceNotesEnabled = true;
+                SyncModeFromSessionOnUi();
             }
             finally
             {
@@ -750,6 +886,8 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             InputPrompt = string.Empty;
             ClearDraftQuoteState();
             ErrorText = string.Empty;
+            RerunNoticeText = string.Empty;
+            _deferredToolResultsByCallId.Clear();
             NoticeText = "已开始新的扩写会话。";
             RebuildMessageItemsOnUi();
         });
@@ -757,129 +895,4 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         NotifyPanelSpecificState();
     }
 
-    public override bool CanReplace(ChatMessageItemViewModel item)
-        => item.IsAssistant && Session.HasSourceSelection;
-
-    public override async Task InsertToCursorAsync(ChatMessageItemViewModel item)
-    {
-        if (item == null || !item.IsAssistant)
-        {
-            return;
-        }
-
-        string content = item.Model.Content ?? string.Empty;
-
-        if (Session.HasSourceSelection)
-        {
-            string? sourceAbs = Session.ResolveSourceNotePath(Paths?.NotesDirectory ?? string.Empty);
-            bool sourceOpen = sourceAbs != null && Workspace.Tabs.Any(t => NotePathUtility.IsPathEqual(t.FilePath, sourceAbs));
-            if (!sourceOpen)
-            {
-                NoticeText = "原引用笔记的标签页已关闭，已中止插入，未修改任何笔记。";
-                return;
-            }
-        }
-
-        EditorTabViewModel? target = Workspace.GetFormattingTargetTab();
-        if (target == null || !Workspace.Tabs.Contains(target))
-        {
-            NoticeText = "当前没有打开的笔记编辑器，已中止插入。";
-            return;
-        }
-
-        await WorkspaceViewModel.RunOnUiAsync(() =>
-        {
-            target.SyncSelectionFromView();
-            int caret = target.SelectionStart;
-            var doc = target.Document;
-            doc.UndoStack.StartUndoGroup();
-            try
-            {
-                doc.Replace(caret, 0, content);
-            }
-            finally
-            {
-                doc.UndoStack.EndUndoGroup();
-            }
-
-            target.SyncSelection(caret + content.Length, 0);
-            target.SelectRangeAndFocus(caret + content.Length, 0);
-        });
-
-        NoticeText = "已插入到最近激活编辑器光标位置（未保存，可按 Ctrl+Z 撤销）。";
-    }
-
-    public override async Task ReplaceSelectedSourceAsync(ChatMessageItemViewModel item)
-    {
-        if (item == null || !item.IsAssistant)
-        {
-            return;
-        }
-
-        if (!Session.HasSourceSelection)
-        {
-            NoticeText = "纯输入来源不支持替换选中内容：需引用选区才能替换原始选区。";
-            return;
-        }
-
-        if (Paths == null)
-        {
-            ErrorText = "笔记根目录未配置，无法定位原选区。";
-            return;
-        }
-
-        string? sourceAbs = Session.ResolveSourceNotePath(Paths.NotesDirectory);
-        EditorTabViewModel? sourceTab = sourceAbs == null
-            ? null
-            : Workspace.Tabs.FirstOrDefault(t => NotePathUtility.IsPathEqual(t.FilePath, sourceAbs));
-        if (sourceTab == null)
-        {
-            NoticeText = "原引用笔记的标签页已关闭，已中止替换，未修改任何笔记。";
-            return;
-        }
-
-        string content = item.Model.Content ?? string.Empty;
-        bool replaced = false;
-        string? failureReason = null;
-
-        await WorkspaceViewModel.RunOnUiAsync(() =>
-        {
-            string docText = sourceTab.Document.Text;
-            int start = Session.SourceStartOffset ?? -1;
-            int end = Session.SourceEndOffset ?? -1;
-            string snapshot = Session.SourceTextSnapshot ?? string.Empty;
-
-            if (start < 0 || end < start || end > docText.Length)
-            {
-                failureReason = "原选区偏移范围越界（文档已变化），已中止替换。";
-                return;
-            }
-
-            string currentSlice = docText.Substring(start, end - start);
-            if (!string.Equals(currentSlice, snapshot, StringComparison.Ordinal))
-            {
-                failureReason = "原选区当前文本与原始快照不一致，已中止替换，未强行覆盖。";
-                return;
-            }
-
-            var doc = sourceTab.Document;
-            doc.UndoStack.StartUndoGroup();
-            try
-            {
-                doc.Replace(start, end - start, content);
-            }
-            finally
-            {
-                doc.UndoStack.EndUndoGroup();
-            }
-
-            sourceTab.SyncSelection(start + content.Length, 0);
-            sourceTab.SelectRangeAndFocus(start + content.Length, 0);
-            replaced = true;
-        });
-
-        NoticeText = replaced
-            ? "已替换原引用选区（未保存，可按 Ctrl+Z 一步撤销）。"
-            : failureReason ?? "替换已中止。";
-    }
 }

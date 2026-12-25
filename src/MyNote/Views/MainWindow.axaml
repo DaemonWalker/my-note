@@ -770,11 +770,22 @@
                             <Grid RowDefinitions="Auto,*,Auto" Height="{Binding #LeftPanelsHost.Bounds.Height}">
                                 <Border Grid.Row="0" Padding="12,8,12,8" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1"
                                         IsVisible="{Binding !ExpansionChat.IsHistoryOpen}">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
                                         <CheckBox Grid.Column="0" Content="参考本地笔记" IsChecked="{Binding ExpansionChat.ReferenceNotesEnabled, Mode=TwoWay}"
                                                   VerticalAlignment="Center" FontSize="12" x:Name="ReferenceNotesToggle"
                                                   AutomationProperties.AutomationId="ReferenceNotesToggle" />
-                                        <Button Grid.Column="1" x:Name="ExpansionNewChatButton" Classes="icon"
+                                        <Button Grid.Column="1" x:Name="ReapplyModeFirstTurnButton" Classes="icon"
+                                                Width="32" Height="32" MinWidth="32" MinHeight="32" VerticalAlignment="Center"
+                                                Command="{Binding ExpansionChat.ReapplyModeToFirstTurnCommand}"
+                                                IsVisible="{Binding ExpansionChat.HasHistory}"
+                                                IsEnabled="{Binding ExpansionChat.CanInteract}"
+                                                ToolTip.Tip="以当前扩写模式重做首轮（替换后续对话）"
+                                                AutomationProperties.Name="按当前模式重做首轮"
+                                                AutomationProperties.AutomationId="ReapplyModeFirstTurnButton">
+                                            <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.7"
+                                                  StrokeLineCap="Round" StrokeJoin="Round" Data="M4,10 A6,6 0 1,1 6,15 M4,5 V10 H9" />
+                                        </Button>
+                                        <Button Grid.Column="2" x:Name="ExpansionNewChatButton" Classes="icon"
                                                 Command="{Binding ExpansionChat.NewConversationCommand}" IsEnabled="{Binding ExpansionChat.CanInteract}"
                                                 ToolTip.Tip="新对话" AutomationProperties.Name="新对话"
                                                 AutomationProperties.AutomationId="ExpansionNewChatButton">
@@ -807,6 +818,13 @@
                                             <TextBlock x:Name="ExpansionChatNoticeText" Text="{Binding ExpansionChat.NoticeText}" TextWrapping="Wrap"
                                                        FontSize="12" Foreground="{StaticResource AccentBrush}"
                                                        AutomationProperties.AutomationId="ExpansionChatNoticeText" />
+                                        </Border>
+                                        <Border x:Name="ExpansionRerunNoticeBanner" IsVisible="{Binding ExpansionChat.HasRerunNotice}" Background="{StaticResource CardBrush}"
+                                                BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7"
+                                                AutomationProperties.AutomationId="ExpansionRerunNoticeBanner">
+                                            <TextBlock Text="{Binding ExpansionChat.RerunNoticeText}" TextWrapping="Wrap"
+                                                       FontSize="12" Foreground="{StaticResource TextMutedBrush}"
+                                                       AutomationProperties.AutomationId="ExpansionRerunNoticeText" />
                                         </Border>
                                     </StackPanel>
 
@@ -854,7 +872,7 @@
                                                         </Border>
 
                                                         <StackPanel IsVisible="{Binding IsAssistant}" Spacing="6">
-                                                            <Border x:Name="ExpansionAssistantBubbleBorder" Padding="12,10" Background="{StaticResource CardBrush}"
+                                                            <Border x:Name="ExpansionAssistantBubbleBorder" IsVisible="{Binding ShowAssistantTextBubble}" Padding="12,10" Background="{StaticResource CardBrush}"
                                                                     BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="10"
                                                                     AutomationProperties.AutomationId="ExpansionAssistantBubble">
                                                                 <StackPanel Spacing="8">
@@ -865,37 +883,110 @@
                                                                                          AutomationProperties.AutomationId="ExpansionAssistantMessageText" />
                                                                     <TextBlock Text="已停止" FontSize="12" Foreground="{StaticResource DangerBrush}" IsVisible="{Binding IsStopped}"
                                                                                AutomationProperties.AutomationId="ExpansionStoppedBadge" />
-                                                                    <WrapPanel Orientation="Horizontal">
-                                                                        <Button Command="{Binding InsertCommand}" Padding="7,3" MinHeight="28" FontSize="11.5" Margin="0,0,4,4"
-                                                                                ToolTip.Tip="插入到光标后" AutomationProperties.Name="插入到光标后"
-                                                                                AutomationProperties.AutomationId="ExpansionInsertButton">
-                                                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                                                <Path Width="13" Height="13" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.7"
-                                                                                      StrokeLineCap="Round" Data="M7,2 V10 M4,7 H10 M2,12 H12" />
-                                                                                <TextBlock Text="插入" FontSize="11.5" />
-                                                                            </StackPanel>
-                                                                        </Button>
-                                                                        <Button Command="{Binding ReplaceSelectedCommand}" IsEnabled="{Binding CanReplaceSelected}" Padding="7,3" MinHeight="28" FontSize="11.5" Margin="0,0,4,4"
-                                                                                ToolTip.Tip="{Binding ReplaceButtonToolTip}" AutomationProperties.Name="替换选中内容"
-                                                                                AutomationProperties.AutomationId="ExpansionReplaceButton">
-                                                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                                                <Path Width="13" Height="13" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.6"
-                                                                                      StrokeLineCap="Round" StrokeJoin="Round" Data="M2,5 H11 L8.5,2.5 M12,9 H3 L5.5,11.5" />
-                                                                                <TextBlock Text="替换" FontSize="11.5" />
-                                                                            </StackPanel>
-                                                                        </Button>
-                                                                        <Button Command="{Binding CopyCommand}" Padding="7,3" MinHeight="28" FontSize="11.5" Margin="0,0,0,4"
-                                                                                ToolTip.Tip="复制 Markdown" AutomationProperties.Name="复制 Markdown"
-                                                                                AutomationProperties.AutomationId="ExpansionCopyButton">
-                                                                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                                                                <Path Width="13" Height="13" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.5"
-                                                                                      Data="M4,4 H10 V10 H4 Z M7,6 H12 V12 H7" />
-                                                                                <TextBlock Text="复制" FontSize="11.5" />
-                                                                            </StackPanel>
-                                                                        </Button>
-                                                                    </WrapPanel>
                                                                 </StackPanel>
                                                             </Border>
+
+                                                            <Border IsVisible="{Binding HasAskUserCard}" Padding="10,8" Background="{StaticResource CardBrush}"
+                                                                    BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8"
+                                                                    MaxWidth="460" HorizontalAlignment="Stretch"
+                                                                    AutomationProperties.AutomationId="AskUserCard">
+                                                                <StackPanel Spacing="8">
+                                                                    <TextBlock Text="{Binding AskUserCard.StatusText}" FontSize="11.5" Foreground="{StaticResource AccentBrush}" />
+                                                                    <StackPanel IsVisible="{Binding AskUserCard.IsInteractive}" Spacing="8">
+                                                                        <ItemsControl ItemsSource="{Binding AskUserCard.Questions}">
+                                                                            <ItemsControl.ItemTemplate>
+                                                                                <DataTemplate x:DataType="vm:AskUserQuestionViewModel">
+                                                                                    <StackPanel Spacing="4" Margin="0,0,0,4">
+                                                                                        <TextBlock Text="{Binding QuestionText}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                                                                   Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.AutomationId="AskUserQuestionText" />
+                                                                                        <TextBlock Text="{Binding ConstraintHint}" IsVisible="{Binding ConstraintHint, Converter={StaticResource StringNotEmptyConverter}}"
+                                                                                                   FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}" />
+                                                                                        <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding IsSingle}">
+                                                                                            <ItemsControl.ItemTemplate>
+                                                                                                <DataTemplate x:DataType="vm:AskUserOptionViewModel">
+                                                                                                    <StackPanel Spacing="2" Margin="0,2">
+                                                                                                        <RadioButton GroupName="{Binding GroupName}"
+                                                                                                                     IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                                                                     AutomationProperties.Name="{Binding AutomationName}"
+                                                                                                                     AutomationProperties.AutomationId="{Binding AutomationId}">
+                                                                                                            <TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" FontSize="12" />
+                                                                                                        </RadioButton>
+                                                                                                        <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}" FontSize="11"
+                                                                                                                   TextWrapping="Wrap" Margin="22,0,0,0" Foreground="{StaticResource TextMutedBrush}" />
+                                                                                                    </StackPanel>
+                                                                                                </DataTemplate>
+                                                                                            </ItemsControl.ItemTemplate>
+                                                                                        </ItemsControl>
+                                                                                        <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding IsMulti}">
+                                                                                            <ItemsControl.ItemTemplate>
+                                                                                                <DataTemplate x:DataType="vm:AskUserOptionViewModel">
+                                                                                                    <StackPanel Spacing="2" Margin="0,2">
+                                                                                                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                                                                  AutomationProperties.Name="{Binding AutomationName}"
+                                                                                                                  AutomationProperties.AutomationId="{Binding AutomationId}">
+                                                                                                            <TextBlock Text="{Binding DisplayLabel}" TextWrapping="Wrap" FontSize="12" />
+                                                                                                        </CheckBox>
+                                                                                                        <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}" FontSize="11"
+                                                                                                                   TextWrapping="Wrap" Margin="22,0,0,0" Foreground="{StaticResource TextMutedBrush}" />
+                                                                                                    </StackPanel>
+                                                                                                </DataTemplate>
+                                                                                            </ItemsControl.ItemTemplate>
+                                                                                        </ItemsControl>
+                                                                                        <TextBox IsVisible="{Binding ShowCustomInput}" Text="{Binding CustomText, Mode=TwoWay}" AcceptsReturn="True"
+                                                                                                 TextWrapping="Wrap" MaxHeight="96" MinHeight="30" FontSize="12" Padding="6,4"
+                                                                                                 PlaceholderText="{Binding CustomInputPlaceholder}"
+                                                                                                 AutomationProperties.AutomationId="AskUserCustomInputBox" />
+                                                                                        <TextBlock Text="当前选择未满足数量要求，请调整后再提交" IsVisible="{Binding !IsSelectionValid}"
+                                                                                                   FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" />
+                                                                                    </StackPanel>
+                                                                                </DataTemplate>
+                                                                            </ItemsControl.ItemTemplate>
+                                                                        </ItemsControl>
+                                                                        <Button Content="提交" Command="{Binding AskUserCard.SubmitCommand}" Classes="accent"
+                                                                                HorizontalAlignment="Left" Padding="14,4" MinHeight="28" FontSize="12"
+                                                                                AutomationProperties.Name="AskUserSubmitButton"
+                                                                                AutomationProperties.AutomationId="AskUserSubmitButton" />
+                                                                    </StackPanel>
+                                                                    <TextBlock IsVisible="{Binding AskUserCard.IsCollapsed}" Text="{Binding AskUserCard.SummaryText}"
+                                                                               TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextBodyBrush}"
+                                                                               AutomationProperties.AutomationId="AskUserSummaryText" />
+                                                                </StackPanel>
+                                                            </Border>
+
+                                                            <ItemsControl ItemsSource="{Binding ApplyReceipts}" IsVisible="{Binding HasApplyReceipts}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate x:DataType="vm:ApplyReceiptViewModel">
+                                                                        <Border Padding="10,8" Background="{StaticResource CardBrush}"
+                                                                                BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8"
+                                                                                AutomationProperties.AutomationId="ApplyReceiptCard">
+                                                                            <StackPanel Spacing="5">
+                                                                                <TextBlock Text="{Binding Summary}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                                                           Foreground="{StaticResource TextPrimaryBrush}" AutomationProperties.AutomationId="ApplyReceiptSummary" />
+                                                                                <ItemsControl ItemsSource="{Binding StatusLines}">
+                                                                                    <ItemsControl.ItemTemplate>
+                                                                                        <DataTemplate x:DataType="x:String">
+                                                                                            <TextBlock Text="{Binding}" FontSize="11.5" TextWrapping="Wrap" Foreground="{StaticResource TextBodyBrush}" />
+                                                                                        </DataTemplate>
+                                                                                    </ItemsControl.ItemTemplate>
+                                                                                </ItemsControl>
+                                                                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                                                                    <Button Content="查看改动" Command="{Binding ToggleDetailsCommand}" IsVisible="{Binding HasDetails}"
+                                                                                            Background="Transparent" BorderThickness="0" Padding="0" FontSize="12"
+                                                                                            Foreground="{StaticResource AccentBrush}"
+                                                                                            AutomationProperties.Name="查看改动" AutomationProperties.AutomationId="ApplyReceiptViewChangesLink" />
+                                                                                    <Button Content="撤销本次修改" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" IsVisible="{Binding ShowUndoLink}"
+                                                                                            Background="Transparent" BorderThickness="0" Padding="0" FontSize="12"
+                                                                                            Foreground="{StaticResource AccentBrush}" ToolTip.Tip="{Binding UndoToolTip}"
+                                                                                            AutomationProperties.Name="撤销本次修改" AutomationProperties.AutomationId="ApplyReceiptUndoLink" />
+                                                                                </StackPanel>
+                                                                                <TextBlock Text="{Binding DetailsText}" IsVisible="{Binding IsDetailsExpanded}" FontSize="11.5" TextWrapping="Wrap"
+                                                                                           Foreground="{StaticResource TextMutedBrush}" AutomationProperties.AutomationId="ApplyReceiptDetailsText" />
+                                                                            </StackPanel>
+                                                                        </Border>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+
                                                             <StackPanel IsVisible="{Binding HasReferences}" Spacing="4" Margin="2,0,0,0">
                                                                 <TextBlock Text="本轮生效参考（点击定位原文）" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" Margin="2,0,0,2" />
                                                                 <ItemsControl ItemsSource="{Binding References}">
@@ -992,40 +1083,79 @@
 
                                 <Border Grid.Row="2" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0"
                                         IsVisible="{Binding !ExpansionChat.IsHistoryOpen}">
-                                    <StackPanel Margin="12,8,12,12" Spacing="6">
-                                        <TextBlock Text="{Binding ExpansionChat.SourceSummaryLabel}" FontSize="11.5" TextWrapping="Wrap"
-                                                   Foreground="{StaticResource TextMutedBrush}" />
+                                    <StackPanel Margin="10,6,10,10" Spacing="6">
                                         <TextBlock x:Name="ExpansionQuoteDisabledHint" Text="{Binding ExpansionChat.QuoteDisabledHint}"
-                                                   IsVisible="{Binding ExpansionChat.ShowQuoteDisabledHint}" FontSize="11.5" TextWrapping="Wrap"
+                                                   IsVisible="{Binding ExpansionChat.ShowQuoteDisabledHint}" FontSize="11" TextWrapping="Wrap"
                                                    Foreground="{StaticResource SolarizedCyanBrush}" AutomationProperties.AutomationId="ExpansionQuoteDisabledHint" />
-                                        <Button x:Name="QuoteCurrentSelectionButton" Content="引用当前选区"
-                                                Command="{Binding ExpansionChat.QuoteCurrentSelectionCommand}" IsEnabled="{Binding ExpansionChat.CanQuoteSelection}"
-                                                HorizontalAlignment="Left" Padding="10,4" MinHeight="30" FontSize="12"
-                                                AutomationProperties.AutomationId="QuoteCurrentSelectionButton" />
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
+                                            <ComboBox Grid.Column="0" x:Name="ExpansionModeComboBox"
+                                                      Width="92" MinHeight="28" FontSize="12" Padding="5,1"
+                                                      VerticalAlignment="Center"
+                                                      ItemsSource="{Binding ExpansionChat.ModeOptions}"
+                                                      SelectedIndex="{Binding ExpansionChat.SelectedModeIndex, Mode=TwoWay}"
+                                                      ToolTip.Tip="扩写模式：选择后影响后续追问；顶部右侧按钮可按新模式重做首轮"
+                                                      AutomationProperties.Name="扩写模式"
+                                                      AutomationProperties.AutomationId="ExpansionModeComboBox" />
+                                            <ItemsControl Grid.Column="1" x:Name="ExpansionPromptChips" ItemsSource="{Binding ExpansionChat.PromptSuggestions}"
+                                                          VerticalAlignment="Center"
+                                                          IsEnabled="{Binding ExpansionChat.CanInteract}"
+                                                          AutomationProperties.AutomationId="ExpansionPromptChips">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:PromptSuggestionItemViewModel">
+                                                        <Button Content="{Binding Label}" Command="{Binding ApplyCommand}"
+                                                                Padding="4,1" MinHeight="28" FontSize="11" Margin="0,0,3,0"
+                                                                Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderSubtleBrush}"
+                                                                Foreground="{StaticResource TextBodyBrush}"
+                                                                ToolTip.Tip="{Binding Text}"
+                                                                AutomationProperties.AutomationId="ExpansionPromptSuggestionChip" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <Button Grid.Column="2" x:Name="QuoteCurrentSelectionButton"
+                                                    Width="28" Height="28" MinWidth="28" MinHeight="28" Padding="0"
+                                                    VerticalAlignment="Center"
+                                                    Command="{Binding ExpansionChat.QuoteCurrentSelectionCommand}" IsEnabled="{Binding ExpansionChat.CanQuoteSelection}"
+                                                    ToolTip.Tip="{Binding ExpansionChat.SourceSummaryLabel}"
+                                                    AutomationProperties.Name="引用当前选区"
+                                                    AutomationProperties.AutomationId="QuoteCurrentSelectionButton">
+                                                <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource TextBodyBrush}"
+                                                      Data="M6,17 H8.5 L11.5,11 V5 H5.5 V11 H9.5 Z M13,17 H15.5 L18.5,11 V5 H12.5 V11 H16.5 Z" />
+                                            </Button>
+                                        </Grid>
                                         <Border IsVisible="{Binding ExpansionChat.HasDraftQuoteCard}" x:Name="DraftQuoteCard"
-                                                Padding="10,8" Background="{StaticResource CardBrush}"
+                                                Padding="8,6" Background="{StaticResource CardBrush}"
                                                 BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8"
                                                 AutomationProperties.AutomationId="DraftQuoteCard">
-                                            <StackPanel Spacing="6">
-                                                <TextBlock Text="{Binding ExpansionChat.DraftSourceHeaderText}" FontSize="11.5" TextWrapping="Wrap"
-                                                           Foreground="{StaticResource AccentBrush}" />
-                                                <ScrollViewer x:Name="DraftQuoteTextScrollViewer" MaxHeight="140"
+                                            <StackPanel Spacing="4">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                    <TextBlock Grid.Column="0" Text="{Binding ExpansionChat.DraftSourceHeaderText}" FontSize="11.5"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                        <Button Content="重引" Command="{Binding ExpansionChat.RequoteSelectionCommand}"
+                                                                ToolTip.Tip="重新引用" AutomationProperties.Name="重新引用"
+                                                                Padding="6,2" MinHeight="24" FontSize="11" AutomationProperties.AutomationId="RequoteSelectionButton" />
+                                                        <Button Content="清除" Command="{Binding ExpansionChat.ClearDraftQuoteCommand}"
+                                                                ToolTip.Tip="清除引用" AutomationProperties.Name="清除引用"
+                                                                Padding="6,2" MinHeight="24" FontSize="11" AutomationProperties.AutomationId="ClearDraftQuoteButton" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <ScrollViewer x:Name="DraftQuoteTextScrollViewer" MaxHeight="110"
                                                               HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
                                                               AutomationProperties.AutomationId="DraftQuoteTextScrollViewer">
                                                     <SelectableTextBlock Background="Transparent" Text="{Binding ExpansionChat.DraftQuotedText}" TextWrapping="Wrap" FontSize="12"
                                                                          SelectionBrush="{StaticResource SolarizedSelectionBrush}" AutomationProperties.AutomationId="DraftQuoteTextBlock" />
                                                 </ScrollViewer>
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <Button Content="重新引用" Command="{Binding ExpansionChat.RequoteSelectionCommand}"
-                                                            Padding="8,3" MinHeight="26" FontSize="11" AutomationProperties.AutomationId="RequoteSelectionButton" />
-                                                    <Button Content="清除引用" Command="{Binding ExpansionChat.ClearDraftQuoteCommand}"
-                                                            Padding="8,3" MinHeight="26" FontSize="11" AutomationProperties.AutomationId="ClearDraftQuoteButton" />
-                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
                                         <TextBox x:Name="ExpansionInputBox" Text="{Binding ExpansionChat.InputPrompt, Mode=TwoWay}"
                                                  PlaceholderText="输入扩写要求或追问内容" AcceptsReturn="True" TextWrapping="Wrap"
-                                                 MinHeight="64" MaxHeight="130" AutomationProperties.AutomationId="ExpansionInputBox" />
+                                                 MinHeight="50" MaxHeight="120" AutomationProperties.AutomationId="ExpansionInputBox" />
                                         <Grid>
                                             <Button x:Name="ExpansionSendButton" Command="{Binding ExpansionChat.SendCommand}"
                                                     IsVisible="{Binding ExpansionChat.IsNotGenerating}" HorizontalAlignment="Stretch"

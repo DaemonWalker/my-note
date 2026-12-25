@@ -10,14 +10,11 @@ public interface IChatPanelActions
 {
     bool CanInteract { get; }
     bool IsQaPanel { get; }
-    bool CanReplace(ChatMessageItemViewModel item);
     Task CopyMessageAsync(ChatMessageItemViewModel item);
     Task RegenerateAsync(ChatMessageItemViewModel item);
     void BeginEdit(ChatMessageItemViewModel item);
     Task ConfirmEditAsync(ChatMessageItemViewModel item, string? newText);
     void CancelEdit(ChatMessageItemViewModel item);
-    Task InsertToCursorAsync(ChatMessageItemViewModel item);
-    Task ReplaceSelectedSourceAsync(ChatMessageItemViewModel item);
     Task OpenReferenceAsync(ReferenceSnapshot reference);
 }
 
@@ -63,6 +60,7 @@ public partial class ChatMessageItemViewModel : ViewModelBase
         _editDraft = model.Content;
         References = new ObservableCollection<ChatReferenceItemViewModel>(
             model.References.Select(r => new ChatReferenceItemViewModel(r, _ => _actions.OpenReferenceAsync(r))));
+        ApplyReceipts = new ObservableCollection<ApplyReceiptViewModel>();
     }
 
     public ChatMessageData Model { get; }
@@ -76,7 +74,26 @@ public partial class ChatMessageItemViewModel : ViewModelBase
     public bool IsQaBubble => _actions.IsQaPanel;
     public bool IsExpansionBubble => !_actions.IsQaPanel;
     public bool ShowQaAssistantActions => IsAssistant && IsQaBubble;
-    public bool ShowExpansionAssistantActions => IsAssistant && IsExpansionBubble;
+
+    [ObservableProperty]
+    private AskUserCardViewModel? _askUserCard;
+
+    public ObservableCollection<ApplyReceiptViewModel> ApplyReceipts { get; }
+
+    public bool HasAskUserCard => AskUserCard != null;
+    public bool HasApplyReceipts => ApplyReceipts.Count > 0;
+
+    partial void OnAskUserCardChanged(AskUserCardViewModel? value)
+    {
+        OnPropertyChanged(nameof(HasAskUserCard));
+        NotifyActionState();
+    }
+
+    public void NotifyReceiptsChanged()
+    {
+        OnPropertyChanged(nameof(HasApplyReceipts));
+        NotifyActionState();
+    }
 
     public bool HasQuotedText => !string.IsNullOrEmpty(Model.QuotedText);
 
@@ -112,16 +129,14 @@ public partial class ChatMessageItemViewModel : ViewModelBase
     public bool ShowEditButton => IsUser && !IsEditing;
     public bool HasReferences => IsAssistant && References.Count > 0;
     public string StoppedBadgeText => "已停止";
-    public bool CanReplaceSelected => _actions.CanReplace(this);
+    public bool ShowAssistantTextBubble => IsAssistant && !string.IsNullOrEmpty(Content);
     public bool ActionButtonsEnabled => _actions.CanInteract;
-    public string ReplaceButtonToolTip => CanReplaceSelected
-        ? "替换原始引用选区（校验原文未变后替换）"
-        : "需引用选区才能替换原始选区内容（纯输入来源不支持替换）";
 
     partial void OnContentChanged(string value)
     {
         OnPropertyChanged(nameof(HasBodyText));
         OnPropertyChanged(nameof(ShowNormalBody));
+        OnPropertyChanged(nameof(ShowAssistantTextBubble));
     }
 
     partial void OnIsEditingChanged(bool value)
@@ -143,6 +158,7 @@ public partial class ChatMessageItemViewModel : ViewModelBase
         }
 
         OnPropertyChanged(nameof(HasReferences));
+        OnPropertyChanged(nameof(ShowAssistantTextBubble));
     }
 
     public void NotifyActionState()
@@ -151,16 +167,11 @@ public partial class ChatMessageItemViewModel : ViewModelBase
         RegenerateCommand.NotifyCanExecuteChanged();
         BeginEditCommand.NotifyCanExecuteChanged();
         ConfirmEditCommand.NotifyCanExecuteChanged();
-        InsertCommand.NotifyCanExecuteChanged();
-        ReplaceSelectedCommand.NotifyCanExecuteChanged();
-        OnPropertyChanged(nameof(CanReplaceSelected));
         OnPropertyChanged(nameof(ActionButtonsEnabled));
-        OnPropertyChanged(nameof(ReplaceButtonToolTip));
+        AskUserCard?.NotifyCanInteractChanged();
     }
 
     private bool CanInteract() => _actions.CanInteract;
-
-    private bool CanExecuteReplace() => _actions.CanReplace(this);
 
     [RelayCommand]
     private Task CopyAsync() => _actions.CopyMessageAsync(this);
@@ -176,10 +187,4 @@ public partial class ChatMessageItemViewModel : ViewModelBase
 
     [RelayCommand]
     private void CancelEdit() => _actions.CancelEdit(this);
-
-    [RelayCommand]
-    private Task InsertAsync() => _actions.InsertToCursorAsync(this);
-
-    [RelayCommand(CanExecute = nameof(CanExecuteReplace))]
-    private Task ReplaceSelectedAsync() => _actions.ReplaceSelectedSourceAsync(this);
 }

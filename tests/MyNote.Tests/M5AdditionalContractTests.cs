@@ -87,8 +87,14 @@ public sealed class M5AdditionalContractTests
                     existingOpen = await wsB.OpenNoteAsync(cleanFullB);
                 }
 
-                ChatMessageItemViewModel ai = vmB.Messages.Last(m => m.IsAssistant);
-                await vmB.ReplaceSelectedSourceAsync(ai);
+                var executor = new ExpansionEditExecutor(wsB, ctxB.Paths);
+                string editArgs = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    summary = "在新根替换",
+                    edits = new[] { new { mode = "replace", anchor = quote, content = "新根下替换结果" } }
+                });
+                ApplyEditExecutionOutcome applied = await executor.ExecuteAsync(editArgs, "call_replace", vmB.CurrentSessionData.SourceNoteRelativePath, true);
+                Assert.True(applied.AllSucceeded, applied.ResultJson);
                 string expected = cleanTextB.Replace(quote, "新根下替换结果");
                 Assert.Equal(expected, existingOpen!.Document.Text);
                 Assert.StartsWith(Path.GetFullPath(rootB), existingOpen.FilePath, StringComparison.OrdinalIgnoreCase);

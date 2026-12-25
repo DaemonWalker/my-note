@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Avalonia.Headless.XUnit;
 using MyNote.Models;
 using MyNote.Services;
@@ -108,7 +109,7 @@ public sealed class ExpansionChatViewModelTests
             Assert.False(vm1.HasDraftQuoteCard); // 首轮发送后输入区引用卡清空隐藏
 
             var sent = ctx1.Chat.Requests[0].Messages;
-            Assert.Equal("【知识点原文】\n" + quoted + "\n\n【扩写要求】\n请直接对以上知识点进行扩写。", sent[1].Content);
+            Assert.Equal("【原文】\n" + quoted + "\n\n【扩写要求】\n" + ChatPromptBuilder.DefaultExpansionInstruction, sent[1].Content);
         }
 
         // 分支 2：有卡有 Prompt
@@ -141,7 +142,7 @@ public sealed class ExpansionChatViewModelTests
             Assert.False(u.HasSourceSelection);
             Assert.False(vm3.CurrentSessionData.HasSourceSelection);
             Assert.Null(u.SourceNoteRelativePath);
-            Assert.False(vm3.CanReplace(vm3.Messages[1]));
+            Assert.DoesNotContain(ctx3.Chat.Requests[0].Tools ?? Array.Empty<ChatToolDefinition>(), t => t.Name == ExpansionToolSchemas.ApplyEditToolName);
         }
 
         // 分支 4：皆空（即使无激活档案也提示指定文案，不写库不检索不发请求）
@@ -522,9 +523,9 @@ public sealed class ExpansionChatViewModelTests
     }
 
     [AvaloniaFact]
-    public async Task ThreeWriteback_InsertCaretTargetRules_SnapshotReplaceRules_SingleUndo_DiskUnchanged_IndexUntouched()
+    public async Task ApplyEditWriteback_TargetsBoundSourceBuffer_NotCaretNote_SingleUndo_DiskUnchanged()
     {
-        var (vm, ctx, sourceTab, _, selStart, selLen) = await CreateQuotedVmAsync();
+        var (vm, ctx, sourceTab, needle, selStart, selLen) = await CreateQuotedVmAsync();
         using (ctx)
         {
             string sourceText = sourceTab.Document.Text;
@@ -532,116 +533,84 @@ public sealed class ExpansionChatViewModelTests
             int savedNotifications = 0;
             ctx.Notifier.NoteSaved += (_, _) => savedNotifications++;
 
-            ctx.Chat.Handler = (_, _, _, _, _) => Task.FromResult(new ChatResult
+            string args = JsonSerializer.Serialize(new
             {
-                Content = "**扩写结果正文**\n第二行原文",
-                IsStream = true
+                summary = "扩写选区",
+                edits = new[] { new { mode = "replace", anchor = needle, content = "**扩写结果正文**\n第二行原文" } }
             });
-            vm.QuoteCurrentSelection();
-            vm.InputPrompt = "扩写";
-            await vm.SendAsync();
-            ChatMessageItemViewModel aiBubble = vm.Messages.Last(m => m.IsAssistant);
-            Assert.True(vm.CanReplace(aiBubble));
+            ctx.Chat.Handler = (i, _, _, _, _) => Task.FromResult(i == 0
+                ? new ChatResult
+                {
+                    ToolCalls = new List<ToolCallInfo>
+                    {
+                        new() { Id = "call_apply", Function = new ToolCallFunction { Name = "apply_edit", Arguments = args } }
+                    }
+                }
+                : new ChatResult { Content = "**扩写结果正文**\n第二行原文", IsStream = true });
 
-            // 打开另一篇笔记 B 并设为最近激活编辑器，焦点在扩写面板时插入仍指向最近激活 B 光标
+            vm.QuoteCurrentSelection();
+            Assert.True(vm.HasDraftQuoteCard);
+
             string bPath = await ctx.WriteNoteOnDiskAsync("笔记B", "BBBB正文内容");
             EditorTabViewModel tabB = (await ctx.Workspace.OpenNoteAsync(bPath))!;
-            string bTextBefore = tabB.Document.Text;
             tabB.SyncSelection(2, 0);
-            // 焦点回到扩写输入（模拟：不触发编辑器 focus 事件）
-            ctx.Workspace.NotifyEditorFocused(sourceTab); // 先确认 sourceTab 也能作为最近激活
-            Assert.Equal(sourceTab, ctx.Workspace.RecentNoteTab);
-
             ctx.Workspace.NotifyEditorFocused(tabB);
-            tabB.SyncSelection(2, 0);
-            string bDiskBefore = TestModelPaths.ComputeSha256Hex(await File.ReadAllBytesAsync(bPath));
 
-            await vm.InsertToCursorAsync(aiBubble);
-            Assert.Equal(bTextBefore.Insert(2, aiBubble.Model.Content), tabB.Document.Text);
-            Assert.True(tabB.IsDirty);
-            Assert.EndsWith("*", tabB.Title);
-            Assert.Equal(bDiskBefore, TestModelPaths.ComputeSha256Hex(await File.ReadAllBytesAsync(bPath)));
+            vm.InputPrompt = "扩写";
+            await vm.SendAsync();
+
+            string expected = sourceText.Substring(0, selStart) + "**扩写结果正文**\n第二行原文" + sourceText[(selStart + selLen)..];
+            Assert.Equal(expected, sourceTab.Document.Text);
+            Assert.Equal("BBBB正文内容", tabB.Document.Text);
+            Assert.True(sourceTab.IsDirty);
+            Assert.EndsWith("*", sourceTab.Title);
             Assert.Equal(sourceDiskHashBefore, TestModelPaths.ComputeSha256Hex(await File.ReadAllBytesAsync(sourceTab.FilePath!)));
             Assert.Equal(0, savedNotifications);
-            Assert.Equal("**扩写结果正文**\n第二行原文", aiBubble.Model.Content);
 
-            Assert.True(tabB.UndoOnce());
-            Assert.Equal(bTextBefore, tabB.Document.Text);
+            var req2 = ctx.Chat.Requests[1].Messages;
+            Assert.Equal(ChatRoles.Tool, req2[^1].Role);
+            Assert.NotNull(req2[^2].ToolCalls);
+            Assert.Equal(req2[^2].ToolCalls![0].Id, req2[^1].ToolCallId);
 
-            // 选区来源原 Tab 仍打开，最近激活为另一篇 -> 插入到当前最近激活编辑器
-            tabB.SyncSelection(1, 0);
-            ctx.Workspace.NotifyEditorFocused(tabB);
-            await vm.InsertToCursorAsync(aiBubble);
-            Assert.Contains(aiBubble.Model.Content, tabB.Document.Text);
-            tabB.UndoOnce();
-
-            // 替换：原选区未变 -> 精确替换成功，原 Tab 标脏不写盘，一次 Undo 恢复
-            await vm.ReplaceSelectedSourceAsync(aiBubble);
-            string expectedReplaced = sourceText.Substring(0, selStart) + aiBubble.Model.Content + sourceText[(selStart + selLen)..];
-            Assert.Equal(expectedReplaced, sourceTab.Document.Text);
-            Assert.True(sourceTab.IsDirty);
-            Assert.Equal(sourceDiskHashBefore, TestModelPaths.ComputeSha256Hex(await File.ReadAllBytesAsync(sourceTab.FilePath!)));
             Assert.True(sourceTab.UndoOnce());
             Assert.Equal(sourceText, sourceTab.Document.Text);
             Assert.False(sourceTab.IsDirty);
 
-            // 原范围被修改 -> 替换中止
-            sourceTab.Document.Replace(selStart, 1, "X");
-            string modifiedText = sourceTab.Document.Text;
-            await vm.ReplaceSelectedSourceAsync(aiBubble);
-            Assert.Equal(modifiedText, sourceTab.Document.Text);
-            Assert.Contains("不一致", vm.NoticeText);
-            // 恢复原字，再把源 Tab 关闭 -> 插入与替换都中止且其他笔记文本不变
-            Assert.True(sourceTab.UndoOnce());
-
-            tabB.SyncSelection(0, 0);
-            string bBeforeClose = tabB.Document.Text;
-            Assert.True(await ctx.Workspace.CloseTabAsync(sourceTab));
-            await vm.InsertToCursorAsync(aiBubble);
-            await vm.ReplaceSelectedSourceAsync(aiBubble);
-            Assert.Equal(bBeforeClose, tabB.Document.Text);
-            Assert.Equal(bTextBefore, tabB.Document.Text);
-            Assert.Contains("已关闭", vm.NoticeText);
-
-            // 复制 Markdown 精确原文
-            await vm.CopyMessageAsync(aiBubble);
+            await vm.CopyMessageAsync(vm.Messages.Last(m => m.IsAssistant && m.Content.Length > 0));
             Assert.Equal("**扩写结果正文**\n第二行原文", ctx.Clipboard.LastText);
         }
     }
 
     [AvaloniaFact]
-    public async Task PureInputWriteback_ReplaceAlwaysDisabled_InsertOnlyNeedsAnyActiveEditor_AndCopyExact()
+    public async Task PureInputSession_DisallowsApplyEdit_HallucinatedCallRejectedAndOtherNotesUntouched()
     {
         using var ctx = await M5TestContext.CreateAsync();
         await ctx.AddProfileAsync();
-        ExpansionChatViewModel vm = ctx.NewExpansionVm();
-        await vm.InitializeAsync();
-        vm.InputPrompt = "纯输入来源知识点";
-        ctx.Chat.Handler = (_, _, _, _, _) => Task.FromResult(new ChatResult { Content = "纯输入扩写正文**原样**", IsStream = true });
-        await vm.SendAsync();
-        ChatMessageItemViewModel ai = vm.Messages[1];
-
-        Assert.False(vm.CanReplace(ai));
-        Assert.False(ai.ReplaceSelectedCommand.CanExecute(null));
-
-        // 无任何打开编辑器 Tab -> 插入中止
-        await vm.InsertToCursorAsync(ai);
-        Assert.Contains("没有打开的笔记编辑器", vm.NoticeText);
-
         string full = await ctx.WriteNoteOnDiskAsync("纯输入目标", "123456789");
         EditorTabViewModel tab = (await ctx.Workspace.OpenNoteAsync(full))!;
-        tab.SyncSelection(3, 0);
-        string beforeDisk = TestModelPaths.ComputeSha256Hex(await File.ReadAllBytesAsync(full));
-        await vm.InsertToCursorAsync(ai);
-        Assert.Equal("123" + ai.Model.Content + "456789", tab.Document.Text);
-        Assert.True(tab.IsDirty);
-        Assert.True(tab.UndoOnce());
-        Assert.Equal("123456789", tab.Document.Text);
-        Assert.Equal(beforeDisk, TestModelPaths.ComputeSha256Hex(await File.ReadAllBytesAsync(full)));
 
-        await vm.ReplaceSelectedSourceAsync(ai);
+        ExpansionChatViewModel vm = ctx.NewExpansionVm();
+        await vm.InitializeAsync();
+        string args = "{\"summary\":\"幻觉修改\",\"edits\":[{\"mode\":\"replace\",\"anchor\":\"123\",\"content\":\"HACK\"}]}";
+        ctx.Chat.Handler = (i, _, _, _, _) => Task.FromResult(i == 0
+            ? new ChatResult
+            {
+                ToolCalls = new List<ToolCallInfo>
+                {
+                    new() { Id = "call_hack", Function = new ToolCallFunction { Name = "apply_edit", Arguments = args } }
+                }
+            }
+            : new ChatResult { Content = "纯输入只讨论正文**原样**", IsStream = true });
+
+        vm.InputPrompt = "纯输入来源知识点";
+        await vm.SendAsync();
+
+        Assert.Equal(2, ctx.Chat.CallCount);
+        Assert.Equal(new[] { ExpansionToolSchemas.AskUserToolName }, ctx.Chat.Requests[0].Tools!.Select(t => t.Name).ToArray());
+        Assert.Contains("EDIT_NOT_ALLOWED", ctx.Chat.Requests[1].Messages.Last(m => m.Role == ChatRoles.Tool).Content);
         Assert.Equal("123456789", tab.Document.Text);
-        Assert.Contains("需引用选区", vm.NoticeText);
+        Assert.False(tab.IsDirty);
+        Assert.Equal("纯输入只讨论正文**原样**", vm.Messages.Last().Model.Content);
     }
 
     [AvaloniaFact]
@@ -706,10 +675,14 @@ public sealed class ExpansionChatViewModelTests
                 string resolved = vm2.CurrentSessionData.ResolveSourceNotePath(ctx2.Paths.NotesDirectory)!;
                 Assert.Equal(Path.GetFullPath(newFull), resolved);
 
-                // 新 VM 发送一轮追问产生新回复以便写回（直接构造回复气泡也可，这里用现有已恢复停止 AI 写回）
-                reopenedTab.SyncSelection(0, 0);
-                await vm2.InsertToCursorAsync(vm2.Messages[1]);
-                Assert.StartsWith("部分扩写输出", reopenedTab.Document.Text);
+                var executor = new ExpansionEditExecutor(ctx2.Workspace, ctx2.Paths);
+                ApplyEditExecutionOutcome outcome = await executor.ExecuteAsync(
+                    "{\"summary\":\"追加\",\"edits\":[{\"mode\":\"insert_after\",\"anchor\":\"前置说明文字。\",\"content\":\"\\n重启后补充\"}]}",
+                    "call_restart",
+                    vm2.CurrentSessionData.SourceNoteRelativePath,
+                    true);
+                Assert.True(outcome.AllSucceeded, outcome.ResultJson);
+                Assert.StartsWith("前置说明文字。\n重启后补充", reopenedTab.Document.Text);
                 Assert.True(reopenedTab.IsDirty);
             }
         }

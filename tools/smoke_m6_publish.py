@@ -9,7 +9,7 @@ A. 干净 zip 解压结构、无个人数据/Key/Python/模型权重；PATH 剔�
    （引导页仅 1 个 Edit 控件即模型路径，无自定义下载源输入框）；手动硬链接放置模型后点击“重新检查”进入主界面。
 B. 断网（外网代理黑洞）下新建/编辑/Ctrl+S/后台索引/关键词搜索/语义搜索/点击 Selection 复制、
    搜索栏检索设置与统一存储同源、统一设置页模型目录完整路径与“重新检查”。
-C. 回环 LLM 问答 RAG/多轮/重新生成截断、扩写选区引用卡/三按钮/插入与一步 Undo；脏草稿强杀恢复、
+C. 回环 LLM 问答 RAG/多轮/重新生成截断、扩写选区引用卡/无旧四按钮/apply_edit 工具写回回执与一步 Undo；脏草稿强杀恢复、
    外部变动非阻塞提示、Ctrl+S 清理草稿；整个便携目录复制到不同深度新路径（旧目录改名不存在）后：
    设置/明文 Key/索引/会话/Tab 恢复、问答来源点击跳转、扩写原快照替换并保存到新目录、LLM 断网可读错误且日志不含完整 Key。
 D. 真实 NTFS ACL Deny Write（icacls）下日志目录不可写与数据目录不可写的中文原生弹窗与退出码（3 / 2），
@@ -187,7 +187,8 @@ def exp_ok(d: Driver, n: int) -> bool:
     ins = d.buttons_names_by_id("ExpansionInsertButton")
     rep = d.buttons_names_by_id("ExpansionReplaceButton")
     cp = d.buttons_names_by_id("ExpansionCopyButton")
-    return (ins == ["插入到光标后"] * n and rep == ["替换选中内容"] * n and cp == ["复制 Markdown"] * n)
+    return (len(ins) == 0 and len(rep) == 0 and len(cp) == 0
+            and len(d.all_texts("ExpansionAssistantMessageText")) == n)
 
 
 def find_hwnd_by_pid_title(pid: int, title: str) -> int:
@@ -272,8 +273,23 @@ def make_llm_server() -> tuple[ThreadingHTTPServer, list[dict]]:
             system_text = msgs[0].get("content", "") if msgs and msgs[0].get("role") == "system" else ""
             last_user = next((m.get("content", "") for m in reversed(msgs) if m.get("role") == "user"), "")
 
+            is_expansion = "扩写助手" in system_text
+            last_user_idx = max((i for i, m in enumerate(msgs) if m.get("role") == "user"), default=-1)
+            has_tool_reply = any(m.get("role") == "tool" for m in msgs[last_user_idx + 1:]) if last_user_idx >= 0 else False
+            tool_call_payload = None
+            if is_expansion and not has_tool_reply and ("M6_EXP 请扩写" in last_user or "M6_EXP_REPLACE_AGAIN" in last_user):
+                quoted = ""
+                for m in msgs:
+                    c = m.get("content") or ""
+                    if m.get("role") == "user" and "【原文】\n" in c and "\n\n【扩写要求】" in c:
+                        quoted = c.split("【原文】\n", 1)[1].split("\n\n【扩写要求】", 1)[0]
+                        break
+                if quoted:
+                    args = json.dumps({"summary": "工具替换源笔记内容", "edits": [{"mode": "replace", "anchor": quoted, "content": "**M6扩写模型替换正文**（保留纯文本不加包装）"}]}, ensure_ascii=False)
+                    tool_call_payload = {"id": "m6_smoke_apply_" + str(len(requests)), "type": "function", "function": {"name": "apply_edit", "arguments": args}}
+
             if "扩写助手" in system_text:
-                text = "**M6扩写模型替换正文**（保留纯文本不加包装）"
+                text = "**M6扩写模型替换正文**已写入（纯文本汇报）" if has_tool_reply else "已收到扩写请求"
             elif "第二轮追问M6" in last_user:
                 text = "M6问答第二轮回复"
             elif "第三轮将被截断" in last_user:
@@ -287,7 +303,17 @@ def make_llm_server() -> tuple[ThreadingHTTPServer, list[dict]]:
             self.send_header("Connection", "close")
             self.end_headers()
             try:
-                if stream:
+                if tool_call_payload is not None:
+                    if stream:
+                        payload = {"choices": [{"delta": {"tool_calls": [{"index": 0, **tool_call_payload}]}}]}
+                        self.wfile.write(f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8"))
+                        self.wfile.write(b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n")
+                        self.wfile.write(b"data: [DONE]\n\n")
+                    else:
+                        payload = {"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [tool_call_payload]}, "finish_reason": "tool_calls"}]}
+                        self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+                    self.wfile.flush()
+                elif stream:
                     for chunk in [text]:
                         payload = {"choices": [{"delta": {"content": chunk}}]}
                         self.wfile.write(f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8"))
@@ -569,7 +595,7 @@ def main() -> int:
         qa_rows_after_regen = m3.query_db(pkg_a / "data" / "chat.db", "SELECT role, content FROM chat_messages WHERE session_id='qa' ORDER BY sequence")
         assert len(qa_rows_after_regen) == 4 and [r[0] for r in qa_rows_after_regen] == ["user", "assistant", "user", "assistant"]
 
-        # 扩写：选区引用卡 + 首轮 + 严格三按钮 + 插入后一步撤销（保留原快照未替换供迁移后替换）
+        # 扩写：选区引用卡 + 首轮 + 无旧四按钮 + apply_edit 工具写回后一步撤销（保留原文供迁移后再次工具写回）
         d2.invoke_id("ActivityNotesButton")
         time.sleep(0.4)
         d2.invoke_name(note_title + ".md")
@@ -581,31 +607,31 @@ def main() -> int:
         d2.invoke_id("QuoteCurrentSelectionButton")
         m5.wait_until(lambda: len(d2.all_texts("DraftQuoteTextBlock")) > 0 or None, 10, "引用卡固定")
         d2.invoke_id("ExpansionSendButton")
-        m5.wait_until(lambda: exp_ok(d2, 1) or None, 25, "扩写首轮三按钮完成")
+        m5.wait_until(lambda: (exp_ok(d2, 1) and len(d2.buttons_names_by_id("ApplyReceiptUndoLink")) >= 1) or None, 25, "扩写首轮工具写回完成、无四按钮且有回执")
         exp_rel = m3.query_db(pkg_a / "data" / "chat.db", "SELECT source_note_relative_path FROM chat_messages WHERE session_id='expansion' AND role='user' AND quoted_text IS NOT NULL")[0][0]
         assert exp_rel and not Path(exp_rel).is_absolute()
+        tool_rows = m3.query_db(pkg_a / "data" / "chat.db", "SELECT COUNT(*) FROM chat_messages WHERE session_id='expansion' AND role='tool'")
+        assert tool_rows and tool_rows[0][0] == 1
 
-        before_insert_buf = select_all_copy(d2, hwnd2)
-        d2.invoke_by_id_index("ExpansionInsertButton", 0)
-        time.sleep(0.4)
         after_insert_buf = select_all_copy(d2, hwnd2)
         assert "M6扩写模型替换正文" in after_insert_buf
+        assert note_body not in after_insert_buf
         user32.SetForegroundWindow(int(hwnd2))
         time.sleep(0.2)
         m3.press_ctrl(0x5A)
         time.sleep(0.4)
         after_undo_buf = select_all_copy(d2, hwnd2)
-        assert "M6扩写模型替换正文" not in after_undo_buf, "一步 Ctrl+Z 应撤销扩写插入"
+        assert "M6扩写模型替换正文" not in after_undo_buf, "一步 Ctrl+Z 应撤销扩写工具写入"
 
         report["loopback_qa_and_expansion"] = {
             "qa_bubble_strict_two_buttons": True,
             "qa_reference_relative_path": qa_ref_rel[0][0],
             "qa_regenerate_middle_truncates_following_and_keeps_4_rows": True,
-            "expansion_bubble_strict_three_buttons": True,
+            "expansion_legacy_buttons_absent": True,
             "expansion_source_note_relative_path": exp_rel,
-            "insert_writeback_and_single_undo_restored_buffer": True,
+            "tool_writeback_receipt_and_single_undo_restored_buffer": True,
         }
-        print("[PASS] B1 发布 zip 回环问答 RAG/多轮/重生成截断与扩写引用/三按钮/插入一步撤销", flush=True)
+        print("[PASS] B1 发布 zip 回环问答 RAG/多轮/重生成截断与扩写引用/无四按钮/apply_edit 回执与一步撤销", flush=True)
 
         # ---------- C2. 强杀草稿恢复 + 外部变动提示 + Ctrl+S 清理草稿 ----------
         draft_note_title = "M6草稿强杀笔记"
@@ -695,12 +721,11 @@ def main() -> int:
         time.sleep(0.4)
         exp_texts_b = d4.all_texts("ExpansionAssistantMessageText")
         assert any("M6扩写模型替换正文" in t for t in exp_texts_b), f"迁移后扩写气泡未恢复：{exp_texts_b}"
-        assert d4.is_enabled("ExpansionReplaceButton") is True
+        assert len(d4.buttons_names_by_id("ExpansionReplaceButton")) == 0
         select_first_line(d4, hwnd4)
-        d4.invoke_by_id_index("ExpansionReplaceButton", 0)
-        time.sleep(0.6)
-        buf_b_after_replace = select_all_copy(d4, hwnd4)
-        assert "M6扩写模型替换正文" in buf_b_after_replace
+        d4.set_value("ExpansionInputBox", "M6_EXP_REPLACE_AGAIN 请在新目录重新替换")
+        d4.invoke_id("ExpansionSendButton")
+        m5.wait_until(lambda: "M6扩写模型替换正文" in select_all_copy(d4, hwnd4) or None, 25, "迁移后 apply_edit 写入新目录缓冲区")
         user32.SetForegroundWindow(int(hwnd4))
         time.sleep(0.2)
         m3.press_ctrl(0x53)

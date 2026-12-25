@@ -209,10 +209,22 @@ public sealed class M5LoopbackIntegrationTests
     }
 
     [AvaloniaFact]
-    public async Task Loopback_ExpansionSse_WritebackToEditorAndCopyMarkdown_ExactRawContent()
+    public async Task Loopback_ExpansionToolCallStream_WritesToBoundSourceAndSingleUndo_WithoutFourButtons()
     {
         await using var server = new LoopbackChatServer();
-        server.Handler = _ => RawHttpResponse.Sse(SseData("## 小节\n") + SseData("模型生成的 **Markdown** 原文") + "data: [DONE]\n\n");
+        int call = 0;
+        server.Handler = _ =>
+        {
+            if (call++ == 0)
+            {
+                string args = "{\"summary\":\"扩写\",\"edits\":[{\"mode\":\"replace\",\"anchor\":\"核心选区知识需要扩写\",\"content\":\"## 小节\\n模型生成的 **Markdown** 原文\"}]}";
+                string json = "{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"apply_edit\",\"arguments\":" + System.Text.Json.JsonSerializer.Serialize(args) + "}}";
+                string sse = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[" + json + "]}}]}\n\n"
+                    + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n";
+                return RawHttpResponse.Sse(sse);
+            }
+            return RawHttpResponse.Sse(SseData("已写入源笔记缓冲区，可按 Ctrl+Z 撤销。") + "data: [DONE]\n\n");
+        };
 
         using var ctx = await M5TestContext.CreateAsync();
         using var realClient = new ChatClient();
@@ -231,26 +243,13 @@ public sealed class M5LoopbackIntegrationTests
         vm.QuoteCurrentSelection();
         await vm.SendAsync();
 
-        Assert.Equal(2, vm.Messages.Count);
-        ChatMessageItemViewModel ai = vm.Messages[1];
-        Assert.Equal("## 小节\n模型生成的 **Markdown** 原文", ai.Model.Content);
-        Assert.True(vm.CanReplace(ai));
-
-        // 先插入到光标后（把源 Tab 设为最近激活，光标移到末尾）
-        tab.SyncSelection(noteText.Length, 0);
-        ctx.Workspace.NotifyEditorFocused(tab);
-        await vm.InsertToCursorAsync(ai);
-        Assert.Equal(noteText + "## 小节\n模型生成的 **Markdown** 原文", tab.Document.Text);
-        Assert.True(tab.UndoOnce());
-        Assert.Equal(noteText, tab.Document.Text);
-
-        // 再替换原始选区
-        await vm.ReplaceSelectedSourceAsync(ai);
+        Assert.Equal(2, server.Requests.Count);
+        Assert.Equal(3, vm.Messages.Count); // user + 工具 assistant(无正文不显示文本泡但仍在消息模型) + 汇报 assistant；Messages 含 assistant 模型项
+        Assert.Equal("已写入源笔记缓冲区，可按 Ctrl+Z 撤销。", vm.Messages.Last().Model.Content);
         Assert.Equal(noteText.Replace(quote, "## 小节\n模型生成的 **Markdown** 原文"), tab.Document.Text);
+        Assert.True(tab.IsDirty);
         Assert.True(tab.UndoOnce());
         Assert.Equal(noteText, tab.Document.Text);
-
-        await vm.CopyMessageAsync(ai);
-        Assert.Equal("## 小节\n模型生成的 **Markdown** 原文", ctx.Clipboard.LastText);
+        Assert.DoesNotContain(vm.Messages, m => m.Model.Role == ChatRoles.Tool);
     }
 }

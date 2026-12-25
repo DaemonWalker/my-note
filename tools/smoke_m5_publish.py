@@ -7,7 +7,7 @@
 通过真实 UI Automation（UIA）与 Win32 SendInput 驱动 MyNote.exe 验证：
 1. 问答 RAG 多轮完整历史报文、纯文本气泡两按钮、复制、来源跳转、重新生成截断、流式部分停止标已停止落库、非流式零文本停止不写空 assistant。
 2. 激活档案切换下一轮生效（切换后 settings.json ActiveProfileId 与请求 model 同步）。
-3. 扩写选区引用卡、三按钮精确文案、替换原选区缓冲区标 * 不写盘、一次 Ctrl+Z 撤销、纯输入来源禁用替换。
+3. 扩写选区引用卡、无旧四按钮、模拟 SSE apply_edit 工具写回回执、只改缓冲区标 * 不写盘、一次 Ctrl+Z 撤销、纯输入 tools 仅 ask_user。
 4. 顶部新对话确认弹窗（取消/确认）、正常退出码 0、重启恢复问答与扩写会话。
 冒烟结束后清理临时目录，不在 publish/MyNote 留下运行时目录或模型权重。
 """
@@ -453,12 +453,13 @@ class SmokeDriver:
                 and self.count_button("插入到光标后") == 0)
 
     def exp_bubbles_ok(self, expected_count: int) -> bool:
-        return (self.button_texts("ExpansionInsertButton") == ["插入到光标后"] * expected_count
-                and self.button_texts("ExpansionReplaceButton") == ["替换选中内容"] * expected_count
-                and self.button_texts("ExpansionCopyButton") == ["复制 Markdown"] * expected_count
-                and self.count_button("插入到光标后") == expected_count
-                and self.count_button("替换选中内容") == expected_count
-                and self.count_button("复制 Markdown") == expected_count)
+        return (self.button_texts("ExpansionInsertButton") == []
+                and self.button_texts("ExpansionReplaceButton") == []
+                and self.button_texts("ExpansionCopyButton") == []
+                and self.count_button("插入到光标后") == 0
+                and self.count_button("插入到原文后") == 0
+                and self.count_button("替换选中内容") == 0
+                and len(self.all_texts("ExpansionAssistantMessageText")) == expected_count)
 
     def select_combo(self, aid: str, index: int) -> None:
         self.call("select-combo-index", automation_id=aid, index=index)
@@ -613,11 +614,42 @@ def start_llm_server(state: LoopbackLlmState) -> ThreadingHTTPServer:
                         pass
                 return
 
+            system_text = msgs[0].get("content", "") if msgs and msgs[0].get("role") == "system" else ""
+            last_user_idx = max((i for i, m in enumerate(msgs) if m.get("role") == "user"), default=-1)
+            has_tool_reply = any(m.get("role") == "tool" for m in msgs[last_user_idx + 1:]) if last_user_idx >= 0 else False
+            is_expansion = "扩写助手" in system_text
+            tool_call_payload = None
+            if is_expansion and "M5_SMOKE_EXP_PURE" not in last_user and not has_tool_reply:
+                quoted = ""
+                for m in msgs:
+                    c = m.get("content") or ""
+                    if m.get("role") == "user" and "【原文】\n" in c and "\n\n【扩写要求】" in c:
+                        quoted = c.split("【原文】\n", 1)[1].split("\n\n【扩写要求】", 1)[0]
+                        break
+                if quoted:
+                    args = json.dumps({"summary": "替换引用选区", "edits": [{"mode": "replace", "anchor": quoted, "content": EXP_MARKDOWN}]}, ensure_ascii=False)
+                    tool_call_payload = {"id": "m5_smoke_apply_1", "type": "function", "function": {"name": "apply_edit", "arguments": args}}
+
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream" if stream else "application/json")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "close")
             self.end_headers()
+
+            if tool_call_payload is not None:
+                try:
+                    if stream:
+                        payload = {"choices": [{"delta": {"tool_calls": [{"index": 0, **tool_call_payload}]}}]}
+                        self.wfile.write(f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8"))
+                        self.wfile.write(b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n")
+                        self.wfile.write(b"data: [DONE]\n\n")
+                    else:
+                        payload = {"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [tool_call_payload]}, "finish_reason": "tool_calls"}]}
+                        self.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError, OSError):
+                    pass
+                return
 
             if stream:
                 if "M5_SMOKE_STOP_STREAM" in last_user:
@@ -858,7 +890,7 @@ def main() -> int:
         wait_until(lambda: d1.qa_bubbles_ok(1), 20, "清空后新发问答完成")
         expected_qa_persisted = query_db(db_path, "SELECT role, content, is_stopped FROM chat_messages WHERE session_id='qa' ORDER BY sequence")
 
-        # 6. 扩写面板：选区引用卡 + 三按钮写回 + 单步 Undo + 新对话弹窗
+        # 6. 扩写面板：选区引用卡 + apply_edit 工具写回回执 + 无四按钮 + 单步 Undo + 新对话弹窗
         d1.invoke_id("ActivityNotesButton")
         time.sleep(0.4)
         d1.invoke_name("M5扩写源笔记.md")
@@ -874,7 +906,7 @@ def main() -> int:
         assert quote_texts and quote_texts[0] == first_line, f"引用卡未固定首行文本：{quote_texts}，notice={d1.get_name('ExpansionChatNoticeText')}，quoteBtnEnabled={d1.is_enabled('QuoteCurrentSelectionButton')}"
 
         d1.invoke_id("ExpansionSendButton")
-        wait_until(lambda: d1.exp_bubbles_ok(1), 20, "扩写完成且气泡严格三按钮")
+        wait_until(lambda: d1.exp_bubbles_ok(1) and query_db(db_path, "SELECT COUNT(*) FROM chat_messages WHERE session_id='expansion' AND role='tool' AND tool_receipt_json IS NOT NULL")[0][0] == 1 or None, 25, "扩写工具写回完成且无四按钮、有回执")
         exp_ref_rows = query_db(db_path, "SELECT source_note_relative_path FROM chat_messages WHERE session_id='expansion' AND role='user' AND quoted_text IS NOT NULL")
         assert exp_ref_rows and exp_ref_rows[0][0] and exp_ref_rows[0][0].replace("/", "\\").find("2026-12") >= 0 and not Path(exp_ref_rows[0][0]).is_absolute()
 
@@ -882,17 +914,12 @@ def main() -> int:
         assert not d1.is_enabled("QuoteCurrentSelectionButton")
         assert "请先点击顶部" in d1.get_name("ExpansionQuoteDisabledHint")
 
-        # 替换选中内容：只写缓冲区、磁盘 SHA 不变、一次 Ctrl+Z 恢复
-        # 确保原选区所在 Tab 为最近激活（引用按钮 invoke 不改选区，此处再选中一次首行保证焦点）
-        select_first_line_in_editor(d1, hwnd1)
-        d1.invoke_by_id_index("ExpansionReplaceButton", 0)
-        time.sleep(0.5)
         buf_after_replace = select_all_copy(d1, hwnd1)
-        assert EXP_MARKDOWN in buf_after_replace and first_line not in buf_after_replace, f"替换后编辑器缓冲区不符：{buf_after_replace!r}"
+        assert EXP_MARKDOWN in buf_after_replace and first_line not in buf_after_replace, f"apply_edit 后编辑器缓冲区不符：{buf_after_replace!r}"
         disk_sha_after_replace = hashlib.sha256((notes_dir / "M5扩写源笔记.md").read_bytes()).hexdigest()
-        assert disk_sha_after_replace == source_sha_before, "替换不应自动写盘改变 .md SHA-256"
+        assert disk_sha_after_replace == source_sha_before, "apply_edit 不应自动写盘改变 .md SHA-256"
 
-        # 焦点回到编辑器执行一次 Ctrl+Z 撤销整次替换
+        # 焦点回到编辑器执行一次 Ctrl+Z 撤销整次工具修改
         user32.SetForegroundWindow(int(hwnd1))
         time.sleep(0.2)
         press_ctrl(0x5A)
@@ -900,24 +927,14 @@ def main() -> int:
         buf_after_undo = select_all_copy(d1, hwnd1)
         assert buf_after_undo.replace("\r\n", "\n") == source_note_body, f"一次 Ctrl+Z 未完整恢复原选区：{buf_after_undo!r}"
 
-        # 插入到光标后：最近激活编辑器末尾插入
-        d1.invoke_by_id_index("ExpansionInsertButton", 0)
-        time.sleep(0.4)
-        buf_after_insert = select_all_copy(d1, hwnd1)
-        assert EXP_MARKDOWN in buf_after_insert
-        user32.SetForegroundWindow(int(hwnd1))
-        time.sleep(0.15)
-        press_ctrl(0x5A)
-        time.sleep(0.3)
-
         report["expansion_first_turn_and_writeback"] = {
-            "bubble_buttons_exactly_three": True,
+            "legacy_four_buttons_absent": True,
+            "apply_edit_tool_result_and_receipt_persisted": True,
             "source_note_relative_path_in_db": exp_ref_rows[0][0],
             "draft_card_fixed_text_matched": True,
             "replace_buffer_updated_without_save": True,
             "disk_sha_unchanged": True,
             "single_ctrl_z_restored_original": buf_after_undo.replace("\r\n", "\n") == source_note_body,
-            "insert_to_caret_worked": True,
             "quote_disabled_with_history": True,
         }
 
@@ -940,12 +957,12 @@ def main() -> int:
         d1.call("dialog-button", name="确认")
         wait_until(lambda: query_db(db_path, "SELECT COUNT(*) FROM chat_messages WHERE session_id='expansion'")[0][0] == 0, 8, "确认新对话后 SQLite 扩写清空")
 
-        # 纯输入扩写：替换按钮禁用、插入可用
+        # 纯输入扩写：无四按钮，请求 tools 只含 ask_user 不含 apply_edit
         d1.set_value("ExpansionInputBox", "M5_SMOKE_EXP_PURE 纯输入知识点")
         d1.invoke_id("ExpansionSendButton")
         wait_until(lambda: d1.exp_bubbles_ok(1), 20, "纯输入扩写完成")
-        assert d1.is_enabled("ExpansionReplaceButton") is False, "纯输入来源替换按钮 UIA IsEnabled 应为 False"
-        assert d1.is_enabled("ExpansionInsertButton") is True
+        pure_tool_names = [t.get("function", {}).get("name") for t in (state.requests[-1].get("tools") or [])]
+        assert pure_tool_names == ["ask_user"], f"纯输入会话 tools 应只有 ask_user：{pure_tool_names}"
 
         # 正常关闭进程 1
         user32.PostMessageW(wintypes.HWND(int(hwnd1)), WM_CLOSE, 0, 0)
@@ -967,13 +984,13 @@ def main() -> int:
         time.sleep(0.5)
         exp_restored_texts = d2.all_texts("ExpansionAssistantMessageText")
         assert EXP_PURE in exp_restored_texts, f"重启后扩写会话未恢复：{exp_restored_texts}"
-        assert d2.is_enabled("ExpansionReplaceButton") is False
+        assert d2.count_button("替换选中内容") == 0 and d2.count_button("插入到光标后") == 0
 
         report["restart_recovery"] = {
             "qa_restored_texts": qa_restored_texts,
             "qa_db_exact_match": True,
             "exp_restored_contains_pure": EXP_PURE in exp_restored_texts,
-            "exp_pure_replace_still_disabled": d2.is_enabled("ExpansionReplaceButton") is False,
+            "exp_no_legacy_writeback_buttons": True,
             "ref_switch_off_saved_and_reenabled": ref_switch_off_saved,
         }
 
@@ -1035,7 +1052,7 @@ def main() -> int:
     print("[PASS] 问答 RAG 多轮完整历史报文 + 严格两按钮 + 复制精确原文 + 重新生成截断不重复 user")
     print("[PASS] 问答流式部分停止标已停止落库且 Content 不含已停止、非流式零文本取消不写空 assistant")
     print("[PASS] 右上角切换激活档案下一轮生效（settings.json 与模型请求同步）")
-    print("[PASS] 扩写引用卡固定、严格三按钮写回、只改缓冲区标 * 不写盘、一次 Ctrl+Z 撤销、纯输入禁用替换")
+    print("[PASS] 扩写引用卡固定、无四按钮、apply_edit 工具写回回执、只改缓冲区不写盘、一次 Ctrl+Z 撤销、纯输入 tools 仅 ask_user")
     print("[PASS] 新对话弹窗取消/确认分支、参考开关落库、进程退出码 0、重启恢复两个会话")
     print("[PASS] M5 发布进程级端到端冒烟全部通过（smoke_root_cleaned=True）")
     return 0

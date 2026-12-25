@@ -187,7 +187,7 @@ public sealed class M5HeadlessUiTests
     }
 
     [AvaloniaFact]
-    public async Task ExpansionBubble_StrictThreeButtons_PureInputReplaceDisabled_QuotedEnabled_NoFourthButton()
+    public async Task ExpansionBubble_HasNoLegacyFourButtons_UsesSelectableTextBlock_AndQaKeepsTwoButtons()
     {
         using var ctx = await M5TestContext.CreateAsync();
         await ctx.AddProfileAsync();
@@ -206,10 +206,12 @@ public sealed class M5HeadlessUiTests
 
             Border bubble = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "ExpansionAssistantBubbleBorder" && b.IsEffectivelyVisible && b.DataContext is ChatMessageItemViewModel { IsAssistant: true });
             List<Button> btns = ButtonsInside(bubble);
-            Assert.Equal(3, btns.Count);
-            Assert.Equal(new[] { "插入到光标后", "替换选中内容", "复制 Markdown" }, btns.Select(AutomationProperties.GetName).ToArray());
-            Assert.False(btns[1].IsEnabled); // 纯输入来源禁用替换
-            Assert.DoesNotContain(btns, b => Equals(AutomationProperties.GetName(b), "重新生成"));
+            Assert.Empty(btns);
+            SelectableTextBlock textBlock = bubble.GetVisualDescendants().OfType<SelectableTextBlock>().Single();
+            Assert.Equal("默认AI回复0", textBlock.Text);
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => Equals(AutomationProperties.GetName(b), "插入到光标后"));
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => Equals(AutomationProperties.GetName(b), "插入到原文后"));
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => Equals(AutomationProperties.GetName(b), "替换选中内容"));
 
             // 引用按钮：有历史禁用 + 提示显示
             Button quoteBtn = window.FindByName<Button>("QuoteCurrentSelectionButton");
@@ -217,7 +219,7 @@ public sealed class M5HeadlessUiTests
             Assert.True(window.FindByName<TextBlock>("ExpansionQuoteDisabledHint").IsVisible);
             Assert.Contains("请先点击顶部‘新对话’", window.FindByName<TextBlock>("ExpansionQuoteDisabledHint").Text);
 
-            // 打开笔记选区 -> 顶部新对话（无历史确认拦截测试用 NullChatDialogService 默认 true）-> 引用选区发送 -> 替换可用
+            // 打开笔记选区 -> 顶部新对话 -> 引用选区发送 -> 同样无四按钮
             string full = await ctx.WriteNoteOnDiskAsync("UI源笔记", "一段知识点原文，足够长度用于引用。");
             EditorTabViewModel tab = (await ctx.Workspace.OpenNoteAsync(full))!;
             tab.SelectRangeAndFocus(0, 8);
@@ -240,14 +242,21 @@ public sealed class M5HeadlessUiTests
             await TestVisualTreeExtensions.PumpUiAsync();
 
             Border bubble2 = window.GetVisualDescendants().OfType<Border>().Last(b => b.Name == "ExpansionAssistantBubbleBorder" && b.IsEffectivelyVisible && b.DataContext is ChatMessageItemViewModel { IsAssistant: true });
-            List<Button> btns2 = ButtonsInside(bubble2);
-            Assert.Equal(3, btns2.Count);
-            Assert.True(btns2[1].IsEnabled); // 引用来源替换启用
+            Assert.Empty(ButtonsInside(bubble2));
 
-            // 用户气泡引用卡与 Content 分开显示：首轮带引用气泡上方引用卡、下方 Prompt
+            // 用户气泡引用卡与 Content 分开显示
             TextBlock quoteLabel = window.GetVisualDescendants().OfType<TextBlock>()
                 .First(t => t.Text != null && t.Text.StartsWith("引用自："));
             Assert.Contains("UI源笔记.md", quoteLabel.Text);
+
+            // 问答两按钮保持不变
+            vm.SelectChatCommand.Execute(null);
+            await TestVisualTreeExtensions.PumpUiAsync();
+            vm.QaChat.InputPrompt = "问一个问题";
+            await vm.QaChat.SendAsync();
+            await TestVisualTreeExtensions.PumpUiAsync();
+            Border qaBubble = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "QaAssistantBubbleBorder" && b.IsEffectivelyVisible);
+            Assert.Equal(new[] { "复制", "重新生成" }, ButtonsInside(qaBubble).Select(AutomationProperties.GetName).ToArray());
         }
         finally
         {

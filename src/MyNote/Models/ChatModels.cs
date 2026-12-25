@@ -1,6 +1,54 @@
+using System.Text.Json.Serialization;
+
 namespace MyNote.Models;
 
-public sealed record ChatMessage(string Role, string Content);
+public sealed class ToolCallFunction
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("arguments")]
+    public string Arguments { get; set; } = string.Empty;
+
+    public ToolCallFunction Clone() => new() { Name = Name, Arguments = Arguments };
+}
+
+public sealed class ToolCallInfo
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = "function";
+
+    [JsonPropertyName("function")]
+    public ToolCallFunction Function { get; set; } = new();
+
+    public ToolCallInfo Clone() => new() { Id = Id, Type = Type, Function = Function.Clone() };
+}
+
+public sealed record ChatMessage(
+    string Role,
+    string Content,
+    IReadOnlyList<ToolCallInfo>? ToolCalls = null,
+    string? ToolCallId = null);
+
+public sealed record ChatToolDefinition(string Name, string Description, string ParametersSchemaJson)
+{
+    public System.Text.Json.Nodes.JsonObject ToToolNode()
+    {
+        return new System.Text.Json.Nodes.JsonObject
+        {
+            ["type"] = "function",
+            ["function"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["name"] = Name,
+                ["description"] = Description,
+                ["parameters"] = System.Text.Json.Nodes.JsonNode.Parse(ParametersSchemaJson)
+            }
+        };
+    }
+}
 
 public enum ChatCompletionState
 {
@@ -15,7 +63,9 @@ public sealed class ChatResult
     public bool IsCompleted => CompletionState == ChatCompletionState.Completed;
     public bool IsStream { get; init; }
     public int? PromptTokens { get; init; }
+    public int? CompletionTokens { get; init; }
     public string? FinishReason { get; init; }
+    public List<ToolCallInfo> ToolCalls { get; init; } = new();
 }
 
 public enum ChatErrorKind
@@ -53,6 +103,7 @@ public sealed class ChatClientException : Exception
     public string? ServerMessage { get; }
     public string? PartialContent { get; internal set; }
     public bool? EffectiveStream { get; internal set; }
+    public bool IsToolArgumentOverflow { get; internal set; }
 }
 
 public sealed class ConnectionTestResult

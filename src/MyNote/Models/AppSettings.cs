@@ -9,6 +9,9 @@ public sealed class AppSettings
     public const double DefaultLeftPanelWidth = 320;
     public const double MinLeftPanelWidth = 260;
     public const double MaxLeftPanelWidth = 520;
+    public const int DefaultExpansionToolFailureRetryLimit = 2;
+    public const int DefaultExpansionToolMaxSteps = 8;
+    public const int DefaultExpansionTurnOutputTokenBudget = 8000;
 
     [JsonPropertyName("LeftPanelWidth")]
     public double LeftPanelWidth { get; set; } = DefaultLeftPanelWidth;
@@ -31,6 +34,15 @@ public sealed class AppSettings
     [JsonPropertyName("ActiveProfileId")]
     public string? ActiveProfileId { get; set; }
 
+    [JsonPropertyName("ExpansionToolFailureRetryLimit")]
+    public int ExpansionToolFailureRetryLimit { get; set; } = DefaultExpansionToolFailureRetryLimit;
+
+    [JsonPropertyName("ExpansionToolMaxSteps")]
+    public int ExpansionToolMaxSteps { get; set; } = DefaultExpansionToolMaxSteps;
+
+    [JsonPropertyName("ExpansionTurnOutputTokenBudget")]
+    public int ExpansionTurnOutputTokenBudget { get; set; } = DefaultExpansionTurnOutputTokenBudget;
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 
@@ -38,6 +50,14 @@ public sealed class AppSettings
     {
         string json = JsonSerializer.Serialize(this, SettingsJson.Options);
         return JsonSerializer.Deserialize<AppSettings>(json, SettingsJson.Options) ?? new AppSettings();
+    }
+
+    public AppSettings NormalizeExpansionToolSettings()
+    {
+        ExpansionToolFailureRetryLimit = Math.Clamp(ExpansionToolFailureRetryLimit, 0, 2);
+        ExpansionToolMaxSteps = Math.Clamp(ExpansionToolMaxSteps, 1, 50);
+        ExpansionTurnOutputTokenBudget = Math.Clamp(ExpansionTurnOutputTokenBudget, 500, 200000);
+        return this;
     }
 
     public IEnumerable<string> Validate()
@@ -87,6 +107,21 @@ public sealed class AppSettings
             && Profiles.All(p => p is null || !string.Equals(p.Id, ActiveProfileId, StringComparison.Ordinal)))
         {
             yield return $"ActiveProfileId={ActiveProfileId} 指向不存在的档案。";
+        }
+
+        if (ExpansionToolFailureRetryLimit < 0 || ExpansionToolFailureRetryLimit > 2)
+        {
+            yield return $"ExpansionToolFailureRetryLimit={ExpansionToolFailureRetryLimit} 超出合法范围（0～2）。";
+        }
+
+        if (ExpansionToolMaxSteps < 1 || ExpansionToolMaxSteps > 50)
+        {
+            yield return $"ExpansionToolMaxSteps={ExpansionToolMaxSteps} 超出合法范围（1～50）。";
+        }
+
+        if (ExpansionTurnOutputTokenBudget < 500 || ExpansionTurnOutputTokenBudget > 200000)
+        {
+            yield return $"ExpansionTurnOutputTokenBudget={ExpansionTurnOutputTokenBudget} 超出合法范围（500～200000）。";
         }
     }
 }
