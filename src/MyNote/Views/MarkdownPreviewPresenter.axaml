@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="MyNote.Views.MarkdownPreviewPresenter">
+    <Grid x:Name="RootGrid" Background="{StaticResource CanvasBrush}">
+        <Panel x:Name="WebViewHost" />
+        <Border x:Name="FallbackPanel" IsVisible="False"
+                Background="{StaticResource CanvasBrush}" Padding="32">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                        MaxWidth="540" Spacing="14">
+                <TextBlock Text="Markdown 预览不可用"
+                           FontSize="16" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}"
+                           HorizontalAlignment="Center" />
+                <TextBlock x:Name="FallbackMessageText"
+                           Text="Markdown 预览不可用：未检测到可用的 WebView2 运行时或初始化失败，可继续使用纯文本编辑与 Ctrl+S 保存。"
+                           TextWrapping="Wrap" TextAlignment="Center"
+                           FontSize="13" LineHeight="22"
+                           Foreground="{StaticResource TextBodyBrush}" />
+                <Button x:Name="FallbackReturnEditButton" Content="返回编辑"
+                        HorizontalAlignment="Center" MinWidth="100"
+                        Classes="accent"
+                        Click="OnFallbackReturnEditClick" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

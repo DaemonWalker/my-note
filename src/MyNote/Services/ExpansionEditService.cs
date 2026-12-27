@@ -55,7 +55,7 @@ public sealed class ApplyEditExecutionOutcome
 
 public sealed class ExpansionEditExecutor
 {
-    public const int MaxReplaceSpanChars = 4000;
+    public const int MaxReplaceSpanChars = 10000;
     public const string EditNotAllowedCode = "EDIT_NOT_ALLOWED";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -176,7 +176,7 @@ public sealed class ExpansionEditExecutor
                 return BuildItemFailureOutcome(0, "NOTE_FILE_NOT_FOUND", $"源笔记文件不存在或已被删除：{pathForLog}");
             }
 
-            tab = await _workspace.OpenNoteAsync(fullPath, cancellationToken).ConfigureAwait(false);
+            tab = await _workspace.OpenNoteAsync(fullPath, cancellationToken, ensureEditMode: false).ConfigureAwait(false);
         }
 
         if (tab == null)
@@ -190,7 +190,11 @@ public sealed class ExpansionEditExecutor
             {
                 return ApplyEditOutcomeDocument.FailWhole("NOTE_OPEN_FAILED", $"源笔记标签页已关闭：{pathForLog}");
             }
-            return ApplyDocumentEdits(tab.Document, items);
+
+            using (_workspace.BeginPreviewUpdateBatch())
+            {
+                return ApplyDocumentEdits(tab.Document, items);
+            }
         }).ConfigureAwait(false);
 
         var receipt = new ApplyEditReceiptData
@@ -304,21 +308,24 @@ public sealed class ExpansionEditExecutor
                 }
             }
 
-            TextDocument doc = tab.Document;
-            doc.UndoStack.StartUndoGroup();
-            try
+            using (_workspace.BeginPreviewUpdateBatch())
             {
-                foreach (var entry in resolved.OrderByDescending(e => e.Position))
+                TextDocument doc = tab.Document;
+                doc.UndoStack.StartUndoGroup();
+                try
                 {
-                    doc.Replace(entry.Position, entry.Item.WrittenText.Length, entry.Item.OriginalText);
+                    foreach (var entry in resolved.OrderByDescending(e => e.Position))
+                    {
+                        doc.Replace(entry.Position, entry.Item.WrittenText.Length, entry.Item.OriginalText);
+                    }
                 }
-            }
-            finally
-            {
-                doc.UndoStack.EndUndoGroup();
-            }
+                finally
+                {
+                    doc.UndoStack.EndUndoGroup();
+                }
 
-            receipt.IsUndone = true;
+                receipt.IsUndone = true;
+            }
             return (true, "已精确撤销本次 AI 修改，未影响你随后输入的其他内容。");
         });
     }

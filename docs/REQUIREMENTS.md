@@ -4,7 +4,7 @@
 >
 > 当前文档入口：AI 协作见 [AGENTS.md](../AGENTS.md)，工程与最新 UI 契约见 [ENGINEERING.md](ENGINEERING.md)，V1 验收结论与未验证项见 [V1_ACCEPTANCE_REPORT.md](V1_ACCEPTANCE_REPORT.md)。
 >
-> **外观条款更新说明**：本文 2.4、P2-4、7、9.2.5 节中的“编辑器不做 Markdown 语法高亮、纯固定 Solarized Light 三栏”已被后续 UI 调整取代——编辑器现使用 AvaloniaEdit 内置规则做 Markdown 语法着色（仍不做预览、WebView 或渲染库），主题为暖纸浅色，主窗口采用 36px 自定义标题栏与可收起左侧栏（`Ctrl+B`）。最新 UI 口径一律以 [ENGINEERING.md](ENGINEERING.md) 第 3 节为准。
+> **外观条款更新说明**：本文 2.4、7、9.1 等历史条款中的“编辑器不做 Markdown 语法高亮/渲染预览、不引入 WebView 或渲染库”已被后续调整取代——编辑器现使用 AvaloniaEdit 内置规则做 Markdown 语法着色，并在 **Post-V1 解禁笔记编辑区内单栏 `编辑 ↔ 预览` 切换**（Markdig + `Avalonia.Controls.WebView` / WebView2，详见 [MARKDOWN_PREVIEW_SPEC.md](MARKDOWN_PREVIEW_SPEC.md)）；预览仍为单栏、按需渲染、严格只读，AI 气泡仍纯文本显示。主题为暖纸浅色，主窗口采用 36px 自定义标题栏与可收起左侧栏（`Ctrl+B`）。最新 UI 口径一律以 [ENGINEERING.md](ENGINEERING.md) 第 3 节为准。
 
 ---
 
@@ -84,8 +84,8 @@
 ### 2.4 明确不做或暂缓的编辑器/同步功能
 
 - **V1 编辑辅助只做格式化工具栏**（按钮清单已确认 11 项，见 P2-4：标题下拉 H1/H2/H3、加粗、斜体、删除线、行内代码、代码块、引用、无序列表、有序列表、分割线、链接）。
-  - 因此 V1 不做：代码块内部语言高亮、`[[双链]]`、图片插入/粘贴及图片预览。（Markdown 语法高亮后续已调整为启用 AvaloniaEdit 内置着色，见 [ENGINEERING.md](ENGINEERING.md) 第 3 节。）
-- 编辑区就是**纯 Markdown 文本**，不做 Markdown 分栏实时预览，也不做笔记编辑/预览标签切换。
+  - 编辑器内仍不做：代码块内部语言级着色、`[[双链]]`、图片插入/粘贴。（Markdown 语法高亮后续已调整为启用 AvaloniaEdit 内置着色；Post-V1 预览内的 `highlight.js` 代码高亮与本地白名单图片显示已按 [MARKDOWN_PREVIEW_SPEC.md](MARKDOWN_PREVIEW_SPEC.md) 解禁。）
+- 编辑区默认是**纯 Markdown 文本编辑**；Post-V1 已解禁同一 Tab 内的单栏 `编辑 ↔ 预览` 切换（按钮或 `Ctrl+E`），仍**不做**左右分栏预览、独立预览 Tab 或边打字边刷新的实时预览。
 - 不考虑同步；外部文件被其他编辑器或网盘改动时的自动刷新/冲突合并**V1 暂不处理**（也不因网盘多实例并发做专门设计）。
 - 暂不考虑自定义本地数据目录路径。
 - 暂不做标签、收藏、置顶、移动到其他文件夹、复制笔记（如后续需要再提出）。
@@ -114,7 +114,7 @@
 
 > 先写一段笔记（知识点）→ 交给工具进行扩写 → 通过多轮交互补充/调整 → 把自己想要的内容添加回笔记。
 
-已确认交互（含 2026-12-23 新对话与引用卡片细化；2026-12-25 起扩写写回由气泡手动四按钮升级为原生工具循环 Agent，本节最新工具条款优先于下文及 P0-2 中旧的手动按钮写回表述）：
+已确认交互（含 2026-12-23 新对话与引用卡片细化；2026-12-25 起扩写写回由气泡手动四按钮升级为原生工具循环 Agent；2026-12-27 起按 **2.7.1** 重设计为通用 ExpansionSpec + 轻量/完整工作流 Agent，替代旧五模式与 playbook；本节最新工具条款优先于下文及 P0-2 中旧的手动按钮写回表述）：
 
 - **扩写作为左侧的一个独立 Tab**，左侧 Tab 风格参考 VS Code（类似左侧活动栏/标签切换不同视图）。
   - 结合已确认的“笔记列表”“AI 问答”，左侧目前共三个 Tab：
@@ -130,8 +130,8 @@
     2. 有引用卡、Prompt 非空：选区原文为最初知识点/引用原文，Prompt 为针对它的扩写要求，两者一起发送；
     3. 无引用卡、Prompt 非空：输入框整体作为首轮内容与指令（知识点正文及用户的扩写/验证/确认要求均可写在其中）；
     4. 两者都空：提示“请先选中知识点或输入内容”，不发送。
-- **单扩写会话与顶部 `新对话`**：只有一个当前扩写会话。`新对话` 按钮固定放在扩写面板顶部标题栏右侧；当前会话有内容时弹一次确认框（“开始新对话将清空当前扩写会话，是否继续？”），确认后立即清空内存与 SQLite 中的当前扩写会话并清空未发送草稿（输入文字与引用卡），进入空白会话；空会话点击不弹窗、只清未发送草稿。该操作不影响问答会话、笔记或索引。
-- **重启恢复**：关闭软件后持久化保留当前扩写会话，下次启动恢复引用原文与来源快照信息、首轮 Prompt、最初知识点原文、原始及累计参考、历史对话（含 `tool_calls`/`role=tool`/回执元数据）、未答提问卡以及源笔记相对路径（供 `apply_edit` 定位与重开 Tab）。
+- **单扩写会话与顶部 `新对话`**：只有一个当前扩写会话。`新对话` 按钮固定放在扩写面板顶部标题栏右侧；点击后不弹确认框，先把非空当前会话自动归档到扩写历史，再立即清空内存与 SQLite 中的当前扩写会话并清空未发送草稿（输入文字与引用卡），进入空白会话（可从历史列表恢复旧会话）。该操作不影响问答会话、笔记或索引。
+- **重启恢复**：关闭软件后持久化保留当前扩写会话，下次启动恢复引用原文与来源快照信息、首轮 Prompt、最初知识点原文、原始及累计参考、历史对话（含 `tool_calls`/`role=tool`/回执元数据）、未答提问卡、源笔记相对路径（供 `apply_edit` 定位与重开 Tab）以及扩写工作流快照（ExpansionSpec、执行模式、Plan/任务状态与产物、Outline、Review、最佳稿与活动阶段）。
 - **支持多轮扩写/修改**：会话有消息后底部输入区只用于追问；多轮过程中保留最初的知识点原文（选区原文或纯输入首轮原文）、首轮 Prompt、原始检索参考与历史对话。
 - **提供“参考本地笔记”开关**：默认打开（开启状态）。
   - **参考检索范围（已确认）**：开启时排除当前正在扩写的源原文自身（选区来源按文件路径+位置重叠并在原笔记范围内按内容过滤，在检索合并与单篇占位之前过滤并递补），但允许召回同一篇笔记里的其他段落；其余笔记正常检索。
@@ -139,14 +139,46 @@
   - 开关关闭的语义：当轮不发起新的本地检索；已经保存的首轮/累计参考仍作为该会话已有上下文保留，重新开启后继续按上述规则追加。
 - **扩写气泡与原生工具写回（2026-12-25 更新，替代原“插入/替换/复制”三/四按钮条款）**：
   - 扩写 AI 回复的文本气泡仍用 `SelectableTextBlock` 原样纯文本显示非空正文（纯工具调用的 assistant 消息不显示空白文本泡），**不再提供插入/原文后/替换/复制手动写回按钮，也不提供气泡「重新生成」**；用户气泡旁保留「编辑」入口。用户直接划选文本复制仍可用。AI 问答面板保持严格 `复制`/`重新生成` 两图标按钮且不做写回。
-  - 写回由模型通过原生 `tools` 中的 **`apply_edit`** 工具完成，需要用户选方向或补充信息时通过 **`ask_user`** 工具提问（原生 RadioButton/CheckBox/输入框交互卡，非 Markdown 渲染）。模型若直接返回普通文本（哪怕正文列出 A/B/C 选项）原样显示并结束本轮，**绝不自动重发请求纠格式或提取选项**。模式 playbook 的四种模式专属正文规则与参考使用规则保持不变。
+  - 写回由模型通过原生 `tools` 中的 **`apply_edit`** 工具完成，需要用户选方向或补充信息时通过 **`ask_user`** 工具提问（原生 RadioButton/CheckBox/输入框交互卡，非 Markdown 渲染）。模型若直接返回普通文本（哪怕正文列出 A/B/C 选项）原样显示并结束本轮，**绝不自动重发请求纠格式或提取选项**。旧的“摘录消化/感悟深化/假设验证/步骤固化”四种模式 playbook 与参考规则已废弃，改由下节 2.7.1 的通用 ExpansionSpec、扩写方向与轻量/完整工作流取代。
   - **`apply_edit` 目标与定位**：目标锁定会话 `SourceNoteRelativePath` 指向的源笔记（仅允许 `notes/` 下相对路径，拒绝路径穿越，工具参数不接受自由磁盘路径）。源 Tab 已打开用其当前编辑器缓冲区；源 Tab 已关闭但磁盘 `.md` 仍在时自动打开该笔记 Tab 再写入；文件已删除/找不到则该项失败不改文档。参数外层 `summary` + `edits[]`；每项按非空字段宽容路由：`anchor` 非空优先精确匹配（插入模式插到其前/后，`replace`/`replace_span` 替换该 `anchor`），`anchor` 为空但 `start_anchor`+`end_anchor` 均非空时替换段首到段尾最近合法终点区间（插入用 `end_anchor` 末尾或 `start_anchor` 开头），两者都不齐则 `INVALID_ARGUMENTS`。匹配前做空白/换行/全角半角空格规范化并映射回原文字符偏移，`contextBefore` 用于消歧。
-  - **按项结算与撤销**：0 匹配 `ANCHOR_NOT_FOUND`（带 `anchor_preview` 与修正提示，不返回整篇笔记）、多匹配 `ANCHOR_NOT_UNIQUE`（带 `match_count` 与最多 3 处上下文切片）、`replace_span` 最大跨度 4000 原文字符超限 `SPAN_TOO_LARGE`、同批重叠项标 `OVERLAPPING_EDITS` 均不写文档。合法不重叠项在**同一个 `UndoStack` 组**内写入编辑器缓冲区并标 `*`（**绝不自动写盘 `.md`**，仍需 `Ctrl+S`），支持一次 `Ctrl+Z` 撤销全部成功项。每次 `apply_edit` 调用只生成一条汇总 `role:"tool"` 结果（含逐项 `results` 与严禁重复提交已成功 index 的 `hint`），并显示一张汇总回执卡（`summary`、逐项状态、「查看改动」与「撤销本次修改」文字链接）。「撤销本次修改」仅在当前缓冲区对应片段仍是该次 AI 写入内容时精确回滚该笔修改，不影响用户随后敲的字、不覆盖用户手改内容，冲突时非模态提示不硬撤；重启恢复后回执卡只读不可跨进程撤销。新工具调用始终基于当前最新文档定位。
+  - **按项结算与撤销**：0 匹配 `ANCHOR_NOT_FOUND`（带 `anchor_preview` 与修正提示，不返回整篇笔记）、多匹配 `ANCHOR_NOT_UNIQUE`（带 `match_count` 与最多 3 处上下文切片）、`replace_span` 最大跨度 10000 原文字符超限 `SPAN_TOO_LARGE`、同批重叠项标 `OVERLAPPING_EDITS` 均不写文档。合法不重叠项在**同一个 `UndoStack` 组**内写入编辑器缓冲区并标 `*`（**绝不自动写盘 `.md`**，仍需 `Ctrl+S`），支持一次 `Ctrl+Z` 撤销全部成功项。每次 `apply_edit` 调用只生成一条汇总 `role:"tool"` 结果（含逐项 `results` 与严禁重复提交已成功 index 的 `hint`），并显示一张汇总回执卡（`summary`、逐项状态、「查看改动」与「撤销本次修改」文字链接）。「撤销本次修改」仅在当前缓冲区对应片段仍是该次 AI 写入内容时精确回滚该笔修改，不影响用户随后敲的字、不覆盖用户手改内容，冲突时非模态提示不硬撤；重启恢复后回执卡只读不可跨进程撤销。新工具调用始终基于当前最新文档定位。
   - **纯输入与源上下文**：首轮无引用选区（`HasSourceSelection=false`）的纯输入会话不修改任何笔记，请求 `tools` 只放 `ask_user`，system prompt 声明纯输入只输出文字讨论；若模型幻觉调用 `apply_edit`，C# 本地拒绝并回 `{"success":false,"error_code":"EDIT_NOT_ALLOWED"}` tool 结果（计入预算，不碰编辑器）。纯输入状态在会话内恒定，因此同一会话 `tools` 前缀恒定。旧会话原有的来源路径/选区偏移/快照字段继续用于来源展示与首轮排除检索自身，但不再用于旧手动替换按钮。
   - **`ask_user` 卡片与暂停恢复**：单选用 RadioButton（`recommended` 标「推荐」并默认勾选）、多选用 CheckBox（满足 `minSelections`/`maxSelections` 才可提交）、支持自定义输入（`options` 为空且 `allowCustomInput=true` 时为纯文本开放提问卡）；底部一个「提交」按钮（Automation Name `AskUserSubmitButton`）。提交后把每问 `selectedIds` + `customText` 结构化 JSON 作为对应 tool 结果回传，卡片折叠为只读摘要。若同一 assistant 含多个并行 `ask_user`，一张卡合并展示但产生各自独立的多条 tool 消息；若同一条 assistant 还混有已执行的 `apply_edit`，其 tool 结果暂存，等所有 `tool_call_id` 齐全后按 assistant `ToolCalls` 声明顺序作为连续块一次性落盘并续发 LLM。未答卡时用户直接在底部输入框发消息：为未答 `tool_call_id` 补 `{"status":"skipped","reason":"user_replied_directly"}` 的 `role:"tool"`（已执行的非阻塞工具结果保留），再追加该 user 消息并发请求（走正常追问 RAG）。未答卡状态由消息列表推导，不另存布尔列；重启后自动恢复未答卡供继续作答。
   - **预算闸门与失败自我纠错**：`arguments` 残缺 JSON 或缺 `content`/`edits` 等必填时本地回 `INVALID_ARGUMENTS`（含解析/缺失说明与 `received_keys`，不回贴完整参数）进入续轮让模型自纠。单轮内：相同 `name+arguments` 与刚失败过的调用完全重复时本地短路不执行并回重复失败 tool 结果；`ExpansionToolFailureRetryLimit`（默认 2，可选 0～2）限制连续失败自动重试次数，`ExpansionToolMaxSteps`（默认 8，范围 1～50）限制单轮累计工具步数，`ExpansionTurnOutputTokenBudget`（默认 8000，范围 500～200000）限制单轮累计输出 token（优先用响应真实 `usage.completion_tokens`，缺失时按中文约 1 token/字、其他字符约 3 字符/token 估算）。撞预算/步数/重试上限时本地补齐全部 `role:"tool"` 结果并落盘确保配对完整、绝不再发下一次 HTTP 请求、界面非模态提示用户可接手。流式 `arguments` 单调用累计超过 `30000` 字符或出现严重重复循环时立即取消 HTTP 流，该条未完成 assistant 工具消息不写入历史并非模态提示异常中止。
-  - **严格 `tool` 配对**：`chat.db` schema 升至 **v3**，`chat_messages.role` 允许 `user/assistant/tool`，新增 `tool_calls_json`、`tool_call_id`、`tool_receipt_json`（v2→v3 单事务建新表拷数据改名重建索引与 `UNIQUE(session_id, sequence)` 并验证外键）。`role:"tool"` 消息落库但不作为独立聊天气泡显示。所有扩写请求在 `BuildChatMessages` 后经 `ToolCallHistorySanitizer` 统一出口：assistant 带非空 `ToolCalls` 时紧跟按声明顺序排列的 tool 结果块，缺项原地补 `cancelled`，孤儿/重复/多余 tool 消息剔除，`tool_call_id` 为空或重复时确定性补齐并落盘；编辑用户消息、重做首轮等截断历史时 `assistant(tool_calls)` 与对应 tool 结果成对保留或成对移除。
+  - **严格 `tool` 配对与 `chat.db` v4**：`chat.db` 当前 `user_version` / `CurrentSchemaVersion` 为 **4**。`chat_messages.role` 允许 `user/assistant/tool`，含 `tool_calls_json`、`tool_call_id`、`tool_receipt_json`（v1/v2→v3 沿用关外键单事务建新表、拷数据、改名并重建索引与 `UNIQUE(session_id, sequence)` 并验证外键；v3→v4 不重建消息表，只幂等补 `chat_sessions.expansion_workflow_json` 非破坏列）。`role:"tool"` 消息落库但不作为独立聊天气泡显示。原生对话工具循环请求在 `BuildChatMessages` 后经 `ToolCallHistorySanitizer` 统一出口：assistant 带非空 `ToolCalls` 时紧跟按声明顺序排列的 tool 结果块，缺项原地补 `cancelled`，孤儿/重复/多余 tool 消息剔除，`tool_call_id` 为空或重复时确定性补齐并落盘；编辑用户消息、重做首轮等截断历史时 `assistant(tool_calls)` 与对应 tool 结果成对保留或成对移除。
 - **不做自动附加排版/来源标记功能**：插入内容就是模型生成的原始正文，不加“AI 扩写”标签、分隔线或固定包装。
+
+#### 2.7.1 通用技术笔记扩写 Agent 重设计定案（2026-12-27，本节优先于此前扩写分类/playbook 描述）
+
+1. **定位与输入边界**：面向任意主题的技术笔记扩写，输入可以是全文、段落或一两句话，也可以是引用源选区或纯文本讨论。扩写以用户目的与知识完整性为目标，**不以字数为目标**；AI 问答面板行为保持完全不变，不实现任何 DAG/图可视化生成。
+2. **先形成 ExpansionSpec，再决定如何执行**：所有扩写（含追问）先形成 `ExpansionSpec`：
+   - 字段：`purpose`（为什么扩写）、`contentFocus`（概念解释、示例或反例、逻辑推导、对比、边界、实践、误区、事实核验等，可组合）、`audience`、`depth`、`outputForm`、`allowResearch`（是否允许研究）、`source`（`explicit` / `inferred` / `confirmed`）、`assumptions`（推断假设列表）。
+   - 能可靠推断时**直接执行并把假设记入 `assumptions`**（此时 `source` 为 `explicit` 或 `inferred`）；只有不同理解会实质改变结果（如目标受众互斥且未指明主次、互斥输出格式冲突、示例正反要求冲突、明确目的冲突）时才通过现有原生 **`ask_user` 卡一次集中追问**（1～4 问、带推荐项与自定义输入），提交后合并答案并置 `source=confirmed`，绝不输出机械问卷。用户明确说“不要问/直接做”时不主动追问。
+3. **通用“扩写方向”替代旧五模式**：
+   - `ExpansionModes` 仅保留 `auto`（自动判断）、`concept`（解释概念）、`example`（补充示例）、`argument`（梳理论证）、`practice`（实践整理）；用户仍可直接在输入框用文本描述目的和期望效果，不必选方向。
+   - 下拉框 `ExpansionModeComboBox` 宽度 96px，Automation Name 为「扩写方向」（AutomationId 保持原名），配 3 个短提示词条与引用选区按钮同排显示；消息状态区以一行小字显示轻量/完整模式、任务进度和推断/确认状态（Tooltip 展示假设和未解决问题），来源摘要与引用卡规则不变。
+   - 旧持久化方向映射：`excerpt→concept`、`insight→auto`、`hypothesis→argument`、`procedure→practice`；`auto` 不再拼接四套 playbook，也不向正文输出模式类型标签。新对话重置为 `auto`，历史保留方向。顶部「重做首轮」沿用原重跑确认与截断逻辑，以当前方向重新推断首轮 Spec。
+4. **执行模式路由（目的与知识复杂度优先，长度辅助）**：
+   - **轻量模式 `lightweight`**（默认多数简单输入）：**不创建 DAG/Plan**，由单个 Agent 在原生工具循环内部完成“分析→必要本地参考→内部提纲→写作→自检（含局部修正）”，直接返回干净正文，不强制输出冗长报告；模型直接返回纯文本（含列 A/B/C 选项）仍只发 1 次主对话 HTTP 原样显示，绝不自动重发纠格式。若轻量结果暴露明显复杂多目标缺口（例如多个显式编号子目标大部分未覆盖或超长输入只产出极短摘要），可**升级为完整模式**，移除被替代的中间轻量草稿气泡后执行完整流程，并记录该执行模式。
+   - **完整模式 `full`**：按目的与知识复杂度路由（可用“完整工作流/完整流程”明确要求完整模式，“直接写/不要计划”明确要求轻量），采用 **Dynamic Plan-driven Workflow + 局部工具循环**，首版全部在**同一个 Agent 内以逻辑角色**实现（规划者、本地研究员、提纲规划者、写作执行者、整合主笔、Reviewer），不在产品中真正启动多 Agent。
+5. **完整模式真实执行阶段流（Prompt 与代码流程同时落实）**：
+   - **分析/Plan → 必要研究 → Outline → 写作 → 审查 → 局部修订/重规划**：阶段依次真实调用 LLM 或本地检索服务执行，状态持久化到 `ExpansionWorkflowSnapshot.ActiveStage`，不能只定义未使用模型。内部阶段草稿写入 Plan 任务 `Artifact` 和快照，不把每阶段 JSON/草稿都刷成聊天气泡；请求仍携带完整线性会话历史（经 `ToolCallHistorySanitizer` 配对）并附加当前阶段提示。
+   - **必要研究只用本地笔记**：复用项目 `ISemanticSearchService` 与现有 Top-K、相似度阈值、源选区排除与参考累计规则，把检索资料标为 `researched`；**不新增联网搜索、不调用 Python 或第三方 SDK，也不得声称已联网**。模型返回的任务 `sources` 只接受真实出现的本地笔记文件名，核验不了的“研究来源”降级为推断。
+   - 内部阶段与主对话一样复用 `ask_user` 工具：模型在任一完整阶段遇到实质歧义时，原生提问卡暂停（`IsGenerating=false`），已完成 Plan 任务与产物保留；重启恢复后提交答案按持久化的 `ActiveStage` 从该阶段继续（如 `outline` 阶段直接重入 Outline，不重做已完成 Plan）。手动停止生成取消当前请求并保留已完成阶段/任务状态，未完成 `running` 任务在下次初始化/恢复时重置为可调度。
+6. **Plan 是可执行状态而非静态展示模型**：
+   - `ExpansionPlanTask` 必含 `id/objective/dependencies/inputs/expectedOutput/completionCriteria/boundaries/status` 与重试上限 `maxRetries`（另持久化 `retryCount`、`role`、`kind`、`parallelGroup`、`failureReason` 与任务 `Artifact`）。状态包括 `pending/ready/running/completed/failed`（另支持 `skipped`），提供 `TryMarkRunning/MarkCompleted/RecordFailure/RefreshReadiness` 状态迁移。
+   - `dependencies` 构成无环 DAG；依赖满足的任务为 `ready`，拓扑波次中同一层的任务表达并行关系（可带相同 `parallelGroup` 标签）。任务失败按各自 `maxRetries` 重试，超限转 `failed`；上游失败会阻塞下游但该分支不影响其他独立分支产物。
+   - 支持动态 `AddTasks` 与局部 `AdjustTasks`：在副本上验证无环后才修改正式 Plan，递增 Plan `Revision` 并记 `ChangeLog`；局部调整只重置被调整任务及其下游依赖，**不受影响的已完成任务及其产物原样保留**。
+   - **Plan 与 Outline 是分离对象**：Outline 组织正文标题、要点、来源类型和对应 `taskIds`；单独修改 Outline（如 `ApplyOutlineRevisionAsync`）只递增 Outline 自身 `Revision`，**不强制重做 Plan，也不重置任何已完成任务**。
+7. **Reviewer 八维审查与有限修订闭环**：
+   - Reviewer 检查：**意图符合、原意保留、准确、完整、逻辑、重复、范围、术语**，同时检查来源真实性、版本/数字编造、未确认内容与联网误称；结合模型审查 JSON 与 C# 本地确定性检查（空稿、联网误称、Spec 焦点缺失、长段重复等）形成 `ExpansionReviewIssue`。
+   - 每个问题带严重度 `blocker/major/minor` 与动作 `local_revision/replan/none`，以及关联 `taskIds/sectionId`。`blocker`/`major` 驱动局部修订（重置目标任务及下游）或局部重规划（新增/调整任务并更新 Outline 映射，保留无关产物）；`minor` 记录但不单独阻止交付。
+   - 默认最多 **2 轮**审查修订（范围钳制 1～3），与单任务 `maxRetries` 分别记账。每轮按严重度加权分保留 `BestDraft/BestScore` 及其对应的 `BestUnresolvedIssues`；**达到上限时输出当前最佳结果，并在正文末尾列出简洁的「未解决问题（已达修订上限）」**，同时给出非模态提示。轻量任务正常交付不附审查报告，正文保持干净；源选区写回仍交给 `apply_edit` 写入当前编辑器缓冲区（标 `*`、可撤销），正文只能手动 `Ctrl+S` 保存。
+8. **内容来源五分法**：内部与任务产物/来源记录区分 `original`（用户原文/输入）、`researched`（本地笔记检索资料）、`inferred`（模型推演/延伸）、`illustrative`（为理解构造的示例/类比/假设场景）、`unverified`（尚未核实的事实说法）。不得虚构书名、论文、作者、URL、版本号、发布日期或数字；`unverified` 和未验证的因果/实践建议必须在正文相关位置用简短自然措辞明确标为待核实/推测；`illustrative` 示例不冒充真实案例。正文不加“AI 扩写”包装或来源标签清单。
+9. **持久化、历史与既有机制兼容**：
+   - `ChatSessionData.ExpansionWorkflow` 快照完整保存 `Spec`、`ExecutionMode`（`ExecutionMode` 为 `lightweight/full`）、`Plan`（含任务状态/重试计数/产物）、`Outline`、`Review`、`CurrentDraft/BestDraft/BestUnresolvedIssues`、`ActiveStage`、`ResearchNotes`、`SourceRecords`。
+   - `chat.db` 升至 **v4**（`CurrentSchemaVersion=4`）：v1/v2→v3 消息表安全重建逻辑保持不变；v3→v4 仅通过 `PRAGMA table_info` 检查后幂等 `ALTER TABLE chat_sessions ADD COLUMN expansion_workflow_json TEXT NOT NULL DEFAULT ''`，不删表、不改写消息行、不影响问答会话；初始化后运行 `PRAGMA foreign_key_check`。快照 JSON 单独损坏时只回退空工作流对象，不丢失聊天消息；所有会话状态变更经原有 `Clone` 深拷贝与事务落盘。
+   - `Spec`、执行模式、`Plan`、`Outline`、`Review` 和必要任务状态随当前会话跨重启恢复，也随 `expansion-history:*` 历史归档/恢复完整携带；恢复后可继续追问、编辑重发或作答未答卡。保留原生 `ask_user` 卡（含配对、跳过、重启恢复）、`apply_edit` 与精确回执撤销、源选区绑定与便携相对路径、参考本地笔记开关与累计规则、停止生成、编辑用户消息截断重发（截断时重置工作流状态且不回滚此前文档写入）等机制。
 
 ### 2.8 独立 AI 问答
 
@@ -164,7 +196,7 @@
 - 【AI 问答】会话管理（已确认）：**单会话**模式，不做多会话列表/切换/重命名；界面提供 `清空/新对话` 按钮用于清空当前会话重新开始；会话历史持久化保存到本地（SQLite），退出软件再打开时**自动恢复上一次问答会话内容**（与扩写 Tab 的单会话重启恢复一致）。
 - **RAG 检索参数共用（已确认）**：AI 问答、扩写的“参考本地笔记”与左侧【笔记列表】的语义搜索**共用同一套 Top-K 条数和最低相似度阈值设置**（A8 的全局持久化设置 + 搜索栏快捷修改同步生效）；每次问答/参考注入 LLM 的片段条数受该 Top-K 控制，不单独再设一套 Token 上限参数（上下文窗口保护按上面“超限报错”规则处理）。
 - **编辑已发送的用户消息（已确认，问答和扩写两个 Tab 都支持）**：用户消息旁提供 `编辑` 按钮，可将该条已发送文本改为可编辑文本框（引用卡本身在编辑态保持只读），确认后**从该条重新发送**：移除这条消息之后的所有旧用户消息和 AI 回复（扩写同时按成对规则移除其间的 `assistant(tool_calls)` 与 `role:"tool"` 消息；不做 `<1/2>` 分支切换保留），重新做 RAG 检索并生成新的 AI 回复。生成期间编辑与重发入口禁用，避免并发竞争。
-  - 在扩写 Tab 中（2026-12-23 确认，2026-12-25 补充工具写回边界）：若编辑**带选区引用的首轮**，只编辑首轮 Prompt，选区引用快照只读；确认后更新持久化首轮 Prompt，用“选区原文 + 新 Prompt”重新检索初始参考（重置初始参考并清空后续追加参考），源笔记相对路径、原选区起止与原始快照保持不变，“最初知识点原文”仍为选区原文。若编辑**纯输入首轮**，编辑整段首轮输入文字，更新“最初知识点原文”并重新检索初始参考。若编辑**后续某轮追问**，更新并保留被编辑的这条 user 消息本身，删除其之后所有消息，保留最初知识点与原始参考笔记，并将累计参考回滚到被编辑轮开始之前（随后对该编辑轮重新追加检索参考）后重新生成。**编辑重发与「重做首轮/切模式重跑」默认不回滚此前已通过 `apply_edit` 写入文档的修改**，重跑时在扩写面板显示非模态提示条「重跑不会撤销此前已写入的文档修改，如需回滚请先点对应回执的「撤销本次修改」。」；重跑中的新工具调用基于当前最新文档内容定位。
+  - 在扩写 Tab 中（2026-12-23 确认，2026-12-25 补充工具写回边界）：若编辑**带选区引用的首轮**，只编辑首轮 Prompt，选区引用快照只读；确认后更新持久化首轮 Prompt，用“选区原文 + 新 Prompt”重新检索初始参考（重置初始参考并清空后续追加参考），源笔记相对路径、原选区起止与原始快照保持不变，“最初知识点原文”仍为选区原文。若编辑**纯输入首轮**，编辑整段首轮输入文字，更新“最初知识点原文”并重新检索初始参考。若编辑**后续某轮追问**，更新并保留被编辑的这条 user 消息本身，删除其之后所有消息，保留最初知识点与原始参考笔记，并将累计参考回滚到被编辑轮开始之前（随后对该编辑轮重新追加检索参考）后重新生成。**编辑重发与「重做首轮/切方向重跑」默认不回滚此前已通过 `apply_edit` 写入文档的修改**，重跑时在扩写面板显示非模态提示条「重跑不会撤销此前已写入的文档修改，如需回滚请先点对应回执的「撤销本次修改」。」；重跑中的新工具调用基于当前最新文档内容定位。
 - **多轮向量检索文本（已确认）**：V1 统一采用**把最近几轮对话 + 当前问题拼接后一起做向量检索**（默认取最近 2 轮对话 + 当前问题，参数可代码内常量管理）。“先调用模型把追问改写成完整检索词再检索”的方案作为**后续版本候选设置项**，**V1 不实现**。扩写工具循环内部的续轮 HTTP 请求不触发新检索，也不改写本轮已确定的 system 参考内容。
 - **聊天历史与上下文超限策略（已确认）**：
   - **V1 不做自动截断、不做摘要压缩**：每次请求携带完整会话历史。问答历史仍只有 `user/assistant`（不注入工具，规则保持不变）；扩写历史为包含 `assistant.tool_calls` 与紧邻配对的 `role:"tool"` 结果的完整线性历史（工具协议配对补齐/孤儿清理属于协议修复，不是内容截断或摘要压缩），界面上隐藏纯 tool 消息气泡但完整持久化。若上下文超过模型窗口上限（以 API 返回的 `context_length_exceeded` / 上下文超限错误为准），向用户**明确报错提示**（如“当前会话上下文已满，请新建会话或精简提问/参考内容”），不静默丢弃历史消息。
@@ -405,7 +437,7 @@ WAL 是 SQLite 的一种日志模式。
 
 #### P0-1 扩写源文本如何进入左侧【扩写】Tab（已确认，见 2.7）
 
-已确认（已按 2.7 最新细化更新）：扩写输入区由可选选区引用卡 + Prompt 输入框组成；引用卡点击 `引用当前选区` 固定生成且仅空白会话可用；Prompt 承担可选要求/粘贴正文指令；顶部右侧 `新对话` 确认后立即清空当前扩写会话与草稿；持久化重启恢复全部引用与历史信息。
+已确认（已按 2.7 最新细化更新）：扩写输入区由可选选区引用卡 + Prompt 输入框组成；引用卡点击 `引用当前选区` 固定生成且仅空白会话可用；Prompt 承担可选要求/粘贴正文指令；顶部右侧 `新对话` 无需确认、自动归档旧会话后直接清空当前扩写会话与草稿；持久化重启恢复全部引用与历史信息。
 
 #### P0-2 扩写修改笔记的目标位置判定（2026-12-25 更新为 `apply_edit` 规则，替代原“插入到光标后 / 替换选中内容”按钮判定）
 
@@ -517,11 +549,11 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
 - 自定义数据根目录路径（全部固定在 exe 目录下）；
 - 笔记正文的自动保存（定时或停顿自动写 `.md` 均不做；但**未保存草稿缓存文件**允许防抖自动落盘以防崩溃，退出时写草稿不弹窗）；
 - 退出整个 APP 时因未保存内容弹窗确认（改为直接缓存草稿；手动关闭单个脏 Tab 仍弹窗）；
-- 编辑器 Markdown 渲染预览；
+- ~~编辑器 Markdown 渲染预览~~（Post-V1 已按用户明确要求解禁单栏笔记预览，见 [MARKDOWN_PREVIEW_SPEC.md](MARKDOWN_PREVIEW_SPEC.md)；左右分栏/独立预览 Tab 仍不做）；
 - 多语言/中英文切换与本地化资源框架（永久只做简体中文）；
 - V1 深色/浅色主题切换（只做固定的 Solarized Light 护眼主题）；
-- 代码块内语言高亮（注：编辑器级 Markdown 语法高亮后续已恢复为 AvaloniaEdit 内置着色，以 [ENGINEERING.md](ENGINEERING.md) 第 3 节为准）；
-- `[[双链]]`、图片粘贴/插入/预览；
+- 编辑器内代码块内语言级着色（编辑器级 Markdown 语法高亮为 AvaloniaEdit 内置着色；预览内代码高亮已由 highlight.js 本地实现）；
+- `[[双链]]`、图片粘贴/插入（预览只读展示 `notes/` 内白名单本地图片已解禁，仍不做图片插入与粘贴）；
 - “选中文字只查找相关笔记、不调 AI”的独立动作 B；
 - 扩写时自动加 AI 标记、分隔线等额外格式包装（C13 跳过）；
 - 自动盲测并强依赖探测结果决定厂商参数（改为厂商预设 + 自定义 + 用户勾选发送参数）。
@@ -550,7 +582,7 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
 
 - **.NET SDK 现状与定案构建方式**：本机 `C:\Program Files\dotnet\sdk` 只安装了 **SDK `11.0.100`**（运行时 `11.0.0`），没有 .NET 10 SDK。**已定案选方案 A**：不额外安装 .NET 10 SDK，直接用现有 SDK 11 编译 `TargetFramework=net10.0`（NuGet 拉取 `Microsoft.NETCore.App.Ref` 10.x 与自包含运行时包 10.x，`dotnet publish -r win-x64 --self-contained true` 产物为 .NET 10 运行时）；项目加 `global.json` 固定 SDK 版本，必要时显式固定 `RuntimeFrameworkVersion` 补丁版本。**开工第一步先做最小工程自包含发布冒烟测试**；若真遇 SDK 11 编译 `net10.0` 的阻塞 bug 再退回方案 B（装 .NET 10 SDK）。
 - **分词器/推理栈约束（2026-12-23 用户进一步明确）**：**App 运行时与单元测试执行全程零 Python**——推理只用 `Microsoft.ML.OnnxRuntime`，分词只用 `Microsoft.ML.Tokenizers`（`BertTokenizer` 读 `vocab.txt`），App 不打包、不调用 Python。但**开发期间允许使用 Python** 一次性生成参考向量基准 JSON（例如用 `tools/` 下一次性脚本调 HuggingFace `tokenizers` + `onnxruntime` 算好存 JSON，脚本不进发布产物；测试工程运行时只读该 JSON，不需要 Python）。注意：本机当前只有残缺的 `py` 启动器、无可用完整 Python，届时用 Python 生成基准需安装开发用 Python；为保持基准环境轻量，只安装所需的 `onnxruntime` 和 `tokenizers`，不安装 PyTorch/transformers。
-- **UI 渲染硬约束（由已确认需求推导）**：AI 气泡与编辑器**均为纯文本显示**，因此不引入任何 Markdown 渲染库或 WebView 控件；气泡正文用 `SelectableTextBlock`（纯文本且支持鼠标部分划选复制），配合轻量气泡容器即可，依赖更少。
+- **UI 渲染约束（Post-V1 更新）**：**AI 气泡**仍为纯文本显示，使用 `SelectableTextBlock`（支持鼠标部分划选复制原始 Markdown 子串），问答/扩写面板不引入 Markdown 渲染或 WebView；**笔记编辑器默认编辑态**为 AvaloniaEdit 纯文本，Post-V1 起允许在笔记 Tab 内按需单栏切换只读预览，为此引入 MIT 的 `Markdig 1.3.2` 与 `Avalonia.Controls.WebView 12.1.2`（Windows 上使用系统 WebView2 Runtime，不捆绑 WebView2 Runtime、缺运行时不影响编辑主功能）。完整规格与边界见 [MARKDOWN_PREVIEW_SPEC.md](MARKDOWN_PREVIEW_SPEC.md)。
 - **网络环境**：开发环境网络不受限，可正常执行 NuGet restore、模型下载（含约 95 MB 的 `bge-small-zh-v1.5` FP32 ONNX 本体）和开发期 Python/依赖下载。默认下载源优先走 ModelScope 国内 CDN，失败时按既定规则切换 hf-mirror 备用源；模型文件齐全且校验通过后复用本地文件，不联网检查更新。国内访问 `huggingface.co` 直连超时失败、`modelscope.cn` 国内 CDN 直连正常为此前实测事实。本机 NuGet 源访问 `api.nuget.org` 会 301 跳转到镜像 `nuget.azure.cn`，包拉取跟随重定向即可。
 
 ### 9.2 已拍板的技术方案（逐项确认结论）

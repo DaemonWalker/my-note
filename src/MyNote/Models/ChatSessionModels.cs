@@ -150,6 +150,43 @@ public sealed class ChatSessionData
     public List<ChatMessageData> Messages { get; set; } = new();
     public bool ReferenceNotesEnabled { get; set; } = true;
     public string ExpansionMode { get; set; } = ExpansionModes.Auto;
+    public ExpansionWorkflowSnapshot ExpansionWorkflow { get; set; } = new();
+
+    [JsonIgnore]
+    public ExpansionSpec? ExpansionSpec
+    {
+        get => ExpansionWorkflow.Spec;
+        set => ExpansionWorkflow.Spec = value;
+    }
+
+    [JsonIgnore]
+    public string ExecutionMode
+    {
+        get => ExpansionWorkflow.ExecutionMode;
+        set => ExpansionWorkflow.ExecutionMode = value;
+    }
+
+    [JsonIgnore]
+    public ExpansionPlan? ExpansionPlan
+    {
+        get => ExpansionWorkflow.Plan;
+        set => ExpansionWorkflow.Plan = value;
+    }
+
+    [JsonIgnore]
+    public ExpansionOutline? ExpansionOutline
+    {
+        get => ExpansionWorkflow.Outline;
+        set => ExpansionWorkflow.Outline = value;
+    }
+
+    [JsonIgnore]
+    public ExpansionReviewState? ExpansionReview
+    {
+        get => ExpansionWorkflow.Review;
+        set => ExpansionWorkflow.Review = value;
+    }
+
     public string InitialKnowledgeText { get; set; } = string.Empty;
     public string InitialPrompt { get; set; } = string.Empty;
     public string? SourceNoteRelativePath { get; set; }
@@ -184,6 +221,7 @@ public sealed class ChatSessionData
         OriginalReferences = new List<ReferenceSnapshot>();
         AccumulatedReferences = new List<ReferenceSnapshot>();
         ExpansionMode = ExpansionModes.Auto;
+        ExpansionWorkflow = new ExpansionWorkflowSnapshot();
         if (resetReferenceSwitch)
         {
             ReferenceNotesEnabled = true;
@@ -198,6 +236,7 @@ public sealed class ChatSessionData
             Messages = Messages.OrderBy(m => m.Sequence).Select(m => m.Clone()).ToList(),
             ReferenceNotesEnabled = ReferenceNotesEnabled,
             ExpansionMode = ExpansionModes.Normalize(ExpansionMode),
+            ExpansionWorkflow = (ExpansionWorkflow ?? new ExpansionWorkflowSnapshot()).Clone(),
             InitialKnowledgeText = InitialKnowledgeText,
             InitialPrompt = InitialPrompt,
             SourceNoteRelativePath = SourceNoteRelativePath,

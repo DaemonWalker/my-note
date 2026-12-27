@@ -76,6 +76,9 @@ public static class Program
             paths, sp.GetRequiredService<INoteChangeNotifier>(), logger));
         services.AddSingleton<DraftStore>(sp => new DraftStore(paths, logger));
         services.AddSingleton<INoteDialogService>(sp => new NoteDialogService());
+        services.AddSingleton<IMarkdownPreviewHtmlRenderer>(sp => new MarkdownPreviewHtmlRenderer(paths.NotesDirectory));
+        services.AddSingleton<IMarkdownPreviewLoopbackServer>(sp => new MarkdownPreviewLoopbackServer(paths, logger));
+        services.AddSingleton<IExternalLinkOpener, SystemExternalLinkOpener>();
         services.AddSingleton<WorkspaceViewModel>(sp => new WorkspaceViewModel(
             paths,
             sp.GetRequiredService<NoteFileService>(),
@@ -83,7 +86,10 @@ public static class Program
             sp.GetRequiredService<INoteDialogService>(),
             sp.GetService<IClipboardService>(),
             msg => logger.Log(AppLogLevel.Info, msg),
-            logger));
+            logger,
+            previewHtmlRenderer: sp.GetRequiredService<IMarkdownPreviewHtmlRenderer>(),
+            previewLoopbackServer: sp.GetRequiredService<IMarkdownPreviewLoopbackServer>(),
+            externalLinkOpener: sp.GetRequiredService<IExternalLinkOpener>()));
         services.AddSingleton<SettingsViewModel>(sp => new SettingsViewModel(
             sp.GetRequiredService<ISettingsStore>(),
             sp.GetRequiredService<ModelProfileManager>(),

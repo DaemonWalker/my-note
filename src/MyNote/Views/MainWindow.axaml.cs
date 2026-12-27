@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -11,6 +12,7 @@ using MyNote.Models;
 using MyNote.Services;
 using MyNote.ViewModels;
 using System.ComponentModel;
+using System.Windows.Input;
 
 namespace MyNote.Views;
 
@@ -20,6 +22,8 @@ public partial class MainWindow : Window
     private bool _closingInProgress;
     private bool _allowCloseAfterDraftWrite;
     private MainWindowViewModel? _observedViewModel;
+    private WorkspaceViewModel? _previewWorkspace;
+    private IMarkdownPreviewPresenter? _boundPreviewPresenter;
 
     public MainWindow()
     {
@@ -36,7 +40,101 @@ public partial class MainWindow : Window
             }
         };
         PropertyChanged += OnWindowPropertyChanged;
+        Closed += OnMainWindowClosed;
+        ConfigurePreviewPresenter();
         UpdateTitleBarMaximizeIcon();
+    }
+
+    private void OnMainWindowClosed(object? sender, EventArgs e)
+    {
+        UnwirePreviewPresenter();
+        MarkdownPreviewPresenter.Dispose();
+    }
+
+    internal void ConfigurePreviewPresenter(IMarkdownPreviewPresenter? presenterOverride = null)
+    {
+        UnwirePreviewPresenter();
+        _previewWorkspace = (DataContext as MainWindowViewModel)?.Workspace;
+        IMarkdownPreviewPresenter active = presenterOverride ?? MarkdownPreviewPresenter;
+        _boundPreviewPresenter = active;
+        active.LinkClicked += OnPreviewLinkClicked;
+        active.ShortcutRequested += OnPreviewShortcutRequested;
+        active.CopyCodeRequested += OnPreviewCopyCodeRequested;
+        active.ScrollChanged += OnPreviewScrollChanged;
+        if (ReferenceEquals(active, MarkdownPreviewPresenter))
+        {
+            MarkdownPreviewPresenter.ReturnToEditRequested += OnPreviewReturnToEditRequested;
+        }
+
+        if (_previewWorkspace != null)
+        {
+            _previewWorkspace.PreviewPresenter = active;
+            _previewWorkspace.PreviewToggleLeftPanelRequested += OnPreviewToggleLeftPanelRequested;
+        }
+    }
+
+    private void UnwirePreviewPresenter()
+    {
+        if (_boundPreviewPresenter != null)
+        {
+            _boundPreviewPresenter.LinkClicked -= OnPreviewLinkClicked;
+            _boundPreviewPresenter.ShortcutRequested -= OnPreviewShortcutRequested;
+            _boundPreviewPresenter.CopyCodeRequested -= OnPreviewCopyCodeRequested;
+            _boundPreviewPresenter.ScrollChanged -= OnPreviewScrollChanged;
+            if (ReferenceEquals(_boundPreviewPresenter, MarkdownPreviewPresenter))
+            {
+                MarkdownPreviewPresenter.ReturnToEditRequested -= OnPreviewReturnToEditRequested;
+            }
+
+            _boundPreviewPresenter = null;
+        }
+
+        if (_previewWorkspace != null)
+        {
+            _previewWorkspace.PreviewToggleLeftPanelRequested -= OnPreviewToggleLeftPanelRequested;
+            if (_previewWorkspace.PreviewPresenter == MarkdownPreviewPresenter)
+            {
+                _previewWorkspace.PreviewPresenter = null;
+            }
+
+            _previewWorkspace = null;
+        }
+    }
+
+    private void OnPreviewLinkClicked(object? sender, MarkdownPreviewLinkEventArgs e)
+    {
+        if (_previewWorkspace != null) _ = _previewWorkspace.HandlePreviewLinkAsync(e.Href, e.Label, e.TabId);
+    }
+
+    private void OnPreviewShortcutRequested(object? sender, MarkdownPreviewShortcutEventArgs e)
+    {
+        if (_previewWorkspace != null) _ = _previewWorkspace.HandlePreviewShortcutAsync(e.Action);
+    }
+
+    private void OnPreviewCopyCodeRequested(object? sender, MarkdownPreviewCopyCodeEventArgs e)
+    {
+        if (_previewWorkspace != null) _ = _previewWorkspace.HandlePreviewCopyCodeAsync(e.Code);
+    }
+
+    private void OnPreviewScrollChanged(object? sender, MarkdownPreviewScrollEventArgs e)
+    {
+        _previewWorkspace?.HandlePreviewScroll(e.TabId, e.ScrollTop);
+    }
+
+    private void OnPreviewReturnToEditRequested(object? sender, EventArgs e)
+    {
+        if (_previewWorkspace?.SelectedTab is { } tab)
+        {
+            _ = _previewWorkspace.SetPreviewModeAsync(tab, false);
+        }
+    }
+
+    private void OnPreviewToggleLeftPanelRequested()
+    {
+        if (DataContext is MainWindowViewModel vm && vm.ToggleLeftPanelCommand.CanExecute(null))
+        {
+            vm.ToggleLeftPanelCommand.Execute(null);
+        }
     }
 
     private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -112,6 +210,7 @@ public partial class MainWindow : Window
             _observedViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
         }
 
+        ConfigurePreviewPresenter();
         _observedViewModel = DataContext as MainWindowViewModel;
         if (_observedViewModel != null)
         {
@@ -218,6 +317,20 @@ public partial class MainWindow : Window
             editor.GotFocus -= OnBoundEditorGotFocus;
             editor.TextArea.SelectionChanged -= OnEditorTextAreaSelectionChanged;
         }
+
+        for (int i = editor.KeyBindings.Count - 1; i >= 0; i--)
+        {
+            if (editor.KeyBindings[i].Command is PlainTextPasteKeyCommand)
+            {
+                editor.KeyBindings.RemoveAt(i);
+            }
+        }
+
+        editor.KeyBindings.Add(new KeyBinding
+        {
+            Gesture = new KeyGesture(Key.V, KeyModifiers.Control | KeyModifiers.Shift),
+            Command = new PlainTextPasteKeyCommand(() => PastePlainTextIntoEditorAsync(editor))
+        });
 
         if (editor.DataContext is EditorTabViewModel tab)
         {
@@ -410,9 +523,71 @@ public partial class MainWindow : Window
         }
     }
 
+    internal async Task PastePlainTextIntoEditorAsync(TextEditor editor)
+    {
+        IClipboard? clipboard = TopLevel.GetTopLevel(editor)?.Clipboard;
+        if (clipboard == null || editor.Document == null) return;
+
+        IAsyncDataTransfer? data = await clipboard.TryGetDataAsync();
+        string? text = data == null ? null : await data.TryGetTextAsync();
+        if (string.IsNullOrEmpty(text)) return;
+
+        int start = Math.Clamp(editor.SelectionStart, 0, editor.Document.TextLength);
+        int length = Math.Clamp(editor.SelectionLength, 0, editor.Document.TextLength - start);
+        editor.Document.UndoStack.StartUndoGroup();
+        try
+        {
+            editor.Document.Replace(start, length, text);
+        }
+        finally
+        {
+            editor.Document.UndoStack.EndUndoGroup();
+        }
+
+        editor.Select(Math.Min(start + text.Length, editor.Document.TextLength), 0);
+        editor.TextArea.Focus(NavigationMethod.Unspecified, KeyModifiers.None);
+    }
+
+    private sealed class PlainTextPasteKeyCommand : ICommand
+    {
+        private readonly Func<Task> _execute;
+
+        public PlainTextPasteKeyCommand(Func<Task> execute)
+        {
+            _execute = execute;
+        }
+
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => _ = _execute();
+
+        public Task ExecuteAsync() => _execute();
+    }
+
+    private static bool IsPreviewWebViewKeySource(object? source)
+    {
+        if (source is NativeWebView or global::MyNote.Views.MarkdownPreviewPresenter) return true;
+        return source is Avalonia.Visual visual
+            && visual.GetVisualAncestors().Any(a => a is NativeWebView or global::MyNote.Views.MarkdownPreviewPresenter);
+    }
+
     private void OnWindowKeyDownTunnel(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.S && (e.KeyModifiers & KeyModifiers.Control) != 0)
+        if (IsPreviewWebViewKeySource(e.Source))
+        {
+            return;
+        }
+
+        if (e.Key == Key.E && (e.KeyModifiers & KeyModifiers.Control) != 0
+            && (e.KeyModifiers & (KeyModifiers.Alt | KeyModifiers.Shift)) == 0)
+        {
+            e.Handled = true;
+            if (DataContext is MainWindowViewModel vm)
+            {
+                _ = vm.Workspace.TogglePreviewModeAsync();
+            }
+        }
+        else if (e.Key == Key.S && (e.KeyModifiers & KeyModifiers.Control) != 0)
         {
             e.Handled = true;
             if (DataContext is MainWindowViewModel vm)

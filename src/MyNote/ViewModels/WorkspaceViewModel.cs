@@ -44,6 +44,15 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
     private readonly INoteDialogService _dialogs;
     private readonly MarkdownFormattingService _formatter;
     private readonly TimeSpan _draftDebounceDelay;
+    private readonly IMarkdownPreviewHtmlRenderer? _previewHtmlRenderer;
+    private IMarkdownPreviewLoopbackServer? _previewLoopbackServer;
+    private readonly bool _ownsPreviewLoopbackServer;
+    private readonly IExternalLinkOpener? _externalLinkOpener;
+    private readonly MarkdownPreviewShortcutFilter _previewShortcutFilter = new();
+    private readonly Dictionary<EditorTabViewModel, EventHandler> _previewTextHandlers = new();
+    private int _previewBatchDepth;
+    private bool _isOpeningPreviewLink;
+    private Task _lastPreviewRefreshTask = Task.CompletedTask;
 
     private readonly object _persistTrackSync = new();
     private readonly HashSet<Task> _inFlightPersists = new();
@@ -67,6 +76,8 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         _dialogs = NullNoteDialogService.Instance;
         _formatter = new MarkdownFormattingService();
         _draftDebounceDelay = TimeSpan.FromSeconds(2);
+        _previewHtmlRenderer = new MarkdownPreviewHtmlRenderer(Path.Combine(Path.GetFullPath(smokeSaveDirectory), "notes"));
+        _externalLinkOpener = null;
 
         Tabs = new ObservableCollection<EditorTabViewModel>
         {
@@ -100,7 +111,10 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         Action<string>? statusReporter = null,
         IAppLogger? logger = null,
         TimeSpan? draftDebounceDelay = null,
-        MarkdownFormattingService? formatter = null)
+        MarkdownFormattingService? formatter = null,
+        IMarkdownPreviewHtmlRenderer? previewHtmlRenderer = null,
+        IMarkdownPreviewLoopbackServer? previewLoopbackServer = null,
+        IExternalLinkOpener? externalLinkOpener = null)
     {
         _paths = paths;
         _noteFiles = noteFileService;
@@ -111,6 +125,10 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         _logger = logger;
         _draftDebounceDelay = draftDebounceDelay ?? TimeSpan.FromSeconds(2);
         _formatter = formatter ?? new MarkdownFormattingService();
+        _previewHtmlRenderer = previewHtmlRenderer ?? new MarkdownPreviewHtmlRenderer(paths.NotesDirectory);
+        _previewLoopbackServer = previewLoopbackServer;
+        _ownsPreviewLoopbackServer = previewLoopbackServer == null;
+        _externalLinkOpener = externalLinkOpener;
 
         Tabs = new ObservableCollection<EditorTabViewModel>();
         Tabs.CollectionChanged += OnTabsCollectionChanged;
@@ -147,6 +165,33 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         SelectedTab == null ? "当前选中 Tab：无" : $"当前选中 Tab：{SelectedTab.Title}";
 
     public bool HasNoTabs => Tabs.Count == 0;
+
+    public bool HasAnyTabs => Tabs.Count > 0;
+
+    public bool IsPreviewContentVisible => SelectedTab?.IsPreviewMode == true;
+
+    public bool IsFormattingButtonsVisible => SelectedTab?.IsPreviewMode != true;
+
+    public string PreviewToggleButtonText => SelectedTab?.IsPreviewMode == true ? "返回编辑" : "预览";
+
+    public string PreviewToggleButtonToolTip => SelectedTab?.IsPreviewMode == true
+        ? "返回 Markdown 编辑 (Ctrl+E)"
+        : "预览 Markdown 渲染效果 (Ctrl+E)";
+
+    public IMarkdownPreviewPresenter? PreviewPresenter { get; set; }
+
+    public Task LastPreviewRefreshTask => _lastPreviewRefreshTask;
+
+    public event Action? PreviewToggleLeftPanelRequested;
+
+    private void NotifyPreviewUiPropertiesChanged()
+    {
+        OnPropertyChanged(nameof(IsPreviewContentVisible));
+        OnPropertyChanged(nameof(IsFormattingButtonsVisible));
+        OnPropertyChanged(nameof(PreviewToggleButtonText));
+        OnPropertyChanged(nameof(PreviewToggleButtonToolTip));
+        OnPropertyChanged(nameof(HasAnyTabs));
+    }
 
     public event Action<string>? StatusChanged;
 
@@ -319,9 +364,14 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         SelectedTab = tab;
         RecentNoteTab = tab;
         OnPropertyChanged(nameof(ActiveTabDisplay));
+        NotifyPreviewUiPropertiesChanged();
+        if (tab.IsPreviewMode)
+        {
+            _lastPreviewRefreshTask = RefreshPreviewSafeAsync(tab);
+        }
     }
 
-    public async Task<EditorTabViewModel?> OpenNoteAsync(string notePath, CancellationToken cancellationToken = default)
+    public async Task<EditorTabViewModel?> OpenNoteAsync(string notePath, CancellationToken cancellationToken = default, bool ensureEditMode = true)
     {
         if (_paths == null || string.IsNullOrWhiteSpace(notePath))
         {
@@ -333,8 +383,13 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         EditorTabViewModel? existing = Tabs.FirstOrDefault(t => NotePathUtility.IsPathEqual(t.FilePath, fullPath));
         if (existing != null)
         {
+            if (ensureEditMode && existing.IsPreviewMode)
+            {
+                await SetPreviewModeAsync(existing, false).ConfigureAwait(false);
+            }
+
             SelectTab(existing);
-            existing.FocusEditor();
+            if (ensureEditMode) existing.FocusEditor();
             await PersistWorkspaceSnapshotAsync().ConfigureAwait(false);
             return existing;
         }
@@ -389,8 +444,13 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
             return created;
         }).ConfigureAwait(false);
 
+        if (ensureEditMode && tab.IsPreviewMode)
+        {
+            await SetPreviewModeAsync(tab, false).ConfigureAwait(false);
+        }
+
         SelectTab(tab);
-        tab.FocusEditor();
+        if (ensureEditMode) tab.FocusEditor();
         await PersistWorkspaceSnapshotAsync().ConfigureAwait(false);
         return tab;
     }
@@ -401,9 +461,10 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         int length,
         string? fallbackText = null,
         int? lineHint = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool ensureEditMode = true)
     {
-        EditorTabViewModel? tab = await OpenNoteAsync(notePath, cancellationToken).ConfigureAwait(false);
+        EditorTabViewModel? tab = await OpenNoteAsync(notePath, cancellationToken, ensureEditMode).ConfigureAwait(false);
         if (tab == null)
         {
             return new NoteNavigationResult(false, false, NoteLocationMode.FileNotFound, null, 0, 0, "笔记文件不存在或无法打开。");
@@ -789,17 +850,35 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         tab.OnActivateRequested = SelectTab;
         tab.OnCloseRequested = CloseTabAsync;
         tab.Document.TextChanged += OnTabDocumentTextChanged;
+        tab.PropertyChanged += OnTabPropertyChanged;
+        EventHandler previewHandler = (_, _) => OnPreviewTabTextChanged(tab);
+        _previewTextHandlers[tab] = previewHandler;
+        tab.Document.TextChanged += previewHandler;
     }
 
     private void DetachTab(EditorTabViewModel tab)
     {
         tab.FocusedByUser -= OnEditorFocusedByUser;
         tab.Document.TextChanged -= OnTabDocumentTextChanged;
+        tab.PropertyChanged -= OnTabPropertyChanged;
+        if (_previewTextHandlers.Remove(tab, out EventHandler? handler))
+        {
+            tab.Document.TextChanged -= handler;
+        }
     }
 
     private void OnTabsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         OnPropertyChanged(nameof(HasNoTabs));
+        NotifyPreviewUiPropertiesChanged();
+    }
+
+    private void OnTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(EditorTabViewModel.IsPreviewMode))
+        {
+            NotifyPreviewUiPropertiesChanged();
+        }
     }
 
     private void OnTabDocumentTextChanged(object? sender, EventArgs e)
@@ -1121,6 +1200,7 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
 
         OnPropertyChanged(nameof(ActiveTabDisplay));
         OnPropertyChanged(nameof(RecentNoteTabDisplay));
+        NotifyPreviewUiPropertiesChanged();
     }
 
     partial void OnRecentNoteTabChanged(EditorTabViewModel? value)
@@ -1181,6 +1261,11 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
             }
 
             _debounceCts = null;
+        }
+
+        if (_ownsPreviewLoopbackServer)
+        {
+            _previewLoopbackServer?.Dispose();
         }
     }
 }

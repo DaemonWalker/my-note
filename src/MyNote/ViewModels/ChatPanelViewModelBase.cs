@@ -625,7 +625,8 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
                 reference.StartOffset,
                 reference.Length,
                 reference.Text,
-                reference.LineHint);
+                reference.LineHint,
+                ensureEditMode: true);
 
             if (!nav.Success)
             {

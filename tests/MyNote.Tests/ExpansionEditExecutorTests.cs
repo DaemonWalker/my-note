@@ -66,9 +66,20 @@ public sealed class ExpansionEditExecutorTests
     public async Task SpanMaxLength_Overlap_AndMalformedArguments_DoNotPartiallyCorruptOverlappedItems()
     {
         using var ctx = await M5TestContext.CreateAsync();
-        string longBody = "START\n" + new string('字', 4050) + "\nEND";
-        await ctx.WriteNoteOnDiskAsync("长文", longBody);
+        string withinLimitBody = "START\n" + new string('字', 4050) + "\nEND";
+        await ctx.WriteNoteOnDiskAsync("未超限长文", withinLimitBody);
         var exec = new ExpansionEditExecutor(ctx.Workspace, ctx.Paths);
+        string replaceSpan = Args(new
+        {
+            summary = "区间替换",
+            edits = new[] { new { mode = "replace_span", start_anchor = "START", end_anchor = "END", content = "短" } }
+        });
+        var withinLimit = await exec.ExecuteAsync(replaceSpan, "t0", "2026-12/未超限长文.md", true);
+        Assert.True(withinLimit.AllSucceeded, withinLimit.ResultJson);
+        Assert.Equal("短", ctx.Workspace.Tabs.Single(t => t.RelativePath == "2026-12/未超限长文.md").Document.Text);
+
+        string longBody = "START\n" + new string('字', 10050) + "\nEND";
+        await ctx.WriteNoteOnDiskAsync("长文", longBody);
 
         string spanTooLarge = Args(new
         {
@@ -77,7 +88,7 @@ public sealed class ExpansionEditExecutorTests
         });
         var r1 = await exec.ExecuteAsync(spanTooLarge, "t1", "2026-12/长文.md", true);
         Assert.Contains("SPAN_TOO_LARGE", r1.ResultJson);
-        Assert.Equal(longBody, ctx.Workspace.Tabs.Single().Document.Text);
+        Assert.Equal(longBody, ctx.Workspace.Tabs.Single(t => t.RelativePath == "2026-12/长文.md").Document.Text);
 
         await ctx.WriteNoteOnDiskAsync("重叠", "共同片段在这里，后面还有内容。");
         string overlap = Args(new

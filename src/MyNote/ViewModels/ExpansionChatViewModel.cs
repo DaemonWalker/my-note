@@ -14,7 +14,6 @@ namespace MyNote.ViewModels;
 
 public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 {
-    public const string NewChatConfirmMessage = "开始新对话将清空当前扩写会话，是否继续？";
     public const string QuoteSelectionDisabledHint = "引用选区用于发起新扩写，请先点击顶部‘新对话’";
     public const string BudgetStopNotice = "已达本轮工具/输出预算上限，已停止自动继续；你可以继续发消息接手";
     public const string RerunNoRollbackNotice = "重跑不会撤销此前已写入的文档修改，如需回滚请先点对应回执的「撤销本次修改」。";
@@ -68,6 +67,26 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
     public string CurrentModeKey => ExpansionModes.Normalize(Session.ExpansionMode);
 
     public bool HasHistoryRecords => HistoryItems.Count > 0;
+
+    private string _workflowSummaryText = string.Empty;
+    private string _workflowDetailText = string.Empty;
+
+    public string WorkflowSummaryText
+    {
+        get => _workflowSummaryText;
+        private set
+        {
+            if (SetProperty(ref _workflowSummaryText, value)) OnPropertyChanged(nameof(HasWorkflowSummary));
+        }
+    }
+
+    public string WorkflowDetailText
+    {
+        get => _workflowDetailText;
+        private set => SetProperty(ref _workflowDetailText, value);
+    }
+
+    public bool HasWorkflowSummary => !string.IsNullOrEmpty(WorkflowSummaryText);
 
     [ObservableProperty]
     private string _rerunNoticeText = string.Empty;
@@ -148,12 +167,13 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         Session.ExpansionMode = mode;
         OnPropertyChanged(nameof(CurrentModeLabel));
         OnPropertyChanged(nameof(CurrentModeKey));
+        RefreshWorkflowSummary();
         if (!LoadingState)
         {
             _ = PersistSessionAsync();
             if (HasHistory)
             {
-                NoticeText = $"已切换为「{ExpansionModes.GetDisplayName(mode)}」模式，后续追问生效；点击“重做首轮”可按此模式重新生成首轮。";
+                NoticeText = $"已切换为「{ExpansionModes.GetDisplayName(mode)}」方向，后续追问生效；点击“重做首轮”可按此方向重新生成首轮。";
             }
         }
     }
@@ -171,6 +191,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
     {
         string mode = ExpansionModes.Normalize(Session.ExpansionMode);
         Session.ExpansionMode = mode;
+        RefreshWorkflowSummary();
         SelectedModeIndex = ExpansionModes.GetIndex(mode);
         RefreshPromptSuggestions(mode);
         OnPropertyChanged(nameof(CurrentModeLabel));
@@ -185,6 +206,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         OnPropertyChanged(nameof(SessionHasSourceSelection));
         OnPropertyChanged(nameof(SourceSummaryLabel));
         OnPropertyChanged(nameof(PendingAskUserCard));
+        RefreshWorkflowSummary();
         if (!LoadingState)
         {
             QuoteCurrentSelectionCommand.NotifyCanExecuteChanged();
@@ -221,6 +243,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             }
         });
         await EnsureRestoredToolHistoryCleanAsync();
+        await RecoverInterruptedPlanStateAsync();
     }
 
     [RelayCommand(CanExecute = nameof(CanInteract))]
@@ -360,6 +383,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
                 List<ChatMessageData> kept = ToolCallHistorySanitizer.TruncateSessionAfterSequencePreservingPairs(Session.Messages, target.Sequence);
                 Session.Messages.Clear();
                 Session.Messages.AddRange(kept);
+                Session.ExpansionWorkflow = new ExpansionWorkflowSnapshot();
                 RebuildMessageItemsOnUi();
             });
             _deferredToolResultsByCallId.Clear();
@@ -384,9 +408,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
                 await AppendFollowUpReferencesAsync(target, token);
             }
 
-            List<ReferenceSnapshot> effective = Session.AccumulatedReferences.Select(r => r.Clone()).ToList();
-            string systemPrompt = BuildExpansionSystemPrompt(effective);
-            await RunAgentLoopAsync(profile, systemPrompt, effective, token);
+            await RunRoutedExpansionTurnAsync(profile, target, !isFirst, token);
         });
     }
 
@@ -493,6 +515,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         if (PendingAskUserCard != null)
         {
             await SkipPendingAskUserCardOnUiAsync();
+            Session.ExpansionWorkflow.ActiveStage = string.Empty;
             followUp.Sequence = NextSequence();
         }
 
@@ -526,19 +549,14 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         }
 
         await PersistSessionAsync();
-        List<ReferenceSnapshot> effective = Session.AccumulatedReferences.Select(r => r.Clone()).ToList();
-        string systemPrompt = BuildExpansionSystemPrompt(effective);
-        await RunAgentLoopAsync(profile, systemPrompt, effective, token);
+        await RunRoutedExpansionTurnAsync(profile, first, false, token);
     }
 
     private async Task RunExpansionFollowUpAsync(ModelProfile profile, ChatMessageData followUp, CancellationToken token)
     {
         await AppendFollowUpReferencesAsync(followUp, token);
         await PersistSessionAsync();
-
-        List<ReferenceSnapshot> effective = Session.AccumulatedReferences.Select(r => r.Clone()).ToList();
-        string systemPrompt = BuildExpansionSystemPrompt(effective);
-        await RunAgentLoopAsync(profile, systemPrompt, effective, token);
+        await RunRoutedExpansionTurnAsync(profile, followUp, true, token);
     }
 
     private async Task AppendFollowUpReferencesAsync(ChatMessageData followUp, CancellationToken token)
@@ -851,15 +869,6 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         if (IsGenerating)
         {
             return;
-        }
-
-        if (Session.Messages.Count > 0)
-        {
-            bool confirmed = await Dialogs.ConfirmAsync("新对话确认", NewChatConfirmMessage);
-            if (!confirmed)
-            {
-                return;
-            }
         }
 
         if (!await ArchiveCurrentSessionAsync())

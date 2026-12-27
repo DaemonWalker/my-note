@@ -602,7 +602,7 @@ public partial class SearchViewModel : ViewModelBase
         }
         else
         {
-            await _workspace.OpenNoteAsync(item.Model.FilePath).ConfigureAwait(false);
+            await _workspace.OpenNoteAsync(item.Model.FilePath, ensureEditMode: true).ConfigureAwait(false);
         }
     }
 

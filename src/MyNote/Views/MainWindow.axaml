@@ -779,7 +779,7 @@
                                                 Command="{Binding ExpansionChat.ReapplyModeToFirstTurnCommand}"
                                                 IsVisible="{Binding ExpansionChat.HasHistory}"
                                                 IsEnabled="{Binding ExpansionChat.CanInteract}"
-                                                ToolTip.Tip="以当前扩写模式重做首轮（替换后续对话）"
+                                                ToolTip.Tip="以当前扩写方向重做首轮（替换后续对话）"
                                                 AutomationProperties.Name="按当前模式重做首轮"
                                                 AutomationProperties.AutomationId="ReapplyModeFirstTurnButton">
                                             <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.7"
@@ -819,6 +819,10 @@
                                                        FontSize="12" Foreground="{StaticResource AccentBrush}"
                                                        AutomationProperties.AutomationId="ExpansionChatNoticeText" />
                                         </Border>
+                                        <TextBlock x:Name="ExpansionWorkflowSummaryText" Text="{Binding ExpansionChat.WorkflowSummaryText}"
+                                                   IsVisible="{Binding ExpansionChat.HasWorkflowSummary}" ToolTip.Tip="{Binding ExpansionChat.WorkflowDetailText}"
+                                                   FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextMutedBrush}"
+                                                   AutomationProperties.AutomationId="ExpansionWorkflowSummaryText" />
                                         <Border x:Name="ExpansionRerunNoticeBanner" IsVisible="{Binding ExpansionChat.HasRerunNotice}" Background="{StaticResource CardBrush}"
                                                 BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8" Padding="10,7"
                                                 AutomationProperties.AutomationId="ExpansionRerunNoticeBanner">
@@ -1089,12 +1093,12 @@
                                                    Foreground="{StaticResource SolarizedCyanBrush}" AutomationProperties.AutomationId="ExpansionQuoteDisabledHint" />
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4">
                                             <ComboBox Grid.Column="0" x:Name="ExpansionModeComboBox"
-                                                      Width="92" MinHeight="28" FontSize="12" Padding="5,1"
+                                                      Width="96" MinHeight="28" FontSize="12" Padding="5,1"
                                                       VerticalAlignment="Center"
                                                       ItemsSource="{Binding ExpansionChat.ModeOptions}"
                                                       SelectedIndex="{Binding ExpansionChat.SelectedModeIndex, Mode=TwoWay}"
-                                                      ToolTip.Tip="扩写模式：选择后影响后续追问；顶部右侧按钮可按新模式重做首轮"
-                                                      AutomationProperties.Name="扩写模式"
+                                                      ToolTip.Tip="扩写方向：选择后影响后续扩写；顶部右侧按钮可按新方向重做首轮，也可在下方直接描述目的"
+                                                      AutomationProperties.Name="扩写方向"
                                                       AutomationProperties.AutomationId="ExpansionModeComboBox" />
                                             <ItemsControl Grid.Column="1" x:Name="ExpansionPromptChips" ItemsSource="{Binding ExpansionChat.PromptSuggestions}"
                                                           VerticalAlignment="Center"
@@ -1249,13 +1253,13 @@
                         </Grid>
                     </Border>
 
-                    <!-- 11 项格式化工具栏 + 保存 -->
-                    <Border Grid.Row="2" Padding="18,4,18,8" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
-                        <WrapPanel x:Name="FormattingToolbar" Orientation="Horizontal">
-                            <Button x:Name="SaveActiveButton" Command="{Binding Workspace.SaveActiveTabCommand}"
+                    <!-- 保存 + 11 项格式化工具栏 + 预览切换（固定高度三列布局） -->
+                    <Border x:Name="FormattingToolbarBorder" Grid.Row="2" Height="45" Padding="18,4,18,8" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,0,0,1">
+                        <Grid x:Name="FormattingToolbar" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                            <Button Grid.Column="0" x:Name="SaveActiveButton" Command="{Binding Workspace.SaveActiveTabCommand}"
                                     AutomationProperties.Name="保存当前笔记" AutomationProperties.AutomationId="SaveActiveButton"
                                     ToolTip.Tip="保存当前笔记 (Ctrl+S)"
-                                    Margin="0,1,10,1" Padding="12,4" MinHeight="30" FontSize="12.5" Classes="accent">
+                                    Margin="0,1,2,1" Padding="12,4" MinHeight="30" FontSize="12.5" Classes="accent">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <Path Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6"
                                           Data="M3,2 H11 L14,5 V14 H3 Z M5,2 V6 H11 V2 M5,14 V9 H12 V14" />
@@ -1263,7 +1267,8 @@
                                 </StackPanel>
                             </Button>
 
-                            <Button x:Name="HeadingDropdownButton" Classes="tool" Width="38" Margin="0,1"
+                            <StackPanel Grid.Column="1" x:Name="FormattingButtonsPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="HeadingDropdownButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Width="38" Margin="0,1"
                                     AutomationProperties.Name="标题"
                                     ToolTip.Tip="设置标题级别 H1/H2/H3">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -1279,61 +1284,77 @@
                                 </Button.Flyout>
                             </Button>
 
-                            <Button x:Name="BoldButton" Classes="tool" Command="{Binding Workspace.FormatBoldCommand}" AutomationProperties.AutomationId="BoldButton"
+                            <Button x:Name="BoldButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Command="{Binding Workspace.FormatBoldCommand}" AutomationProperties.AutomationId="BoldButton"
                                     AutomationProperties.Name="加粗" ToolTip.Tip="加粗" Margin="1,1" Width="32" Padding="0">
                                 <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.9" StrokeLineCap="Round" StrokeJoin="Round"
                                       Data="M7,4.5 H13 A3.5,3.5 0 0,1 13,11.5 H7 Z M7,11.5 H14 A3.75,3.75 0 0,1 14,19 H7" />
                             </Button>
-                            <Button x:Name="ItalicButton" Classes="tool" Command="{Binding Workspace.FormatItalicCommand}" AutomationProperties.AutomationId="ItalicButton"
+                            <Button x:Name="ItalicButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Command="{Binding Workspace.FormatItalicCommand}" AutomationProperties.AutomationId="ItalicButton"
                                     AutomationProperties.Name="斜体" ToolTip.Tip="斜体" Margin="1,1" Width="32" Padding="0">
                                 <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8" StrokeLineCap="Round"
                                       Data="M10,4.5 H18 M6,19.5 H14 M14.5,4.5 L9.5,19.5" />
                             </Button>
-                            <Button x:Name="StrikethroughButton" Classes="tool" Command="{Binding Workspace.FormatStrikethroughCommand}" AutomationProperties.AutomationId="StrikethroughButton"
+                            <Button x:Name="StrikethroughButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Command="{Binding Workspace.FormatStrikethroughCommand}" AutomationProperties.AutomationId="StrikethroughButton"
                                     AutomationProperties.Name="删除线" ToolTip.Tip="删除线" Margin="1,1" Width="32" Padding="0">
                                 <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.7" StrokeLineCap="Round"
                                       Data="M17.5,7 C17,5 14.5,4.5 12,4.5 C9.2,4.5 7.2,5.8 7.2,7.8 C7.2,9.4 9,10.4 12,12 M6.5,17 C7.5,19 10,19.5 12.3,19.5 C15,19.5 17,18.3 17,16.4 M4,12 H20" />
                             </Button>
-                            <Button x:Name="InlineCodeButton" Classes="tool" Command="{Binding Workspace.FormatInlineCodeCommand}" AutomationProperties.AutomationId="InlineCodeButton"
+                            <Button x:Name="InlineCodeButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Command="{Binding Workspace.FormatInlineCodeCommand}" AutomationProperties.AutomationId="InlineCodeButton"
                                     AutomationProperties.Name="行内代码" ToolTip.Tip="行内代码" Margin="1,1" Width="32" Padding="0">
                                 <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"
                                       Data="M8.5,6.5 L4,12 L8.5,17.5 M15.5,6.5 L20,12 L15.5,17.5" />
                             </Button>
-                            <Button x:Name="CodeBlockButton" Classes="tool" Command="{Binding Workspace.FormatCodeBlockCommand}" AutomationProperties.AutomationId="CodeBlockButton"
+                            <Button x:Name="CodeBlockButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Command="{Binding Workspace.FormatCodeBlockCommand}" AutomationProperties.AutomationId="CodeBlockButton"
                                     AutomationProperties.Name="代码块" ToolTip.Tip="代码块" Margin="1,1" Width="32" Padding="0">
                                 <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round"
                                       Data="M9,4.5 C6.8,4.5 7.2,7.5 7.2,9.5 C7.2,11 5,12 4,12 C5,12 7.2,13 7.2,14.5 C7.2,16.5 6.8,19.5 9,19.5 M15,4.5 C17.2,4.5 16.8,7.5 16.8,9.5 C16.8,11 19,12 20,12 C19,12 16.8,13 16.8,14.5 C16.8,16.5 17.2,19.5 15,19.5" />
                             </Button>
-                            <Button x:Name="QuoteButton" Classes="tool" Command="{Binding Workspace.FormatQuoteCommand}" AutomationProperties.AutomationId="QuoteButton"
+                            <Button x:Name="QuoteButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Command="{Binding Workspace.FormatQuoteCommand}" AutomationProperties.AutomationId="QuoteButton"
                                     AutomationProperties.Name="引用" ToolTip.Tip="引用" Margin="1,1" Width="32" Padding="0">
                                 <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8" StrokeLineCap="Round"
                                       Data="M4.5,5 V19 M8.5,7.5 H19.5 M8.5,12 H19.5 M8.5,16.5 H15" />
                             </Button>
-                            <Button x:Name="UnorderedListButton" Classes="tool" Command="{Binding Workspace.FormatUnorderedListCommand}" AutomationProperties.AutomationId="UnorderedListButton"
+                            <Button x:Name="UnorderedListButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Command="{Binding Workspace.FormatUnorderedListCommand}" AutomationProperties.AutomationId="UnorderedListButton"
                                     AutomationProperties.Name="无序列表" ToolTip.Tip="无序列表" Margin="1,1" Width="32" Padding="0">
                                 <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8" StrokeLineCap="Round"
                                       Data="M4,6 L4.1,6 M4,12 L4.1,12 M4,18 L4.1,18 M8,6 H19.5 M8,12 H19.5 M8,18 H19.5" />
                             </Button>
-                            <Button x:Name="OrderedListButton" Classes="tool" Command="{Binding Workspace.FormatOrderedListCommand}" AutomationProperties.AutomationId="OrderedListButton"
+                            <Button x:Name="OrderedListButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Command="{Binding Workspace.FormatOrderedListCommand}" AutomationProperties.AutomationId="OrderedListButton"
                                     AutomationProperties.Name="有序列表" ToolTip.Tip="有序列表" Margin="1,1" Width="32" Padding="0">
                                 <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
                                       Data="M11,6 H20 M11,12 H20 M11,18 H20 M3.5,5 L5.5,4 V8 M3.5,12 H6 L3.5,15.5 H6 M3.8,17 H5.8 C6.8,17 6.8,19.5 5.5,19.5 H3.8" />
                             </Button>
-                            <Button x:Name="HorizontalRuleButton" Classes="tool" Command="{Binding Workspace.FormatHorizontalRuleCommand}" AutomationProperties.AutomationId="HorizontalRuleButton"
+                            <Button x:Name="HorizontalRuleButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Command="{Binding Workspace.FormatHorizontalRuleCommand}" AutomationProperties.AutomationId="HorizontalRuleButton"
                                     AutomationProperties.Name="分割线" ToolTip.Tip="分割线" Margin="1,1" Width="32" Padding="0">
                                 <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="2" StrokeLineCap="Round"
                                       Data="M4,12 H20 M8,6.5 H16 M9,17.5 H15" />
                             </Button>
-                            <Button x:Name="LinkButton" Classes="tool" Command="{Binding Workspace.FormatLinkCommand}" AutomationProperties.AutomationId="LinkButton"
+                            <Button x:Name="LinkButton" IsVisible="{Binding Workspace.IsFormattingButtonsVisible}" Classes="tool" Command="{Binding Workspace.FormatLinkCommand}" AutomationProperties.AutomationId="LinkButton"
                                     AutomationProperties.Name="链接" ToolTip.Tip="链接" Margin="1,1" Width="32" Padding="0">
                                 <Path Width="15" Height="15" Stretch="Uniform" Stroke="{StaticResource TextBodyBrush}" StrokeThickness="1.8" StrokeLineCap="Round"
                                       Data="M10,14 A4,4 0 0,0 14,14 L18,10 A4,4 0 0,0 12.3,4.3 L11,5.6 M14,10 A4,4 0 0,0 10,10 L6,14 A4,4 0 0,0 11.7,19.7 L13,18.4" />
                             </Button>
-                        </WrapPanel>
+                            </StackPanel>
+
+                            <Button Grid.Column="2" x:Name="PreviewModeToggleButton" Command="{Binding Workspace.TogglePreviewModeCommand}"
+                                    IsVisible="{Binding Workspace.HasAnyTabs}"
+                                    AutomationProperties.Name="{Binding Workspace.PreviewToggleButtonText}"
+                                    AutomationProperties.AutomationId="PreviewModeToggleButton"
+                                    ToolTip.Tip="{Binding Workspace.PreviewToggleButtonToolTip}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,1,0,1" Padding="12,4" MinHeight="30" FontSize="12.5" Classes="accent">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Path Width="14" Height="14" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineCap="Round"
+                                          Data="M2,12 C4.5,7.5 8,5.5 12,5.5 C16,5.5 19.5,7.5 22,12 C19.5,16.5 16,18.5 12,18.5 C8,18.5 4.5,16.5 2,12 Z M12,9.5 A2.5,2.5 0 1,0 12.01,9.5" />
+                                    <TextBlock Text="{Binding Workspace.PreviewToggleButtonText}" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
                     </Border>
 
-                    <!-- 编辑器区 -->
-                    <ItemsControl Grid.Row="3" x:Name="EditorsItemsControl" ItemsSource="{Binding Workspace.Tabs}">
+                    <!-- 编辑器区（编辑 TextEditor 与共享单预览 Presenter 叠放切换） -->
+                    <Grid Grid.Row="3">
+                    <ItemsControl x:Name="EditorsItemsControl" ItemsSource="{Binding Workspace.Tabs}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <Panel />
@@ -1343,12 +1364,15 @@
                             <DataTemplate x:DataType="vm:EditorTabViewModel">
                                 <ae:TextEditor Document="{Binding Document, Mode=OneWay}"
                                                AutomationProperties.AutomationId="NoteTextEditor"
-                                               IsVisible="{Binding IsActiveTab}"
+                                               IsVisible="{Binding IsEditorContentVisible}"
                                                DataContextChanged="OnEditorDataContextChanged"
                                                DetachedFromVisualTree="OnEditorDetachedFromVisualTree" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <views:MarkdownPreviewPresenter x:Name="MarkdownPreviewPresenter"
+                                                    IsVisible="{Binding Workspace.IsPreviewContentVisible}" />
+                    </Grid>
                     <TextBlock Grid.Row="3" x:Name="EmptyEditorPlaceholder"
                                IsVisible="{Binding Workspace.HasNoTabs}"
                                Text="尚未打开笔记&#10;&#10;在左侧输入文件名新建笔记，或点击已有笔记开始写作。&#10;正文通过 Ctrl+S 手动保存。"

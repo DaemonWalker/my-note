@@ -238,7 +238,7 @@ public partial class NotesListViewModel : ViewModelBase
     public async Task OpenItemAsync(NoteListItemViewModel item)
     {
         SelectItem(item);
-        await _workspace.OpenNoteAsync(item.FilePath);
+        await _workspace.OpenNoteAsync(item.FilePath, ensureEditMode: true);
     }
 
     public void SelectItem(NoteListItemViewModel? item)

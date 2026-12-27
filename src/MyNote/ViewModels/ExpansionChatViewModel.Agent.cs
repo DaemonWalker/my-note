@@ -69,24 +69,40 @@ public partial class ExpansionChatViewModel
         item.NotifyReceiptsChanged();
     }
 
-    private string BuildExpansionSystemPrompt(IReadOnlyList<ReferenceSnapshot> effectiveReferences)
-        => ChatPromptBuilder.BuildSystemPrompt(
+    private string BuildExpansionSystemPrompt(IReadOnlyList<ReferenceSnapshot> effectiveReferences, string? workflowGuidance = null)
+    {
+        IReadOnlyList<ReferenceSnapshot> refs = Session.ExpansionSpec?.Assumptions.Any(a => a.Contains("也不注入本地参考", StringComparison.Ordinal)) == true
+            ? Array.Empty<ReferenceSnapshot>()
+            : effectiveReferences;
+        return ChatPromptBuilder.BuildSystemPrompt(
             isExpansion: true,
-            effectiveReferences,
+            refs,
             Session.ExpansionMode,
-            Session.HasSourceSelection);
+            Session.HasSourceSelection,
+            Session.ExpansionSpec,
+            workflowGuidance);
+    }
 
-    private async Task RunAgentLoopAsync(
+    private sealed record AgentLoopRunResult(
+        string FinalText,
+        bool PausedForAskUser = false,
+        bool Aborted = false,
+        bool BudgetStopped = false);
+
+    private async Task<AgentLoopRunResult> RunAgentLoopAsync(
         ModelProfile profile,
         string systemPrompt,
         IReadOnlyList<ReferenceSnapshot> refsForBubble,
-        CancellationToken token)
+        CancellationToken token,
+        bool updateWorkflowDraft = true)
     {
         if (ChatClient == null)
         {
             ErrorText = "聊天客户端未配置，无法发送请求。";
-            return;
+            return new AgentLoopRunResult(string.Empty, Aborted: true);
         }
+
+        string lastAssistantText = string.Empty;
 
         AppSettings settings = SettingsStore?.Current ?? new AppSettings();
         settings.NormalizeExpansionToolSettings();
@@ -151,38 +167,38 @@ public partial class ExpansionChatViewModel
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 await FinalizeCancelledToolTurnAssistantAsync(assistant, bubble, ReadLocalStreamText(streamText));
-                return;
+                return new AgentLoopRunResult(string.Empty, Aborted: true);
             }
             catch (ChatClientException ex) when (ex.IsToolArgumentOverflow)
             {
                 await RemoveTransientBubbleAsync(bubble);
                 Logger?.Log(AppLogLevel.Warn, "扩写流式工具参数超阈值或重复循环，已中止：" + ex.Message);
                 await WorkspaceViewModel.RunOnUiAsync(() => NoticeText = ToolArgumentOverflowNotice);
-                return;
+                return new AgentLoopRunResult(string.Empty, Aborted: true);
             }
             catch (ChatClientException ex) when (ex.Kind == ChatErrorKind.UserCancelled || token.IsCancellationRequested)
             {
                 await FinalizeCancelledToolTurnAssistantAsync(assistant, bubble, ReadLocalStreamText(streamText));
-                return;
+                return new AgentLoopRunResult(string.Empty, Aborted: true);
             }
             catch (ChatClientException ex)
             {
                 await RemoveTransientBubbleAsync(bubble);
                 Logger?.Log(AppLogLevel.Warn, $"扩写 LLM 请求失败（{ex.Kind}）：{ex.Message}");
                 await WorkspaceViewModel.RunOnUiAsync(() => ErrorText = MapChatError(ex));
-                return;
+                return new AgentLoopRunResult(string.Empty, Aborted: true);
             }
             catch (OperationCanceledException)
             {
                 await RemoveTransientBubbleAsync(bubble);
-                return;
+                return new AgentLoopRunResult(string.Empty, Aborted: true);
             }
             catch (Exception ex)
             {
                 await RemoveTransientBubbleAsync(bubble);
                 Logger?.Log(AppLogLevel.Error, "扩写工具循环未预期异常", ex);
                 await WorkspaceViewModel.RunOnUiAsync(() => ErrorText = "请求失败：" + ex.Message);
-                return;
+                return new AgentLoopRunResult(string.Empty, Aborted: true);
             }
 
             Logger?.Log(AppLogLevel.Info,
@@ -192,10 +208,12 @@ public partial class ExpansionChatViewModel
             {
                 string partial = !string.IsNullOrEmpty(result.Content) ? result.Content : ReadLocalStreamText(streamText);
                 await FinalizeCancelledToolTurnAssistantAsync(assistant, bubble, partial);
-                return;
+                return new AgentLoopRunResult(string.Empty, Aborted: true);
             }
 
             outputTokens += result.CompletionTokens ?? EstimateOutputTokens(result.Content, result.ToolCalls);
+
+            if (!string.IsNullOrEmpty(result.Content)) lastAssistantText = result.Content;
 
             if (result.ToolCalls.Count == 0)
             {
@@ -216,9 +234,23 @@ public partial class ExpansionChatViewModel
                     }
                     NotifyPanelSpecificState();
                 });
+                if (updateWorkflowDraft)
+                {
+                    Session.ExpansionWorkflow.CurrentDraft = finalText;
+                    Session.ExpansionWorkflow.BestDraft = finalText;
+                    if (Session.ExpansionSpec != null)
+                    {
+                        Session.ExpansionReview = ExpansionReviewer.Review(Session.ExpansionSpec, finalText, iteration: 1, maxIterations: 2);
+                        Session.ExpansionWorkflow.BestScore = Session.ExpansionReview.Score;
+                        Session.ExpansionWorkflow.BestUnresolvedIssues = Session.ExpansionReview.Issues
+                            .Where(i => i.Severity != ExpansionReviewSeverities.Minor)
+                            .Select(i => i.Description).ToList();
+                    }
+                }
+                RefreshWorkflowSummary();
                 await PersistSessionAsync();
                 NotifyUnknownFileMentions(finalText, refsForBubble);
-                return;
+                return new AgentLoopRunResult(finalText);
             }
 
             List<ToolCallInfo> normalizedCalls = ToolCallHistorySanitizer.EnsureToolCallIds(result.ToolCalls);
@@ -364,7 +396,7 @@ public partial class ExpansionChatViewModel
                     NotifyPanelSpecificState();
                 });
                 await PersistSessionAsync();
-                return;
+                return new AgentLoopRunResult(string.Empty, PausedForAskUser: true);
             }
 
             await WorkspaceViewModel.RunOnUiAsync(() =>
@@ -382,7 +414,9 @@ public partial class ExpansionChatViewModel
             if (budgetStopped || steps >= maxSteps || outputTokens >= tokenBudget || consecutiveFailures > retryLimit)
             {
                 await WorkspaceViewModel.RunOnUiAsync(() => NoticeText = BudgetStopNotice);
-                return;
+                RefreshWorkflowSummary();
+                await PersistSessionAsync();
+                return new AgentLoopRunResult(lastAssistantText, BudgetStopped: true);
             }
         }
     }
@@ -435,9 +469,7 @@ public partial class ExpansionChatViewModel
         _deferredToolResultsByCallId.Clear();
         await PersistSessionAsync();
 
-        List<ReferenceSnapshot> effective = Session.AccumulatedReferences.Select(r => r.Clone()).ToList();
-        string systemPrompt = BuildExpansionSystemPrompt(effective);
-        await StartExclusiveTurnAsync(token => RunAgentLoopAsync(profile, systemPrompt, effective, token));
+        await StartExclusiveTurnAsync(token => ContinueAfterAskUserAsync(profile, assistant, token));
     }
 
     private async Task SkipPendingAskUserCardOnUiAsync()

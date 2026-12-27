@@ -375,7 +375,7 @@ public sealed class MainWindowShellTests
             Button settingsBtn = window.FindByName<Button>("OpenSettingsButton");
             Button minBtn = window.FindByName<Button>("TitleBarMinimizeButton");
             Button toggleBtn = window.FindByName<Button>("ToggleLeftPanelButton");
-            WrapPanel toolbar = window.FindByName<WrapPanel>("FormattingToolbar");
+            Panel toolbar = window.FindByName<Panel>("FormattingToolbar");
 
             Assert.Contains(profileBtn.GetVisualAncestors(), a => ReferenceEquals(a, titleBar));
             Assert.Contains(settingsBtn.GetVisualAncestors(), a => ReferenceEquals(a, titleBar));

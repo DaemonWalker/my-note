@@ -66,6 +66,29 @@ public partial class EditorTabViewModel : ViewModelBase
     private bool _isActiveTab;
 
     [ObservableProperty]
+    private bool _isPreviewMode;
+
+    public bool IsEditorContentVisible => IsActiveTab && !IsPreviewMode;
+
+    public bool IsPreviewContentVisible => IsActiveTab && IsPreviewMode;
+
+    public string? LastRenderedSourceText { get; internal set; }
+
+    public string? CachedBodyHtml { get; internal set; }
+
+    public long GeneratedHtmlVersion { get; internal set; }
+
+    public double PreviewScrollTop { get; set; }
+
+    public string LastRenderedImageFingerprint { get; internal set; } = "0";
+
+    internal bool PreviewDirty { get; set; }
+
+    internal bool PreviewCheckQueued { get; set; }
+
+    internal SemaphoreSlim PreviewRenderGate { get; } = new(1, 1);
+
+    [ObservableProperty]
     private int _selectionStart;
 
     [ObservableProperty]
@@ -309,6 +332,18 @@ public partial class EditorTabViewModel : ViewModelBase
     partial void OnIsDirtyChanged(bool value)
     {
         OnPropertyChanged(nameof(Title));
+    }
+
+    partial void OnIsPreviewModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsEditorContentVisible));
+        OnPropertyChanged(nameof(IsPreviewContentVisible));
+    }
+
+    partial void OnIsActiveTabChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsEditorContentVisible));
+        OnPropertyChanged(nameof(IsPreviewContentVisible));
     }
 
     private void OnDocumentTextChanged(object? sender, EventArgs e)

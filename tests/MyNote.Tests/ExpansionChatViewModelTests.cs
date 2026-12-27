@@ -162,7 +162,7 @@ public sealed class ExpansionChatViewModelTests
     }
 
     [AvaloniaFact]
-    public async Task NewConversation_ConfirmCancelVsConfirm_EmptySessionOnlyClearsDrafts_AndDoesNotTouchQa()
+    public async Task NewConversation_WithoutConfirm_ArchivesAndClearsDrafts_AndDoesNotTouchQa()
     {
         var (vm, ctx, _, _, _, _) = await CreateQuotedVmAsync();
         using (ctx)
@@ -171,21 +171,10 @@ public sealed class ExpansionChatViewModelTests
             vm.QuoteCurrentSelection();
             vm.InputPrompt = "Prompt草稿";
             await vm.SendAsync();
-            vm.InputPrompt = "未发送的新草稿";
-            // 有历史时再尝试重引用不可用，但输入草稿存在
             vm.InputPrompt = "未发送草稿文本";
 
             await vm.NewConversationAsync();
-            Assert.Equal(1, ctx.Dialogs.ConfirmCallCount);
-            Assert.Equal("开始新对话将清空当前扩写会话，是否继续？", ctx.Dialogs.LastMessage);
-            Assert.Equal(2, vm.Messages.Count); // 取消零变更
-            Assert.Equal("未发送草稿文本", vm.InputPrompt);
-            Assert.NotNull(vm.CurrentSessionData.SourceNoteRelativePath);
-
-            // 手动放一个草稿引用卡测确认清空
-            ctx.Dialogs.DefaultAnswer = true;
-            await vm.NewConversationAsync();
-            Assert.Equal(2, ctx.Dialogs.ConfirmCallCount);
+            Assert.Equal(0, ctx.Dialogs.ConfirmCallCount);
             Assert.Empty(vm.Messages);
             Assert.Empty(vm.InputPrompt);
             Assert.False(vm.HasDraftQuoteCard);
@@ -199,10 +188,15 @@ public sealed class ExpansionChatViewModelTests
             Assert.Empty(dbState.Messages);
             Assert.Empty(dbState.AccumulatedReferences);
 
-            // 空白会话点击不弹窗，只清草稿
+            await vm.RefreshHistoryAsync();
+            ExpansionHistoryItemViewModel archivedItem = Assert.Single(vm.HistoryItems);
+            ChatSessionData archived = await ctx.Store.LoadSessionAsync(archivedItem.SessionId);
+            Assert.Equal(2, archived.Messages.Count);
+
+            // 空白会话点击同样直接清空草稿
             vm.InputPrompt = "空白会话草稿";
             await vm.NewConversationAsync();
-            Assert.Equal(2, ctx.Dialogs.ConfirmCallCount); // 未增加
+            Assert.Equal(0, ctx.Dialogs.ConfirmCallCount);
             Assert.Equal("", vm.InputPrompt);
 
             // 不影响问答会话
@@ -213,6 +207,7 @@ public sealed class ExpansionChatViewModelTests
             });
             await vm.NewConversationAsync();
             Assert.Single((await ctx.Store.LoadSessionAsync(ChatSessionIds.Qa)).Messages);
+            Assert.Equal(0, ctx.Dialogs.ConfirmCallCount);
         }
     }
 

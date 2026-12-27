@@ -109,7 +109,7 @@ public sealed class M2WorkspaceUiTests
             Assert.True(f.Window.FindByName<TextBlock>("EmptyEditorPlaceholder").IsVisible);
             Assert.True(f.Window.FindByName<Grid>("NotesListContainer").IsVisible);
 
-            var toolbar = f.Window.FindByName<WrapPanel>("FormattingToolbar");
+            var toolbar = f.Window.FindByName<Panel>("FormattingToolbar");
             var formatNames = new[]
             {
                 "HeadingDropdownButton", "BoldButton", "ItalicButton", "StrikethroughButton", "InlineCodeButton",
@@ -118,7 +118,7 @@ public sealed class M2WorkspaceUiTests
             foreach (string name in formatNames)
             {
                 Button b = f.Window.FindByName<Button>(name);
-                Assert.Contains(b, toolbar.Children);
+                Assert.Contains(b, toolbar.GetVisualDescendants().OfType<Button>());
             }
 
             var headingFlyout = Assert.IsType<MenuFlyout>(f.Window.FindByName<Button>("HeadingDropdownButton").Flyout);

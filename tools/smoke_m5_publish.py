@@ -8,7 +8,7 @@
 1. 问答 RAG 多轮完整历史报文、纯文本气泡两按钮、复制、来源跳转、重新生成截断、流式部分停止标已停止落库、非流式零文本停止不写空 assistant。
 2. 激活档案切换下一轮生效（切换后 settings.json ActiveProfileId 与请求 model 同步）。
 3. 扩写选区引用卡、无旧四按钮、模拟 SSE apply_edit 工具写回回执、只改缓冲区标 * 不写盘、一次 Ctrl+Z 撤销、纯输入 tools 仅 ask_user。
-4. 顶部新对话确认弹窗（取消/确认）、正常退出码 0、重启恢复问答与扩写会话。
+4. 顶部新对话免确认直接归档并清空、正常退出码 0、重启恢复问答与扩写会话。
 冒烟结束后清理临时目录，不在 publish/MyNote 留下运行时目录或模型权重。
 """
 
@@ -890,7 +890,7 @@ def main() -> int:
         wait_until(lambda: d1.qa_bubbles_ok(1), 20, "清空后新发问答完成")
         expected_qa_persisted = query_db(db_path, "SELECT role, content, is_stopped FROM chat_messages WHERE session_id='qa' ORDER BY sequence")
 
-        # 6. 扩写面板：选区引用卡 + apply_edit 工具写回回执 + 无四按钮 + 单步 Undo + 新对话弹窗
+        # 6. 扩写面板：选区引用卡 + apply_edit 工具写回回执 + 无四按钮 + 单步 Undo + 新对话免确认归档
         d1.invoke_id("ActivityNotesButton")
         time.sleep(0.4)
         d1.invoke_name("M5扩写源笔记.md")
@@ -945,17 +945,10 @@ def main() -> int:
         d1.call("toggle-id", automation_id="ReferenceNotesToggle")
         wait_until(lambda: query_db(db_path, "SELECT reference_notes_enabled FROM chat_sessions WHERE id='expansion'")[0][0] == 1, 8, "参考开关重新开启落库为1")
 
-        # 有历史点击新对话 -> 弹确认 -> 先取消零变更 -> 再确认清空
+        # 有历史点击新对话 -> 不弹确认直接归档到历史并清空当前会话
         d1.invoke_id("ExpansionNewChatButton")
-        time.sleep(0.4)
-        d1.call("dialog-button", name="取消")
-        time.sleep(0.4)
-        assert d1.exp_bubbles_ok(1), "取消新对话后气泡不应清空"
-
-        d1.invoke_id("ExpansionNewChatButton")
-        time.sleep(0.4)
-        d1.call("dialog-button", name="确认")
-        wait_until(lambda: query_db(db_path, "SELECT COUNT(*) FROM chat_messages WHERE session_id='expansion'")[0][0] == 0, 8, "确认新对话后 SQLite 扩写清空")
+        wait_until(lambda: query_db(db_path, "SELECT COUNT(*) FROM chat_messages WHERE session_id='expansion'")[0][0] == 0, 8, "新对话后 SQLite 扩写清空")
+        assert query_db(db_path, "SELECT COUNT(*) FROM chat_sessions WHERE id LIKE 'expansion-history:%'")[0][0] >= 1, "新对话后应存在归档历史会话"
 
         # 纯输入扩写：无四按钮，请求 tools 只含 ask_user 不含 apply_edit
         d1.set_value("ExpansionInputBox", "M5_SMOKE_EXP_PURE 纯输入知识点")
@@ -1053,7 +1046,7 @@ def main() -> int:
     print("[PASS] 问答流式部分停止标已停止落库且 Content 不含已停止、非流式零文本取消不写空 assistant")
     print("[PASS] 右上角切换激活档案下一轮生效（settings.json 与模型请求同步）")
     print("[PASS] 扩写引用卡固定、无四按钮、apply_edit 工具写回回执、只改缓冲区不写盘、一次 Ctrl+Z 撤销、纯输入 tools 仅 ask_user")
-    print("[PASS] 新对话弹窗取消/确认分支、参考开关落库、进程退出码 0、重启恢复两个会话")
+    print("[PASS] 新对话免确认归档清空、参考开关落库、进程退出码 0、重启恢复两个会话")
     print("[PASS] M5 发布进程级端到端冒烟全部通过（smoke_root_cleaned=True）")
     return 0
 

@@ -18,6 +18,8 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.2" />
     <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
+    <PackageReference Include="Markdig" Version="1.3.2" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
@@ -31,5 +33,9 @@
 
   <ItemGroup>
     <Content Include="NativeRuntime\win-x64\*.dll" Link="%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Assets\MarkdownPreview\shell.html" LogicalName="MyNote.MarkdownPreview.shell.html" />
+    <EmbeddedResource Include="Assets\MarkdownPreview\style.css" LogicalName="MyNote.MarkdownPreview.style.css" />
+    <EmbeddedResource Include="Assets\MarkdownPreview\preview.js" LogicalName="MyNote.MarkdownPreview.preview.js" />
+    <EmbeddedResource Include="Assets\MarkdownPreview\highlight.min.js" LogicalName="MyNote.MarkdownPreview.highlight.min.js" />
   </ItemGroup>
 </Project>

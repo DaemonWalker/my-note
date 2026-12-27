@@ -61,7 +61,13 @@ public sealed class WorkspaceTestContext : IDisposable
     public List<NoteRenamedEventArgs> RenamedEvents { get; } = new();
     public List<NoteDeletedEventArgs> DeletedEvents { get; } = new();
 
-    public static WorkspaceTestContext Create(TimeSpan? debounceDelay = null)
+    public static WorkspaceTestContext Create(
+        TimeSpan? debounceDelay = null,
+        IMarkdownPreviewHtmlRenderer? previewRenderer = null,
+        IMarkdownPreviewLoopbackServer? previewLoopbackServer = null,
+        IClipboardService? clipboardService = null,
+        IExternalLinkOpener? externalLinkOpener = null,
+        Action<string>? statusReporter = null)
     {
         string root = TestVisualTreeExtensions.CreateTempCaseDir("mynote-m2-test");
         var paths = new AppPaths(root);
@@ -71,7 +77,8 @@ public sealed class WorkspaceTestContext : IDisposable
         var draftStore = new DraftStore(paths, NullAppLogger.Instance);
         var dialogs = new FakeNoteDialogService();
         var workspace = new WorkspaceViewModel(
-            paths, noteFiles, draftStore, dialogs, null, null, NullAppLogger.Instance, debounceDelay, null);
+            paths, noteFiles, draftStore, dialogs, clipboardService, statusReporter, NullAppLogger.Instance, debounceDelay, null,
+            previewRenderer, previewLoopbackServer, externalLinkOpener);
         var ctx = new WorkspaceTestContext
         {
             Paths = paths,
