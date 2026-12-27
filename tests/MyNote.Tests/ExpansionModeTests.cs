@@ -80,6 +80,21 @@ public sealed class ExpansionModeTests
     }
 
     [Fact]
+    public void BuildSystemPrompt_ExpansionIncludesAdaptiveMarkdownStructure_QaUnchanged()
+    {
+        string expansion = ChatPromptBuilder.BuildSystemPrompt(true, Array.Empty<ReferenceSnapshot>());
+        string qa = ChatPromptBuilder.BuildSystemPrompt(false, Array.Empty<ReferenceSnapshot>());
+
+        Assert.Contains("【Markdown 正文组织要求】", expansion);
+        Assert.Contains("##～#####", expansion);
+        Assert.Contains("无序列表", expansion);
+        Assert.Contains("有序列表", expansion);
+        Assert.Contains("不套用固定模板", expansion);
+        Assert.Contains("ExpansionSpec.outputForm=prose", expansion);
+        Assert.DoesNotContain("【Markdown 正文组织要求】", qa);
+    }
+
+    [Fact]
     public void BuildChatMessages_UsesDirectionDefaultInstructionAndKeepsExplicitPromptAndFollowUps()
     {
         var fragments = new Dictionary<string, string>

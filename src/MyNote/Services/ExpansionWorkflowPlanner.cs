@@ -131,6 +131,61 @@ public static class ExpansionWorkflowPlanner
         return plan.Tasks.Count > 0 ? plan : null;
     }
 
+    public static (ExpansionPlan Plan, ExpansionOutline Outline) ParsePlanAndOutlineFromModel(string responseText, ExpansionSpec spec)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        JsonNode? root = ExpansionJsonReader.ParseFirst(responseText);
+        ExpansionPlan plan = root is JsonObject rootObj
+            ? ParsePlanFromModel(rootObj.ToJsonString(), spec) ?? CreateSimplifiedChecklistPlan(spec)
+            : CreateSimplifiedChecklistPlan(spec);
+
+        plan.Tasks.RemoveAll(t => t.Kind == "research");
+        if (plan.Tasks.Count == 0) plan = CreateSimplifiedChecklistPlan(spec);
+        foreach (ExpansionPlanTask task in plan.Tasks)
+        {
+            task.Dependencies = new List<string>();
+            task.ParallelGroup = null;
+            task.Status = ExpansionPlanStatuses.Pending;
+            task.Normalize();
+        }
+
+        ExpansionOutline outline;
+        if (root is JsonObject obj && obj["outline"] is JsonObject outlineNode)
+        {
+            outline = ParseOutlineFromModel(outlineNode.ToJsonString(), plan);
+        }
+        else
+        {
+            outline = ParseOutlineFromModel(responseText, plan);
+        }
+        outline.PlanId = plan.Id;
+        outline.Normalize();
+        return (plan, outline);
+    }
+
+    private static ExpansionPlan CreateSimplifiedChecklistPlan(ExpansionSpec spec)
+    {
+        var plan = new ExpansionPlan { Goal = spec.Purpose };
+        int index = 0;
+        foreach (string focus in spec.ContentFocus.Take(6))
+        {
+            plan.Tasks.Add(new ExpansionPlanTask
+            {
+                Id = $"c{++index}",
+                Objective = $"覆盖扩写重点：{focus}",
+                ExpectedOutput = "在完整正文中充分覆盖该要点",
+                CompletionCriteria = new List<string> { "正文包含对应要点且表述准确" },
+                Status = ExpansionPlanStatuses.Pending
+            });
+        }
+        if (plan.Tasks.Count == 0)
+        {
+            plan.Tasks.Add(new ExpansionPlanTask { Id = "c1", Objective = "完整覆盖用户扩写目的", Status = ExpansionPlanStatuses.Pending });
+        }
+        plan.Normalize();
+        return plan;
+    }
+
     public static ExpansionOutline ParseOutlineFromModel(string responseText, ExpansionPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);

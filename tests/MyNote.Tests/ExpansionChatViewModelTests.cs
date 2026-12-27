@@ -29,6 +29,23 @@ public sealed class ExpansionChatViewModelTests
         return (vm, ctx, tab, selectionNeedle, start, selectionNeedle.Length);
     }
 
+    private static SearchResultItem SourceRefItem(string relativePath, int index, string text, double score = 0.85)
+    {
+        int start = 1000 + index * 120;
+        int end = start + Math.Max(1, text.Length);
+        return FakeSemanticSearchService.MakeItem(
+            relativePath,
+            System.IO.Path.GetFileNameWithoutExtension(relativePath),
+            start,
+            end,
+            text,
+            score,
+            chunks: new List<SourceChunkInfo>
+            {
+                new(index + 500, 99, relativePath, index, start, end, "hash-" + index, "", score)
+            });
+    }
+
     [AvaloniaFact]
     public async Task QuoteCard_FixedSnapshot_IgnoresCaretAndSelectionChanges_RequoteAndClear_AndDisabledWithHistory()
     {
@@ -214,9 +231,11 @@ public sealed class ExpansionChatViewModelTests
     [AvaloniaFact]
     public async Task ReferenceAccumulation_DedupCeilHalfK_Total20Cap_ToggleOffKeepsInjectingAndReopenContinues()
     {
-        using var ctx = await M5TestContext.CreateAsync();
-        await ctx.AddProfileAsync();
+        var (vm, ctx, _, _, _, _) = await CreateQuotedVmAsync();
+        using (ctx)
+        {
         await ctx.SetTopKAsync(5, true, 0.52); // ceil(5/2)=3
+        const string rel = "2026-12/源笔记.md";
 
         int searchIndex = 0;
         ctx.Search.Responder = (_, _) =>
@@ -225,27 +244,28 @@ public sealed class ExpansionChatViewModelTests
             return searchIndex switch
             {
                 1 => Task.FromResult(FakeSemanticSearchService.Ok(
-                    FakeSemanticSearchService.MakeItem("2026-12/a.md", "A", 0, 10, "首轮参考A1", 0.9),
-                    FakeSemanticSearchService.MakeItem("2026-12/b.md", "B", 0, 10, "首轮参考B1", 0.85))),
+                    SourceRefItem(rel, 0, "首轮参考A1", 0.9),
+                    SourceRefItem(rel, 1, "首轮参考B1", 0.85),
+                    SourceRefItem("2026-12/其他笔记.md", 90, "其他笔记参考绝不进入", 0.99))),
                 2 => Task.FromResult(FakeSemanticSearchService.Ok(
-                    FakeSemanticSearchService.MakeItem("2026-12/a.md", "A", 0, 10, "首轮参考A1", 0.92), // 重复（同范围重叠）
-                    FakeSemanticSearchService.MakeItem("2026-12/c.md", "C", 0, 10, "新增参考C1", 0.88),
-                    FakeSemanticSearchService.MakeItem("2026-12/d.md", "D", 0, 10, "新增参考D1", 0.87),
-                    FakeSemanticSearchService.MakeItem("2026-12/e.md", "E", 0, 10, "新增参考E1", 0.86),
-                    FakeSemanticSearchService.MakeItem("2026-12/f.md", "F", 0, 10, "超额参考F1不该加", 0.8))),
+                    SourceRefItem(rel, 0, "首轮参考A1", 0.92), // 重复（同范围重叠）
+                    SourceRefItem(rel, 2, "新增参考C1", 0.88),
+                    SourceRefItem(rel, 3, "新增参考D1", 0.87),
+                    SourceRefItem(rel, 4, "新增参考E1", 0.86),
+                    SourceRefItem(rel, 5, "超额参考F1不该加", 0.8))),
                 _ => Task.FromResult(FakeSemanticSearchService.Ok(
-                    FakeSemanticSearchService.MakeItem("2026-12/h.md", "H", 0, 10, "重开后新增H1", 0.9)))
+                    SourceRefItem(rel, 6, "重开后新增H1", 0.9)))
             };
         };
 
-        ExpansionChatViewModel vm = ctx.NewExpansionVm();
-        await vm.InitializeAsync();
+        vm.QuoteCurrentSelection();
         Assert.True(vm.ReferenceNotesEnabled);
 
-        vm.InputPrompt = "首轮纯输入知识点";
+        vm.InputPrompt = "首轮选区扩写要求";
         await vm.SendAsync();
         Assert.Equal(2, vm.CurrentSessionData.OriginalReferences.Count);
         Assert.Equal(2, vm.CurrentSessionData.AccumulatedReferences.Count);
+        Assert.All(vm.CurrentSessionData.AccumulatedReferences, r => Assert.Equal(rel, r.NoteRelativePath));
 
         vm.InputPrompt = "第一次追问";
         await vm.SendAsync();
@@ -253,7 +273,7 @@ public sealed class ExpansionChatViewModelTests
         Assert.Equal(5, vm.CurrentSessionData.AccumulatedReferences.Count); // +3 封顶 ceil(5/2)
         ChatMessageData secondUser = vm.CurrentSessionData.Messages.First(m => m.Content == "第一次追问");
         Assert.Equal(3, secondUser.AddedReferenceIds.Count);
-        Assert.Single(vm.CurrentSessionData.AccumulatedReferences, r => r.NoteRelativePath == "2026-12/a.md");
+        Assert.Single(vm.CurrentSessionData.AccumulatedReferences, r => r.Text == "首轮参考A1");
 
         // 关闭开关当轮不检索，已存参考仍注入 system
         vm.ReferenceNotesEnabled = false;
@@ -282,49 +302,41 @@ public sealed class ExpansionChatViewModelTests
         Assert.Equal(6, vm2.CurrentSessionData.AccumulatedReferences.Count);
 
         // TopK > 20 首轮与累计 20 封顶 + 单轮 cap
-        await ctx.SetTopKAsync(30, false);
-        using var ctxCap = await M5TestContext.CreateAsync();
-        await ctxCap.AddProfileAsync();
-        await ctxCap.SetTopKAsync(30, false);
-        ctxCap.Search.DefaultItems = Enumerable.Range(1, 30)
-            .Select(i => FakeSemanticSearchService.MakeItem($"2026-12/n{i:D2}.md", $"N{i}", 0, 5, $"参考正文{i}", 0.9 - i * 0.001))
-            .ToList();
-        ExpansionChatViewModel vmCap = ctxCap.NewExpansionVm();
-        await vmCap.InitializeAsync();
-        vmCap.InputPrompt = "大量参考";
-        await vmCap.SendAsync();
-        Assert.Equal(20, vmCap.CurrentSessionData.OriginalReferences.Count);
-        Assert.Equal(20, vmCap.CurrentSessionData.AccumulatedReferences.Count);
+        var (vmCap, ctxCap, _, _, _, _) = await CreateQuotedVmAsync();
+        using (ctxCap)
+        {
+            await ctxCap.SetTopKAsync(30, false);
+            const string capRel = "2026-12/源笔记.md";
+            ctxCap.Search.DefaultItems = Enumerable.Range(1, 30)
+                .Select(i => SourceRefItem(capRel, i + 20, $"参考正文{i}", 0.9 - i * 0.001))
+                .ToList();
+            vmCap.QuoteCurrentSelection();
+            vmCap.InputPrompt = "大量参考";
+            await vmCap.SendAsync();
+            Assert.Equal(20, vmCap.CurrentSessionData.OriginalReferences.Count);
+            Assert.Equal(20, vmCap.CurrentSessionData.AccumulatedReferences.Count);
 
-        vmCap.ReferenceNotesEnabled = false;
-        await Task.Delay(50);
-        // 开关打开且累计已达 20 -> 不新增
-        vmCap.ReferenceNotesEnabled = true;
-        ctxCap.Search.DefaultItems = new List<SearchResultItem> { FakeSemanticSearchService.MakeItem("2026-12/other.md", "O", 0, 5, "另一篇", 0.99) };
-        vmCap.InputPrompt = "再问";
-        await vmCap.SendAsync();
-        Assert.Equal(20, vmCap.CurrentSessionData.AccumulatedReferences.Count);
+            vmCap.ReferenceNotesEnabled = false;
+            await Task.Delay(50);
+            // 开关打开且累计已达 20 -> 不新增
+            vmCap.ReferenceNotesEnabled = true;
+            ctxCap.Search.DefaultItems = new List<SearchResultItem> { SourceRefItem(capRel, 90, "同篇新片段", 0.99) };
+            vmCap.InputPrompt = "再问";
+            await vmCap.SendAsync();
+            Assert.Equal(20, vmCap.CurrentSessionData.AccumulatedReferences.Count);
+        }
+        }
     }
 
     [AvaloniaFact]
     public async Task AccumulatedReferences_Cap19To20Exact()
     {
-        using var ctx = await M5TestContext.CreateAsync();
-        await ctx.AddProfileAsync();
-        await ctx.SetTopKAsync(5, false); // ceil(5/2)=3
-
-        ctx.Search.Responder = (_, _) =>
+        var (vm, ctx, _, _, _, _) = await CreateQuotedVmAsync();
+        using (ctx)
         {
-            var items = new List<SearchResultItem>();
-            for (int i = 0; i < 20; i++)
-            {
-                items.Add(FakeSemanticSearchService.MakeItem($"2026-12/doc{i}.md", "doc" + i, 0, 4, "片段" + i, 0.8));
-            }
-            return Task.FromResult(FakeSemanticSearchService.Ok(items.ToArray()));
-        };
+        await ctx.SetTopKAsync(5, false); // ceil(5/2)=3
+        const string rel = "2026-12/源笔记.md";
 
-        // TopK=5 使首轮 MainResults 最多取 5 条？fake Responder 直接返回 20 条，VM 首轮 Take(20) -> 20
-        // 这里改让首轮只返回 19 条（用独立 VM）
         int call = 0;
         ctx.Search.Responder = (_, _) =>
         {
@@ -333,17 +345,16 @@ public sealed class ExpansionChatViewModelTests
             {
                 return Task.FromResult(new SemanticSearchResult(
                     SemanticSearchStatus.Success,
-                    Enumerable.Range(0, 19).Select(i => FakeSemanticSearchService.MakeItem($"2026-12/d{i}.md", "d" + i, 0, 4, "正文" + i)).ToList(),
+                    Enumerable.Range(0, 19).Select(i => SourceRefItem(rel, i, "正文" + i)).ToList(),
                     Array.Empty<SearchResultItem>(), false, 5));
             }
 
             return Task.FromResult(FakeSemanticSearchService.Ok(
-                FakeSemanticSearchService.MakeItem("2026-12/new1.md", "new1", 0, 4, "新片段一", 0.9),
-                FakeSemanticSearchService.MakeItem("2026-12/new2.md", "new2", 0, 4, "新片段二", 0.88)));
+                SourceRefItem(rel, 20, "新片段一", 0.9),
+                SourceRefItem(rel, 21, "新片段二", 0.88)));
         };
 
-        ExpansionChatViewModel vm = ctx.NewExpansionVm();
-        await vm.InitializeAsync();
+        vm.QuoteCurrentSelection();
         vm.InputPrompt = "首轮";
         await vm.SendAsync();
         Assert.Equal(19, vm.CurrentSessionData.AccumulatedReferences.Count);
@@ -352,6 +363,7 @@ public sealed class ExpansionChatViewModelTests
         await vm.SendAsync();
         Assert.Equal(20, vm.CurrentSessionData.AccumulatedReferences.Count);
         Assert.Single(vm.CurrentSessionData.Messages.Last(m => m.IsUser).AddedReferenceIds);
+        }
     }
 
     [AvaloniaFact]
@@ -373,6 +385,8 @@ public sealed class ExpansionChatViewModelTests
             Assert.Equal(selStart, ex.StartOffset);
             Assert.Equal(selStart + selLen, ex.EndOffset);
             Assert.Single(ctx.Search.Calls[1].Exclusions!);
+            Assert.Equal(new[] { "2026-12/源笔记.md" }, ctx.Search.Calls[0].IncludedRelativePaths);
+            Assert.Equal(new[] { "2026-12/源笔记.md" }, ctx.Search.Calls[1].IncludedRelativePaths);
         }
 
         using var pureCtx = await M5TestContext.CreateAsync();
@@ -383,7 +397,7 @@ public sealed class ExpansionChatViewModelTests
         await pureVm.SendAsync();
         pureVm.InputPrompt = "追问";
         await pureVm.SendAsync();
-        Assert.True(pureCtx.Search.Calls.All(c => c.Exclusions == null || c.Exclusions.Count == 0));
+        Assert.Empty(pureCtx.Search.Calls);
     }
 
     [AvaloniaFact]
@@ -397,7 +411,7 @@ public sealed class ExpansionChatViewModelTests
             {
                 s++;
                 return Task.FromResult(FakeSemanticSearchService.Ok(
-                    FakeSemanticSearchService.MakeItem($"2026-12/ref{s}.md", "R" + s, 0, 5, $"第{s}次检索参考片段", 0.8)));
+                    SourceRefItem("2026-12/源笔记.md", s * 10, $"第{s}次检索参考片段", 0.8)));
             };
             ctx.Chat.Handler = (i, _, _, _, _) => Task.FromResult(new ChatResult { Content = "AI-" + i, IsStream = true });
 
@@ -436,7 +450,7 @@ public sealed class ExpansionChatViewModelTests
     }
 
     [AvaloniaFact]
-    public async Task EditPureInputFirstTurn_UpdatesKnowledgeAndContent_ReretrievesInitialRefs()
+    public async Task EditPureInputFirstTurn_UpdatesKnowledgeAndContent_DoesNotSearchLibrary()
     {
         using var ctx = await M5TestContext.CreateAsync();
         await ctx.AddProfileAsync();
@@ -454,29 +468,30 @@ public sealed class ExpansionChatViewModelTests
         Assert.Equal("修改后的纯输入首轮全文", vm.CurrentSessionData.InitialKnowledgeText);
         Assert.Equal("", vm.CurrentSessionData.InitialPrompt);
         Assert.Equal(2, vm.Messages.Count);
-        Assert.Equal("修改后的纯输入首轮全文", ctx.Search.Calls[^1].Query);
+        Assert.Empty(ctx.Search.Calls);
     }
 
     [AvaloniaFact]
     public async Task EditFollowUp_RollsBackAddedRefsSinceTargetTurn_KeepsOriginalRefsAndTargetUser()
     {
-        using var ctx = await M5TestContext.CreateAsync();
-        await ctx.AddProfileAsync();
+        var (vm, ctx, _, quoted, _, _) = await CreateQuotedVmAsync();
+        using (ctx)
+        {
         await ctx.SetTopKAsync(4, false); // ceil(4/2)=2
+        const string rel = "2026-12/源笔记.md";
 
         ctx.Search.Responder = (_, index) =>
         {
             var list = new List<SearchResultItem>
             {
-                FakeSemanticSearchService.MakeItem($"2026-12/s{index}_1.md", "S", 0, 5, $"第{index}轮检索片段1", 0.9),
-                FakeSemanticSearchService.MakeItem($"2026-12/s{index}_2.md", "S2", 0, 5, $"第{index}轮检索片段2", 0.85)
+                SourceRefItem(rel, index * 10 + 1, $"第{index}轮检索片段1", 0.9),
+                SourceRefItem(rel, index * 10 + 2, $"第{index}轮检索片段2", 0.85)
             };
             return Task.FromResult(FakeSemanticSearchService.Ok(list.ToArray()));
         };
         ctx.Chat.Handler = (i, _, _, _, _) => Task.FromResult(new ChatResult { Content = "AI轮" + (i + 1), IsStream = true });
 
-        ExpansionChatViewModel vm = ctx.NewExpansionVm();
-        await vm.InitializeAsync();
+        vm.QuoteCurrentSelection();
         vm.InputPrompt = "首轮知识点";
         await vm.SendAsync(); // search call 0 -> 原始参考 s0_1, s0_2
         vm.InputPrompt = "追问1原文";
@@ -502,7 +517,7 @@ public sealed class ExpansionChatViewModelTests
 
         Assert.Equal(4, vm.Messages.Count); // 首轮u+a + 追问1'u + 新AI（原追问2分支全部删除）
         Assert.Equal("追问1全新内容", follow1Item.Model.Content);
-        Assert.Equal("首轮知识点", vm.CurrentSessionData.InitialKnowledgeText);
+        Assert.Equal(quoted, vm.CurrentSessionData.InitialKnowledgeText);
         Assert.Equal(2, vm.CurrentSessionData.OriginalReferences.Count);
         Assert.Equal(4, vm.CurrentSessionData.AccumulatedReferences.Count); // 原始2 + 新追加2（最多2条）
         Assert.DoesNotContain(vm.CurrentSessionData.AccumulatedReferences, r => r.Text == "第1轮检索片段1"); // 旧追问1追加已回滚
@@ -515,6 +530,7 @@ public sealed class ExpansionChatViewModelTests
         await vm2.InitializeAsync();
         Assert.Equal(4, vm2.Messages.Count);
         Assert.Equal(4, vm2.CurrentSessionData.AccumulatedReferences.Count);
+        }
     }
 
     [AvaloniaFact]
@@ -626,7 +642,7 @@ public sealed class ExpansionChatViewModelTests
                 EditorTabViewModel tab = (await ctx.Workspace.OpenNoteAsync(full))!;
                 tab.SyncSelection(selStart, quote.Length);
                 ctx.Search.Responder = (_, idx) => Task.FromResult(FakeSemanticSearchService.Ok(
-                    FakeSemanticSearchService.MakeItem($"2026-12/ref{idx}.md", "R" + idx, 0, 4, $"参考{idx}", 0.8)));
+                    SourceRefItem("2026-12/便携源.md", idx * 10, $"参考{idx}", 0.8)));
                 ctx.Chat.Handler = (_, _, _, onDelta, _) =>
                 {
                     onDelta?.Invoke("部分扩写输出");

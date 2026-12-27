@@ -72,9 +72,28 @@ public sealed record ChunkExclusion
     }
 }
 
-public sealed record SemanticSearchOptions(IReadOnlyList<ChunkExclusion>? Exclusions = null)
+public sealed record SemanticSearchOptions(
+    IReadOnlyList<ChunkExclusion>? Exclusions = null,
+    IReadOnlyList<string>? IncludedRelativePaths = null)
 {
     public static readonly SemanticSearchOptions Default = new();
+
+    public static List<string>? NormalizeIncludedPaths(IReadOnlyList<string>? paths)
+        => paths?.Where(p => !string.IsNullOrWhiteSpace(p))
+            .Select(NormalizeRelativePath)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    public static string NormalizeRelativePath(string path)
+    {
+        string normalized = path.Trim().Replace('\\', '/');
+        while (normalized.StartsWith("./", StringComparison.Ordinal))
+        {
+            normalized = normalized[2..];
+        }
+
+        return normalized;
+    }
 }
 
 public enum SemanticSearchStatus

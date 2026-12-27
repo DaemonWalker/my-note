@@ -19,6 +19,24 @@ public static class ChatPromptBuilder
     public const string ExpansionRoleInstruction =
         "你是 MyNote 的通用技术笔记扩写 Agent，与具体学科或笔记主题无关。输入可以是全文、段落或一两句话。扩写以用户目的、读者理解和知识完整性为目标，不以字数为目标。先形成并遵循本轮 ExpansionSpec；能可靠推断就直接做并在内部记录假设，只有不同理解会实质改变结果时才通过 ask_user 一次集中追问，不做机械问卷。修改笔记只通过 apply_edit 工具，向用户提问给选项只通过 ask_user 工具；返回普通正文时直接给干净的最终 Markdown，不加“AI 扩写”标签、不写分析流水账。";
 
+    public const string ExpansionStructureInstruction = """
+        【Markdown 正文组织要求】
+        以下要求适用于最终 Markdown 正文，不改变当前阶段要求的 JSON 输出格式。
+        1. 默认输出结构清晰、可直接阅读的 Markdown，但不套用固定模板。
+        2. 当正文包含多个相对独立的主题、阶段或论证层次时，使用 ##～##### 的 ATX 标题组织内容；可根据表达需要自主增删、合并或调整小节，标题层级应连续，不要用加粗段首代替真正的标题。
+        3. 并列要点、优缺点、注意事项或离散条目优先使用无序列表；操作流程、实施步骤或先后顺序使用有序列表；存在明确的多维对比时可使用表格。
+        4. 结构必须服务于内容表达：不要求每节都有列表，不把短内容强行拆成多个小节，不为显得结构化而重复正文或增加空泛标题；连续论述、叙事或深入推导仍以自然段为主。
+        5. 用户明确要求纯段落、不要标题，或 ExpansionSpec.outputForm=prose 时，忽略上述默认结构要求。
+        """;
+
+    public const string ExpansionVoiceInstruction = """
+        【笔记正文口吻契约】
+        输出就是用户正在撰写的笔记正文，直接陈述知识、概念、机制、条件与示例。
+        1. 禁止元叙述或改写报告口吻描述素材本身，例如“原笔记认为”“原文指出”“作者提到”“本文将扩写”“改写后”“参考某笔记可知”“根据参考资料”“笔记中提到”“本段原文”等指向写作或改写过程的措辞；任何阶段产出最终正文片段、整合稿或替换稿时同样适用。
+        2. 保持原意、限定条件、术语和技术准确性；不确定或待核实的内容按来源规则用简短自然措辞标明，但不要用“参考笔记显示”这类元叙述包装。
+        3. 仅当用户明确要求点评、版本比较或改写说明时，才可在对应说明部分使用比较性表述；写入笔记的正文仍保持干净的笔记口吻。调用 apply_edit 时 content 也必须直接给笔记正文，不能抄入改写报告或审查说明。
+        """;
+
     public const string ProvenanceAndResearchInstruction = """
         【内容来源分类与真实性底线】
         内部严格区分五类内容来源：original（用户输入或原文）、researched（本地笔记检索参考资料）、inferred（你根据逻辑作出的推演或延伸）、illustrative（为帮助理解而构造的示例、类比或假设场景）、unverified（缺乏充分依据、尚未核实的事实或说法）。
@@ -107,6 +125,8 @@ public static class ChatPromptBuilder
         if (isExpansion)
         {
             sb.Append("\n\n").Append(GetDirectionInstruction(normalizedMode));
+            sb.Append("\n\n").Append(ExpansionStructureInstruction);
+            sb.Append("\n\n").Append(ExpansionVoiceInstruction);
             if (spec != null)
             {
                 spec.Normalize();

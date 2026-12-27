@@ -8,7 +8,12 @@ namespace MyNote.Tests;
 
 public sealed class FakeSemanticSearchService : ISemanticSearchService
 {
-    public sealed record Call(string Query, int TopK, double? Threshold, IReadOnlyList<ChunkExclusion>? Exclusions);
+    public sealed record Call(
+        string Query,
+        int TopK,
+        double? Threshold,
+        IReadOnlyList<ChunkExclusion>? Exclusions,
+        IReadOnlyList<string>? IncludedRelativePaths = null);
 
     private readonly List<Call> _calls = new();
     public IReadOnlyList<Call> Calls { get { lock (_calls) { return _calls.ToList(); } } }
@@ -25,7 +30,8 @@ public sealed class FakeSemanticSearchService : ISemanticSearchService
         CancellationToken cancellationToken = default,
         IProgress<string>? progress = null)
     {
-        Call call = new(queryText, topK, thresholdOrNull, options?.Exclusions);
+        List<string>? includedPaths = SemanticSearchOptions.NormalizeIncludedPaths(options?.IncludedRelativePaths);
+        Call call = new(queryText, topK, thresholdOrNull, options?.Exclusions, includedPaths);
         int index;
         lock (_calls)
         {
@@ -38,7 +44,13 @@ public sealed class FakeSemanticSearchService : ISemanticSearchService
             return Responder(call, index);
         }
 
-        IReadOnlyList<SearchResultItem> main = DefaultItems.Take(topK).ToList();
+        IEnumerable<SearchResultItem> pool = DefaultItems;
+        if (includedPaths is { Count: > 0 })
+        {
+            var allowed = includedPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            pool = pool.Where(item => allowed.Contains(SemanticSearchOptions.NormalizeRelativePath(item.RelativePath)));
+        }
+        IReadOnlyList<SearchResultItem> main = pool.Take(topK).ToList();
         return Task.FromResult(new SemanticSearchResult(
             SemanticSearchStatus.Success, main, new List<SearchResultItem>(), thresholdOrNull.HasValue, topK));
     }

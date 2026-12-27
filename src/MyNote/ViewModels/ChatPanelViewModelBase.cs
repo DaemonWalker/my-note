@@ -259,7 +259,8 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
     protected async Task<List<ReferenceSnapshot>> RetrieveReferencesAsync(
         string query,
         IReadOnlyList<ChunkExclusion>? exclusions,
-        CancellationToken token)
+        CancellationToken token,
+        string? includedNoteRelativePath = null)
     {
         if (SearchService == null || string.IsNullOrWhiteSpace(query))
         {
@@ -269,8 +270,11 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
         AppSettings? settings = SettingsStore?.Current;
         int topK = Math.Max(1, settings?.TopK ?? SearchConstants.DefaultTopK);
         double? threshold = settings is { SimilarityThresholdEnabled: true } ? settings.SimilarityThreshold : null;
-        SemanticSearchOptions options = exclusions is { Count: > 0 }
-            ? new SemanticSearchOptions(exclusions)
+        List<string>? includedPaths = includedNoteRelativePath != null
+            ? new List<string> { includedNoteRelativePath }
+            : null;
+        SemanticSearchOptions options = exclusions is { Count: > 0 } || includedPaths != null
+            ? new SemanticSearchOptions(exclusions, includedPaths)
             : SemanticSearchOptions.Default;
 
         SemanticSearchResult result = await SearchService
@@ -290,7 +294,14 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
             throw new OperationCanceledException("检索已取消。");
         }
 
-        return result.MainResults.Select(ReferenceSnapshot.FromSearchItem).ToList();
+        IEnumerable<SearchResultItem> selected = result.MainResults;
+        if (includedPaths is { Count: > 0 })
+        {
+            var allowed = includedPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            selected = selected.Where(item => allowed.Contains(SemanticSearchOptions.NormalizeRelativePath(item.RelativePath)));
+        }
+
+        return selected.Select(ReferenceSnapshot.FromSearchItem).ToList();
     }
 
     protected Task StartExclusiveTurnAsync(Func<CancellationToken, Task> bodyAsync)

@@ -144,8 +144,15 @@ public sealed class M5AdditionalContractTests
             return Task.FromResult(new ChatResult { Content = "追问后的完整回复", IsStream = true });
         };
 
+        string noteFull = await ctx.WriteNoteOnDiskAsync("扩写来源", "前言说明。\n\n引用知识点原文用于扩写验证。\n\n后记内容。");
+        EditorTabViewModel sourceTab = (await ctx.Workspace.OpenNoteAsync(noteFull))!;
+        const string quote = "引用知识点原文用于扩写验证。";
+        int selStart = sourceTab.Document.Text.IndexOf(quote, StringComparison.Ordinal);
+        sourceTab.SyncSelection(selStart, quote.Length);
+
         ExpansionChatViewModel vm = ctx.NewExpansionVm();
         await vm.InitializeAsync();
+        vm.QuoteCurrentSelection();
         vm.InputPrompt = "首轮知识点";
         Task first = vm.SendAsync();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
@@ -163,7 +170,9 @@ public sealed class M5AdditionalContractTests
         await vm.SendAsync();
         var sent = ctx.Chat.Requests[1].Messages;
         Assert.Contains(sent, m => m.Role == "assistant" && m.Content == "扩写部分正文**保留**");
-        Assert.Contains("扩写部分正文**保留**", ctx.Search.Calls[1].Query); // 被停止非空 assistant 计入最近 2 轮检索
+        Assert.Equal(2, ctx.Search.Calls.Count);
+        Assert.Contains("扩写部分正文**保留**", ctx.Search.Calls[1].Query); // 被停止非空 assistant 计入最近 2 轮检索（有源选区时仅搜当前笔记）
+        Assert.All(ctx.Search.Calls, c => Assert.Equal(new[] { "2026-12/扩写来源.md" }, c.IncludedRelativePaths));
     }
 
     private static void CopyDir(string src, string dst)

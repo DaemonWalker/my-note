@@ -468,6 +468,43 @@ public sealed class SemanticSearchCoreTests : IDisposable
         Assert.Contains(coordinator.CurrentSnapshot.Files, f => f.RelativePath == "2026-12/CancelTarget.md");
     }
 
+    [Fact]
+    public async Task IncludedRelativePaths_FiltersBeforeTopK_AllowsMultipleFromOneNote_AndDefaultUnchanged()
+    {
+        string otherRel = "2026-12/Other.md";
+        string targetRel = "2026-12/Target.md";
+        var otherChunks = Enumerable.Range(0, 16)
+            .Select(i => new ChunkSpec($"o{i}", i * 5, i * 100, i * 100 + 20, $"其他笔记高分正文片段{i:00}", 0.99 - i * 0.001))
+            .ToList();
+        var targetChunks = Enumerable.Range(0, 8)
+            .Select(i => new ChunkSpec($"t{i}", i * 5, i * 100, i * 100 + 20, $"当前笔记普通正文片段{i:00}", 0.80 - i * 0.001))
+            .ToList();
+        (IndexSnapshot snap, _) = BuildSnapshot((otherRel, otherChunks), (targetRel, targetChunks));
+        var service = NewService(snap, new FakeEmbedder());
+
+        SemanticSearchResult defaultResult = await service.SearchAsync("查询", 5, null);
+        Assert.True(defaultResult.MainResults.Count > 0);
+        Assert.True(defaultResult.MainResults.Count(r => r.RelativePath == otherRel) <= SearchConstants.MaxPerNoteResults);
+        Assert.Contains(defaultResult.MainResults, r => r.RelativePath == otherRel);
+
+        SemanticSearchResult scoped = await service.SearchAsync(
+            "查询", 5, null,
+            new SemanticSearchOptions(IncludedRelativePaths: new[] { "./2026-12\\Target.md" }));
+        Assert.Equal(5, scoped.MainResults.Count);
+        Assert.All(scoped.MainResults, item => Assert.Equal(targetRel, item.RelativePath));
+
+        var exclusion = new ChunkExclusion(targetRel, 0, 40, null);
+        SemanticSearchResult withExclusion = await service.SearchAsync(
+            "查询", 5, null,
+            new SemanticSearchOptions(new[] { exclusion }, new[] { targetRel }));
+        Assert.Equal(5, withExclusion.MainResults.Count);
+        Assert.All(withExclusion.MainResults, item =>
+        {
+            Assert.Equal(targetRel, item.RelativePath);
+            Assert.False(item.MergedStartOffset < 40 && 0 < item.MergedEndOffset);
+        });
+    }
+
     private AppPaths NewPaths(string name)
     {
         var paths = new AppPaths(Path.Combine(_tempRoot, name));

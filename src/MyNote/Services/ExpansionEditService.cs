@@ -197,11 +197,171 @@ public sealed class ExpansionEditExecutor
             }
         }).ConfigureAwait(false);
 
+        return BuildOutcome(docOutcome, toolCallId, summary, sourceNoteRelativePath!, started, argumentsJson?.Length ?? 0);
+    }
+
+    public async Task<ApplyEditExecutionOutcome> ExecuteLocalReplacementAsync(
+        string replacementContent,
+        string summary,
+        string? toolCallId,
+        string? sourceNoteRelativePath,
+        bool allowApplyEdit,
+        int? expectedStartOffset = null,
+        int? expectedEndOffset = null,
+        string? expectedOriginalText = null,
+        CancellationToken cancellationToken = default)
+    {
+        long started = Environment.TickCount64;
+        if (!allowApplyEdit)
+        {
+            return BuildWholeCallError("EDIT_NOT_ALLOWED", "纯输入会话不允许修改笔记，请只用文字讨论。");
+        }
+
+        summary = string.IsNullOrWhiteSpace(summary) ? "扩写替换源选区" : summary.Trim();
+        if (summary.Length > 40) summary = summary[..40];
+        if (string.IsNullOrWhiteSpace(replacementContent))
+        {
+            return BuildWholeCallError("INVALID_ARGUMENTS", "本地替换正文不能为空。");
+        }
+
+        string? notesDirectory = _paths?.NotesDirectory;
+        string fullPath;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(sourceNoteRelativePath) || notesDirectory == null)
+            {
+                throw new NoteOperationException("会话未绑定源笔记相对路径。");
+            }
+            fullPath = NotePathUtility.ResolveFromNotesRelativePath(notesDirectory, sourceNoteRelativePath);
+        }
+        catch (Exception ex) when (ex is NoteOperationException or ArgumentException or NotSupportedException)
+        {
+            return BuildWholeCallError("INVALID_PATH", "源笔记相对路径非法或不在 notes/ 目录内：" + ex.Message);
+        }
+
+        string pathForLog = Path.GetFileName(fullPath);
+        EditorTabViewModel? tab = await WorkspaceViewModel.RunOnUiAsync(() =>
+            _workspace.Tabs.FirstOrDefault(t => NotePathUtility.IsPathEqual(t.FilePath, fullPath))).ConfigureAwait(false);
+        if (tab == null)
+        {
+            if (!File.Exists(fullPath))
+            {
+                return BuildItemFailureOutcome(0, "NOTE_FILE_NOT_FOUND", $"源笔记文件不存在或已被删除：{pathForLog}");
+            }
+
+            tab = await _workspace.OpenNoteAsync(fullPath, cancellationToken, ensureEditMode: false).ConfigureAwait(false);
+        }
+
+        if (tab == null)
+        {
+            return BuildItemFailureOutcome(0, "NOTE_OPEN_FAILED", $"无法打开源笔记标签页：{pathForLog}");
+        }
+
+        ApplyEditOutcomeDocument docOutcome = await WorkspaceViewModel.RunOnUiAsync(() =>
+        {
+            if (!_workspace.Tabs.Contains(tab))
+            {
+                return ApplyEditOutcomeDocument.FailWhole("NOTE_OPEN_FAILED", $"源笔记标签页已关闭：{pathForLog}");
+            }
+
+            using (_workspace.BeginPreviewUpdateBatch())
+            {
+                TextDocument document = tab.Document;
+                string docText = document.Text;
+                if (string.IsNullOrEmpty(expectedOriginalText))
+                {
+                    return ApplyEditOutcomeDocument.SingleFail(0, "ANCHOR_NOT_FOUND", "源选区原文为空，无法定位替换区间。");
+                }
+
+                SpanResolution resolution = ResolveSelectionSpan(
+                    new NormalizedTextMap(docText), expectedOriginalText, expectedStartOffset, expectedEndOffset);
+                if (!resolution.Success)
+                {
+                    return ApplyEditOutcomeDocument.SingleFail(
+                        0, resolution.ErrorCode, resolution.Message, resolution.AnchorPreview,
+                        resolution.MatchCount, resolution.MatchesContext);
+                }
+
+                if (resolution.Length > MaxReplaceSpanChars)
+                {
+                    return ApplyEditOutcomeDocument.SingleFail(
+                        0, "SPAN_TOO_LARGE", $"目标选区长度 {resolution.Length} 超过单次替换上限 {MaxReplaceSpanChars}。", resolution.AnchorPreview);
+                }
+
+                string originalText = docText;
+                document.UndoStack.StartUndoGroup();
+                try
+                {
+                    document.Replace(resolution.Start, resolution.Length, replacementContent);
+                }
+                finally
+                {
+                    document.UndoStack.EndUndoGroup();
+                }
+
+                return new ApplyEditOutcomeDocument
+                {
+                    AllSucceeded = true,
+                    Items = new List<ApplyReceiptItemOutcome>
+                    {
+                        BuildSuccessOutcome(document, originalText, 0, resolution.Start, resolution.Length, replacementContent, resolution.Start)
+                    }
+                };
+            }
+        }).ConfigureAwait(false);
+
+        return BuildOutcome(docOutcome, toolCallId, summary, sourceNoteRelativePath!, started, 0);
+    }
+
+    private static SpanResolution ResolveSelectionSpan(
+        NormalizedTextMap map,
+        string expectedText,
+        int? expectedStartOffset,
+        int? expectedEndOffset)
+    {
+        string anchorPreview = Preview(expectedText);
+        if (expectedStartOffset is >= 0 && expectedEndOffset > expectedStartOffset
+            && expectedEndOffset.Value <= map.SourceText.Length)
+        {
+            int len = expectedEndOffset.Value - expectedStartOffset.Value;
+            if (len == expectedText.Length
+                && string.CompareOrdinal(map.SourceText, expectedStartOffset.Value, expectedText, 0, len) == 0)
+            {
+                return SpanResolution.Ok(expectedStartOffset.Value, len, anchorPreview);
+            }
+        }
+
+        List<AnchorMatch> matches = FindMatches(map, expectedText, contextBefore: null);
+        if (matches.Count == 0)
+        {
+            return SpanResolution.Fail("ANCHOR_NOT_FOUND", "未在当前缓冲区找到源选区原文，可能已被后续编辑改动，未执行本地替换。", anchorPreview);
+        }
+        if (matches.Count > 1)
+        {
+            return SpanResolution.Fail(
+                "ANCHOR_NOT_UNIQUE",
+                $"源选区原文在文档中出现 {matches.Count} 次且原偏移已不匹配，为避免误替换已中止。",
+                anchorPreview,
+                matches.Count,
+                BuildContextExtras(map, matches));
+        }
+
+        return SpanResolution.Ok(matches[0].Start, matches[0].Length, anchorPreview);
+    }
+
+    private ApplyEditExecutionOutcome BuildOutcome(
+        ApplyEditOutcomeDocument docOutcome,
+        string? toolCallId,
+        string summary,
+        string sourceNoteRelativePath,
+        long started,
+        int argumentsLength)
+    {
         var receipt = new ApplyEditReceiptData
         {
             ToolCallId = toolCallId ?? string.Empty,
             Summary = summary,
-            NoteRelativePath = sourceNoteRelativePath!.Replace('\\', '/')
+            NoteRelativePath = sourceNoteRelativePath.Replace('\\', '/')
         };
         foreach (ApplyReceiptItemOutcome itemOutcome in docOutcome.Items)
         {
@@ -236,7 +396,7 @@ public sealed class ExpansionEditExecutor
         long elapsed = Environment.TickCount64 - started;
         int okCount = receipt.Items.Count(i => i.Success);
         _logger?.Log(AppLogLevel.Info,
-            $"apply_edit 执行完成：耗时 {elapsed}ms，参数长度 {argumentsJson?.Length ?? 0}，成功项 {okCount}/{receipt.Items.Count}，全部成功={docOutcome.AllSucceeded}");
+            $"apply_edit 执行完成：耗时 {elapsed}ms，参数长度 {argumentsLength}，成功项 {okCount}/{receipt.Items.Count}，全部成功={docOutcome.AllSucceeded}");
 
         return new ApplyEditExecutionOutcome
         {
@@ -489,26 +649,9 @@ public sealed class ExpansionEditExecutor
         int cumulativeDelta = 0;
         foreach (PlannedEdit edit in toApply)
         {
-            string beforeOriginal = originalText.Substring(edit.Start, edit.Length);
             int finalStart = edit.Start + cumulativeDelta;
             cumulativeDelta += edit.Content.Length - edit.Length;
-            int contextStart = Math.Max(0, finalStart - 24);
-            int contextBeforeLen = finalStart - contextStart;
-            int afterStart = finalStart + edit.Content.Length;
-            int contextAfterLen = Math.Min(24, document.TextLength - afterStart);
-
-            byIndex[edit.Index] = new ApplyReceiptItemOutcome
-            {
-                Index = edit.Index,
-                Success = true,
-                Message = "已写入编辑器缓冲区（未保存）。",
-                ReplacedChars = edit.Length,
-                FinalStart = finalStart,
-                WrittenText = edit.Content,
-                OriginalText = beforeOriginal,
-                ContextBefore = contextBeforeLen > 0 ? document.GetText(contextStart, contextBeforeLen) : string.Empty,
-                ContextAfter = contextAfterLen > 0 ? document.GetText(afterStart, contextAfterLen) : string.Empty
-            };
+            byIndex[edit.Index] = BuildSuccessOutcome(document, originalText, edit.Index, edit.Start, edit.Length, edit.Content, finalStart);
         }
 
         foreach (int overlapIndex in overlapped)
@@ -534,6 +677,33 @@ public sealed class ExpansionEditExecutor
         {
             AllSucceeded = allOrdered.Count > 0 && allOrdered.All(o => o.Success),
             Items = allOrdered
+        };
+    }
+
+    private static ApplyReceiptItemOutcome BuildSuccessOutcome(
+        TextDocument document,
+        string originalText,
+        int index,
+        int start,
+        int length,
+        string content,
+        int finalStart)
+    {
+        int contextStart = Math.Max(0, finalStart - 24);
+        int contextBeforeLen = finalStart - contextStart;
+        int afterStart = finalStart + content.Length;
+        int contextAfterLen = Math.Min(24, document.TextLength - afterStart);
+        return new ApplyReceiptItemOutcome
+        {
+            Index = index,
+            Success = true,
+            Message = "已写入编辑器缓冲区（未保存）。",
+            ReplacedChars = length,
+            FinalStart = finalStart,
+            WrittenText = content,
+            OriginalText = originalText.Substring(start, length),
+            ContextBefore = contextBeforeLen > 0 ? document.GetText(contextStart, contextBeforeLen) : string.Empty,
+            ContextAfter = contextAfterLen > 0 ? document.GetText(afterStart, contextAfterLen) : string.Empty
         };
     }
 
@@ -859,6 +1029,30 @@ public sealed class ExpansionEditExecutor
         {
             AllSucceeded = false,
             Items = new List<ApplyReceiptItemOutcome> { ApplyReceiptItemOutcome.Fail(0, code, message) }
+        };
+
+        public static ApplyEditOutcomeDocument SingleFail(
+            int index,
+            string code,
+            string message,
+            string? preview = null,
+            int matchCount = 0,
+            List<string>? contexts = null) => new()
+        {
+            AllSucceeded = false,
+            Items = new List<ApplyReceiptItemOutcome>
+            {
+                new()
+                {
+                    Index = index,
+                    Success = false,
+                    ErrorCode = code,
+                    Message = message,
+                    AnchorPreview = preview ?? string.Empty,
+                    MatchCount = matchCount,
+                    MatchesContext = contexts ?? new List<string>()
+                }
+            }
         };
     }
 

@@ -391,10 +391,11 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 
             if (isFirst)
             {
-                if (ReferenceNotesEnabled)
+                if (ReferenceNotesEnabled && Session.HasSourceSelection)
                 {
                     string query = ChatPromptBuilder.GetRetrievalUserText(target);
-                    List<ReferenceSnapshot> initial = await RetrieveReferencesAsync(query, BuildSourceExclusions(), token);
+                    List<ReferenceSnapshot> initial = await RetrieveReferencesAsync(
+                        query, BuildSourceExclusions(), token, Session.SourceNoteRelativePath);
                     await WorkspaceViewModel.RunOnUiAsync(() =>
                     {
                         Session.OriginalReferences = initial.Take(ChatPromptBuilder.MaxAccumulatedReferences).ToList();
@@ -532,10 +533,11 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
     {
         await PersistSessionAsync();
 
-        if (ReferenceNotesEnabled)
+        if (ReferenceNotesEnabled && Session.HasSourceSelection)
         {
             string query = ChatPromptBuilder.GetRetrievalUserText(first);
-            List<ReferenceSnapshot> initial = await RetrieveReferencesAsync(query, BuildSourceExclusions(), token);
+            List<ReferenceSnapshot> initial = await RetrieveReferencesAsync(
+                query, BuildSourceExclusions(), token, Session.SourceNoteRelativePath);
             await WorkspaceViewModel.RunOnUiAsync(() =>
             {
                 Session.OriginalReferences = initial.Take(ChatPromptBuilder.MaxAccumulatedReferences).ToList();
@@ -562,7 +564,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
     private async Task AppendFollowUpReferencesAsync(ChatMessageData followUp, CancellationToken token)
     {
         await WorkspaceViewModel.RunOnUiAsync(() => followUp.AddedReferenceIds = new List<string>());
-        if (!ReferenceNotesEnabled)
+        if (!ReferenceNotesEnabled || !Session.HasSourceSelection)
         {
             await PersistSessionAsync();
             return;
@@ -571,15 +573,19 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         int topK = CurrentTopK();
         int maxPerTurn = (int)Math.Ceiling(topK / 2.0);
         string query = ChatPromptBuilder.BuildRetrievalQuery(Session.Messages, followUp);
-        List<ReferenceSnapshot> hits = await RetrieveReferencesAsync(query, BuildSourceExclusions(), token);
+        List<ReferenceSnapshot> hits = await RetrieveReferencesAsync(
+            query, BuildSourceExclusions(), token, Session.SourceNoteRelativePath);
 
         var addedIds = new List<string>();
         await WorkspaceViewModel.RunOnUiAsync(() =>
         {
             var accumulated = Session.AccumulatedReferences;
+            string currentPath = SemanticSearchOptions.NormalizeRelativePath(Session.SourceNoteRelativePath!);
+            int scopedCount = accumulated.Count(r => string.Equals(
+                SemanticSearchOptions.NormalizeRelativePath(r.NoteRelativePath), currentPath, StringComparison.OrdinalIgnoreCase));
             foreach (ReferenceSnapshot candidate in hits)
             {
-                if (addedIds.Count >= maxPerTurn || accumulated.Count >= ChatPromptBuilder.MaxAccumulatedReferences)
+                if (addedIds.Count >= maxPerTurn || scopedCount >= ChatPromptBuilder.MaxAccumulatedReferences)
                 {
                     break;
                 }
@@ -591,6 +597,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 
                 accumulated.Add(candidate);
                 addedIds.Add(candidate.Id);
+                scopedCount++;
             }
 
             followUp.AddedReferenceIds = addedIds;
@@ -609,6 +616,25 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         {
             new(Session.SourceNoteRelativePath!, Session.SourceStartOffset, Session.SourceEndOffset, null)
         };
+    }
+
+    private List<ReferenceSnapshot> GetEffectiveExpansionReferences()
+    {
+        if (!Session.HasSourceSelection || string.IsNullOrWhiteSpace(Session.SourceNoteRelativePath))
+        {
+            return new List<ReferenceSnapshot>();
+        }
+
+        string currentPath = SemanticSearchOptions.NormalizeRelativePath(Session.SourceNoteRelativePath);
+        IReadOnlyList<ChunkExclusion> exclusions = Session.SourceStartOffset.HasValue && Session.SourceEndOffset.HasValue
+            ? BuildSourceExclusions() ?? (IReadOnlyList<ChunkExclusion>)Array.Empty<ChunkExclusion>()
+            : Array.Empty<ChunkExclusion>();
+        return Session.AccumulatedReferences
+            .Where(r => string.Equals(
+                SemanticSearchOptions.NormalizeRelativePath(r.NoteRelativePath), currentPath, StringComparison.OrdinalIgnoreCase))
+            .Where(r => exclusions.All(ex => !ex.Matches(r.NoteRelativePath, r.StartOffset, r.EndOffset, r.ContentHash)))
+            .Select(r => r.Clone())
+            .ToList();
     }
 
     [RelayCommand(CanExecute = nameof(CanQuoteSelection))]

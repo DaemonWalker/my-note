@@ -7,8 +7,12 @@ public static class ExpansionReviewer
 {
     public static readonly IReadOnlyList<string> Dimensions = new[]
     {
-        "意图符合", "原意", "准确", "完整", "逻辑", "重复", "范围", "术语"
+        "意图符合", "原意", "准确", "完整", "逻辑", "重复", "范围", "术语", "来源", "口吻"
     };
+
+    private static readonly Regex MetaNarrationRegex = new(
+        "原笔记(?:认为|指出|提到|写到|提出|中说|里)|原文(?:认为|指出|提到|写到|里说)|作者(?:提到|认为|指出)|本文将扩写|改写后(?:的)?(?:正文|版本|文本|内容)|参考[^，。\\n]{0,10}笔记可知|根据参考(?:资料|笔记|文献)",
+        RegexOptions.Compiled);
 
     public static ExpansionReviewState Review(
         ExpansionSpec spec,
@@ -55,6 +59,11 @@ public static class ExpansionReviewer
                 Description = "用户不允许研究，但正文把结论归因于额外研究。",
                 Action = ExpansionReviewActions.LocalRevision
             });
+        }
+
+        if (draft.Length > 0)
+        {
+            CheckTone(draft, spec, result);
         }
 
         if (plan != null && draft.Length > 0)
@@ -105,6 +114,31 @@ public static class ExpansionReviewer
             return draft.Contains(probe, StringComparison.Ordinal);
         });
         return covered < Math.Max(2, (int)Math.Ceiling(matches.Count * 0.6));
+    }
+
+    private static void CheckTone(string draft, ExpansionSpec spec, ExpansionReviewState result)
+    {
+        if (spec.Purpose.Contains("点评", StringComparison.Ordinal)
+            || spec.Purpose.Contains("版本比较", StringComparison.Ordinal)
+            || spec.Purpose.Contains("改写说明", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        List<string> hits = MetaNarrationRegex.Matches(draft)
+            .Select(m => m.Value)
+            .Distinct(StringComparer.Ordinal)
+            .Take(3)
+            .ToList();
+        if (hits.Count == 0) return;
+
+        result.Issues.Add(new ExpansionReviewIssue
+        {
+            Severity = ExpansionReviewSeverities.Major,
+            Dimension = "口吻",
+            Description = "正文出现元叙述或改写报告口吻（如 " + string.Join("、", hits) + "），应改为直接陈述知识的笔记正文口吻。",
+            Action = ExpansionReviewActions.LocalRevision
+        });
     }
 
     private static void CheckFocusCoverage(ExpansionSpec spec, string draft, ExpansionPlan plan, ExpansionReviewState result)

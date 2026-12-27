@@ -5,6 +5,7 @@ namespace MyNote.Models;
 public static class ExpansionExecutionModes
 {
     public const string Lightweight = "lightweight";
+    public const string SimplifiedFull = "simplified-full";
     public const string Full = "full";
 }
 
@@ -549,7 +550,8 @@ public sealed class ExpansionWorkflowSnapshot
     public void Normalize()
     {
         Spec?.Normalize();
-        ExecutionMode = ExecutionMode == ExpansionExecutionModes.Full ? ExpansionExecutionModes.Full : ExpansionExecutionModes.Lightweight;
+        ExecutionMode = ExecutionMode is ExpansionExecutionModes.Full or ExpansionExecutionModes.SimplifiedFull
+            ? ExecutionMode : ExpansionExecutionModes.Lightweight;
         Plan?.Normalize();
         Outline?.Normalize();
         Review?.Normalize();

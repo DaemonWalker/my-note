@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">MyNote 应用图标</title>
+  <desc id="desc">蓝色圆角底板上的暖白折角笔记，三道蓝色正文线与金色星点象征 Markdown 笔记和 AI 检索。</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A8FCE"/>
+      <stop offset="0.55" stop-color="#1F74B8"/>
+      <stop offset="1" stop-color="#15588C"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F1EDE3"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E1EFFA"/>
+      <stop offset="1" stop-color="#C8E0F4"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#0B354F" flood-opacity="0.28"/>
+    </filter>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="224" fill="url(#background)"/>
+  <rect x="36" y="36" width="952" height="952" rx="220" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="8"/>
+  <path d="M300 160H640L788 308V800Q788 864 724 864H300Q236 864 236 800V224Q236 160 300 160Z" fill="url(#paper)" filter="url(#shadow)"/>
+  <path d="M640 160V244Q640 308 704 308H788L640 160Z" fill="url(#fold)"/>
+  <g fill="none" stroke="#1F74B8" stroke-width="44" stroke-linecap="round">
+    <path d="M344 424H632"/>
+    <path d="M344 532H680"/>
+    <path d="M344 640H540"/>
+  </g>
+  <path d="M684 568C692 632 716 656 780 664C716 672 692 696 684 760C676 696 652 672 588 664C652 656 676 632 684 568Z" fill="#E9B85F"/>
+</svg>

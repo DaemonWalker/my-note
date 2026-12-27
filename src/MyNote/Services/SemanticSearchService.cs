@@ -113,13 +113,20 @@ public sealed class SemanticSearchService : ISemanticSearchService
 
             IndexSnapshot snapshot = _coordinator.CurrentSnapshot;
             IReadOnlyList<ChunkExclusion> exclusions = options?.Exclusions ?? Array.Empty<ChunkExclusion>();
+            List<string>? includedPaths = SemanticSearchOptions.NormalizeIncludedPaths(options?.IncludedRelativePaths);
+            HashSet<string>? includedSet = includedPaths?.ToHashSet(StringComparer.OrdinalIgnoreCase);
             return await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var scored = ScoreSnapshot(snapshot, queryVector, thresholdOrNull, cancellationToken);
-                IReadOnlyList<SearchResultItem> main = SelectFromPool(snapshot, scored.AboveThreshold, topK, exclusions, cancellationToken);
+                List<ScoredChunk> abovePool = FilterIncludedPool(snapshot, scored.AboveThreshold, includedSet, cancellationToken);
+                List<ScoredChunk> belowPool = thresholdEnabled
+                    ? FilterIncludedPool(snapshot, scored.BelowThreshold, includedSet, cancellationToken)
+                    : new List<ScoredChunk>();
+                int maxPerNote = includedSet is { Count: 1 } ? topK : SearchConstants.MaxPerNoteResults;
+                IReadOnlyList<SearchResultItem> main = SelectFromPool(snapshot, abovePool, topK, exclusions, maxPerNote, cancellationToken);
                 IReadOnlyList<SearchResultItem> low = thresholdEnabled
-                    ? SelectFromPool(snapshot, scored.BelowThreshold, topK, exclusions, cancellationToken)
+                    ? SelectFromPool(snapshot, belowPool, topK, exclusions, maxPerNote, cancellationToken)
                     : Array.Empty<SearchResultItem>();
                 cancellationToken.ThrowIfCancellationRequested();
                 return new SemanticSearchResult(SemanticSearchStatus.Success, main, low, thresholdEnabled, topK);
@@ -191,11 +198,39 @@ public sealed class SemanticSearchService : ISemanticSearchService
         return byStart != 0 ? byStart : a.Chunk.Ordinal.CompareTo(b.Chunk.Ordinal);
     }
 
+    private static List<ScoredChunk> FilterIncludedPool(
+        IndexSnapshot snapshot,
+        List<ScoredChunk> pool,
+        HashSet<string>? includedSet,
+        CancellationToken cancellationToken)
+    {
+        if (includedSet == null) return pool;
+
+        var fileIncluded = new Dictionary<long, bool>();
+        var result = new List<ScoredChunk>();
+        foreach (ScoredChunk item in pool)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!fileIncluded.TryGetValue(item.Chunk.FileId, out bool allowed))
+            {
+                allowed = snapshot.TryGetFile(item.Chunk.FileId, out IndexedFileSnapshot? file)
+                    && file != null
+                    && includedSet.Contains(SemanticSearchOptions.NormalizeRelativePath(file.RelativePath));
+                fileIncluded[item.Chunk.FileId] = allowed;
+            }
+
+            if (allowed) result.Add(item);
+        }
+
+        return result;
+    }
+
     private IReadOnlyList<SearchResultItem> SelectFromPool(
         IndexSnapshot snapshot,
         List<ScoredChunk> orderedThresholdPool,
         int topK,
         IReadOnlyList<ChunkExclusion> exclusions,
+        int maxPerNote,
         CancellationToken cancellationToken)
     {
         var windowSize = SearchConstants.InitialWindowMultiplier * topK;
@@ -232,7 +267,7 @@ public sealed class SemanticSearchService : ISemanticSearchService
             foreach (MergedGroup group in groups)
             {
                 noteCounts.TryGetValue(group.FileId, out int used);
-                if (used >= SearchConstants.MaxPerNoteResults)
+                if (used >= maxPerNote)
                 {
                     continue;
                 }

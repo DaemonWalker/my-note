@@ -53,8 +53,14 @@ public sealed class ExpansionWorkflowTests
             "分布式事务材料",
             "请用完整工作流系统梳理分布式事务，做逻辑推导、方案对比、实践步骤与事实核验",
             ExpansionModes.Auto);
-        Assert.Equal(ExpansionExecutionModes.Full, complexAnalysis.ExecutionMode);
+        Assert.Equal(ExpansionExecutionModes.SimplifiedFull, complexAnalysis.ExecutionMode);
         Assert.True(complexAnalysis.ComplexityScore >= 3);
+
+        var perTaskAnalysis = ExpansionIntentAnalyzer.Analyze(
+            "分布式事务材料",
+            "请用完整工作流逐任务执行系统梳理分布式事务，做逻辑推导、方案对比与实践步骤",
+            ExpansionModes.Auto);
+        Assert.Equal(ExpansionExecutionModes.Full, perTaskAnalysis.ExecutionMode);
 
         var noResearch = ExpansionIntentAnalyzer.Analyze("概念原文", "仅凭原文解释，不要参考其他笔记", ExpansionModes.Auto);
         Assert.False(noResearch.Spec.AllowResearch);
@@ -152,12 +158,17 @@ public sealed class ExpansionWorkflowTests
     }
 
     [Fact]
-    public void Reviewer_ChecksEightDimensionsProvenanceAndLocalIssueSeverity()
+    public void Reviewer_ChecksTenDimensionsProvenanceToneAndLocalIssueSeverity()
     {
         var spec = new ExpansionSpec { ContentFocus = new List<string> { ExpansionFocusKeys.ExampleOrCounterexample } };
-        Assert.Equal(8, ExpansionReviewer.Dimensions.Count);
+        Assert.Equal(10, ExpansionReviewer.Dimensions.Count);
         Assert.Contains("意图符合", ExpansionReviewer.Dimensions);
         Assert.Contains("术语", ExpansionReviewer.Dimensions);
+        Assert.Contains("来源", ExpansionReviewer.Dimensions);
+        Assert.Contains("口吻", ExpansionReviewer.Dimensions);
+
+        ExpansionReviewState toneReview = ExpansionReviewer.Review(new ExpansionSpec(), "原笔记认为缓存一定一致，参考笔记可知结论成立。", iteration: 1, maxIterations: 1);
+        Assert.Contains(toneReview.Issues, i => i.Dimension == "口吻" && i.Severity == ExpansionReviewSeverities.Major);
 
         ExpansionReviewState review = ExpansionReviewer.Review(spec, "这是一段没有例证的解释性文字，长度足够超过三十个字符以便触发本地检查。", new ExpansionPlan
         {
@@ -200,10 +211,12 @@ public sealed class ExpansionWorkflowTests
         Assert.NotEmpty(vm.CurrentSessionData.ExpansionSpec.Assumptions);
         Assert.NotNull(vm.CurrentSessionData.ExpansionReview);
         Assert.Equal(1, ctx.Chat.CallCount);
+        Assert.Equal(0, ctx.Search.CallCount); // 纯输入不做全库检索
         Assert.Contains("本轮 ExpansionSpec", ctx.Chat.Requests[0].Messages[0].Content);
         Assert.Contains("轻量模式", ctx.Chat.Requests[0].Messages[0].Content);
         Assert.Contains("original", ctx.Chat.Requests[0].Messages[0].Content);
-        Assert.Contains("本地缓存参考原文片段", ctx.Chat.Requests[0].Messages[0].Content);
+        Assert.Contains("【笔记正文口吻契约】", ctx.Chat.Requests[0].Messages[0].Content);
+        Assert.DoesNotContain("本地缓存参考原文片段", ctx.Chat.Requests[0].Messages[0].Content);
         Assert.Contains("轻量自检", vm.WorkflowSummaryText);
 
         using var ctx2 = await M5TestContext.CreateAsync();
@@ -325,7 +338,7 @@ public sealed class ExpansionWorkflowTests
 
         ExpansionChatViewModel vm = ctx.NewExpansionVm();
         await vm.InitializeAsync();
-        vm.InputPrompt = "请用完整工作流系统梳理缓存一致性机制，面向工程师解释并对比方案，补充示例与边界";
+        vm.InputPrompt = "请用完整工作流逐任务执行系统梳理缓存一致性机制，面向工程师解释并对比方案，补充示例与边界";
         await vm.SendAsync();
 
         Assert.Empty(vm.ErrorText);
@@ -351,9 +364,9 @@ public sealed class ExpansionWorkflowTests
 
         Assert.Equal("正文第2版：机制说明完整，包含示例与边界条件，逻辑连贯无重复。", vm.Messages.Last().Content);
         Assert.DoesNotContain("未解决问题", vm.Messages.Last().Content);
-        Assert.Contains("本地缓存一致性资料", ctx.Chat.Requests.First(r => r.Messages.Last().Content.Contains(ExpansionChatViewModel.TaskPhaseMarker)).Messages[0].Content);
+        Assert.DoesNotContain("本地缓存一致性资料", ctx.Chat.Requests.First(r => r.Messages.Last().Content.Contains(ExpansionChatViewModel.TaskPhaseMarker)).Messages[0].Content);
         Assert.Contains(vm.CurrentSessionData.ExpansionWorkflow.SourceRecords, s => s.SourceKind == ContentSourceKinds.Original);
-        Assert.Contains(vm.CurrentSessionData.ExpansionWorkflow.SourceRecords, s => s.SourceKind == ContentSourceKinds.Researched);
+        Assert.DoesNotContain(vm.CurrentSessionData.ExpansionWorkflow.SourceRecords, s => s.SourceKind == ContentSourceKinds.Researched); // 纯输入无本地参考研究来源
 
         // 修改 Outline 不强制重做 Plan，也不改变任务状态/产物修订号
         int planRevisionBefore = vm.CurrentSessionData.ExpansionPlan.Revision;
@@ -369,7 +382,7 @@ public sealed class ExpansionWorkflowTests
         ExpansionChatViewModel vm2 = ctx.NewExpansionVm(store2);
         await vm2.InitializeAsync();
         Assert.Equal(ExpansionExecutionModes.Full, vm2.CurrentSessionData.ExecutionMode);
-        Assert.Equal("请用完整工作流系统梳理缓存一致性机制，面向工程师解释并对比方案，补充示例与边界", vm2.CurrentSessionData.ExpansionSpec!.Purpose);
+        Assert.Equal("请用完整工作流逐任务执行系统梳理缓存一致性机制，面向工程师解释并对比方案，补充示例与边界", vm2.CurrentSessionData.ExpansionSpec!.Purpose);
         Assert.Equal(4, vm2.CurrentSessionData.ExpansionPlan!.Tasks.Count);
         Assert.Equal("只调整正文结构的新提纲", vm2.CurrentSessionData.ExpansionOutline!.Title);
         Assert.True(vm2.CurrentSessionData.ExpansionReview!.Passed);
@@ -426,7 +439,7 @@ public sealed class ExpansionWorkflowTests
 
         ExpansionChatViewModel vm = ctx.NewExpansionVm();
         await vm.InitializeAsync();
-        vm.InputPrompt = "请用完整工作流系统论证这个技术方案的前提、逻辑、对比与实践条件";
+        vm.InputPrompt = "请用完整工作流逐任务执行系统论证这个技术方案的前提、逻辑、对比与实践条件";
         await vm.SendAsync();
 
         Assert.Empty(vm.ErrorText);
@@ -478,7 +491,7 @@ public sealed class ExpansionWorkflowTests
 
         ExpansionChatViewModel vm = ctx.NewExpansionVm();
         await vm.InitializeAsync();
-        vm.InputPrompt = "请用完整工作流解释这个概念并说明适用边界与示例";
+        vm.InputPrompt = "请用完整工作流逐任务执行解释这个概念并说明适用边界与示例";
         await vm.SendAsync();
 
         Assert.Equal(2, reviewCalls);
@@ -531,12 +544,14 @@ public sealed class ExpansionWorkflowTests
 
         ExpansionChatViewModel vm = ctx.NewExpansionVm();
         await vm.InitializeAsync();
-        vm.InputPrompt = "请处理下面内容：\n1、核心概念\n2、缓存对比\n3、应用步骤";
+        // 首轮源内容 >2000 字（复杂度 <4 先走轻量）时轻量自检升级仍走 Full 逐任务机制
+        vm.InputPrompt = string.Concat(Enumerable.Repeat("背景说明文字内容。", 250));
         await vm.SendAsync();
 
         Assert.Equal(1, normalCalls);
         Assert.Equal(1, reviewCalls);
         Assert.Equal(ExpansionExecutionModes.Full, vm.CurrentSessionData.ExecutionMode);
+        Assert.Equal(2, ctx.Chat.Requests.Count(r => r.Messages.Last().Content.Contains(ExpansionChatViewModel.TaskPhaseMarker, StringComparison.Ordinal)));
         Assert.NotNull(vm.CurrentSessionData.ExpansionPlan);
         Assert.True(vm.CurrentSessionData.ExpansionReview!.Passed);
         Assert.Equal(2, vm.Messages.Count); // 被升级的中间轻量草稿已替换，不重复堆叠
@@ -590,7 +605,7 @@ public sealed class ExpansionWorkflowTests
         ExpansionChatViewModel vm1 = ctx.NewExpansionVm();
         await vm1.InitializeAsync();
         vm1.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Argument);
-        vm1.InputPrompt = "请用完整工作流梳理论证这个机制的因果与适用条件";
+        vm1.InputPrompt = "请用完整工作流逐任务执行梳理论证这个机制的因果与适用条件";
         await vm1.SendAsync();
 
         Assert.False(vm1.IsGenerating);
@@ -708,7 +723,7 @@ public sealed class ExpansionWorkflowTests
         await ctx.AddProfileAsync(server.BaseUrl + "/v1", stream: false);
         ExpansionChatViewModel vm = ctx.NewExpansionVm(chatClient: client);
         await vm.InitializeAsync();
-        vm.InputPrompt = "请用完整工作流深入解释缓存穿透机制并给出示例与边界";
+        vm.InputPrompt = "请用完整工作流逐任务执行深入解释缓存穿透机制并给出示例与边界";
         await vm.SendAsync();
 
         Assert.False(vm.IsGenerating);

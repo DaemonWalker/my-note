@@ -4,6 +4,7 @@
         x:Class="MyNote.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
         Title="设置"
+        Icon="/Assets/AppIcon.png"
         Width="1080" Height="860"
         MinWidth="900" MinHeight="680"
         WindowDecorations="BorderOnly"

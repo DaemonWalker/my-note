@@ -45,7 +45,8 @@ public static class ExpansionIntentAnalyzer
         string? expansionMode = null,
         bool referenceNotesEnabled = true,
         ExpansionSpec? existingSpec = null,
-        bool isFollowUp = false)
+        bool isFollowUp = false,
+        string? routingSourceMaterial = null)
     {
         string mode = ExpansionModes.Normalize(expansionMode);
         string material = sourceText ?? string.Empty;
@@ -124,7 +125,8 @@ public static class ExpansionIntentAnalyzer
         spec.Normalize();
 
         int complexity = ComputeComplexityScore(material, signalText, spec);
-        string executionMode = RouteExecutionMode(signalText, complexity);
+        int sourceLength = (routingSourceMaterial ?? material).Length;
+        string executionMode = RouteExecutionMode(instruction, complexity, sourceLength);
         List<ExpansionClarificationQuestion> ambiguities = FindMaterialAmbiguities(signalText);
 
         return new ExpansionIntentAnalysis
@@ -259,17 +261,48 @@ public static class ExpansionIntentAnalyzer
         return score;
     }
 
-    public static string RouteExecutionMode(string signalText, int complexityScore)
+    public const int SimplifiedFullMaxSourceLength = 2000;
+
+    public static string RouteExecutionMode(
+        string instruction,
+        int complexityScore,
+        int sourceContentLength = 0,
+        string? longOutputContext = null)
     {
-        if (Regex.IsMatch(signalText, @"完整流程|完整工作流|用\s*Plan|先制定计划|规划后扩写|动态规划", RegexOptions.IgnoreCase))
+        string text = instruction ?? string.Empty;
+        string longOutputText = string.IsNullOrWhiteSpace(longOutputContext) ? text : text + "\n" + longOutputContext;
+        if (RequiresPerTaskOrLongForm(text, longOutputText))
         {
             return ExpansionExecutionModes.Full;
         }
-        if (Regex.IsMatch(signalText, "轻量模式|直接扩写|直接写|不要计划|无需计划", RegexOptions.IgnoreCase))
+        if (Regex.IsMatch(text, "简化完整流程|简化完整模式|简化工作流", RegexOptions.IgnoreCase))
+        {
+            return ExpansionExecutionModes.SimplifiedFull;
+        }
+        if (Regex.IsMatch(text, "轻量模式|直接扩写|直接写|不要计划|无需计划", RegexOptions.IgnoreCase))
         {
             return ExpansionExecutionModes.Lightweight;
         }
-        return complexityScore >= 4 ? ExpansionExecutionModes.Full : ExpansionExecutionModes.Lightweight;
+        if (Regex.IsMatch(text, @"完整流程|完整工作流|用\s*Plan|先制定计划|规划后扩写|动态规划", RegexOptions.IgnoreCase)
+            || complexityScore >= 4)
+        {
+            return sourceContentLength <= SimplifiedFullMaxSourceLength
+                ? ExpansionExecutionModes.SimplifiedFull
+                : ExpansionExecutionModes.Full;
+        }
+        return ExpansionExecutionModes.Lightweight;
+    }
+
+    public static bool RequiresPerTaskOrLongForm(string instruction, string? longOutputContext = null)
+    {
+        string text = instruction ?? string.Empty;
+        if (Regex.IsMatch(text, "逐任务完整流程|逐任务执行|逐任务扩写", RegexOptions.IgnoreCase))
+        {
+            return true;
+        }
+
+        string outputText = string.IsNullOrWhiteSpace(longOutputContext) ? text : longOutputContext;
+        return Regex.IsMatch(outputText, @"万字|[一二两三四五六七八九十百]+\s*万字|\d+\s*万字|逐章长文|逐章扩写|逐章撰写|长篇(?:正文|文章|报告|教程|扩写)", RegexOptions.IgnoreCase);
     }
 
     public static List<ExpansionClarificationQuestion> FindMaterialAmbiguities(string text)
