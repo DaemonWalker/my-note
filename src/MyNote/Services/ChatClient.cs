@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -133,6 +134,22 @@ public sealed class ChatClient : IChatClient, IDisposable
             UseProxy = proxyUri != null,
             Proxy = proxyUri != null ? new WebProxy(proxyUri) : null
         };
+    }
+
+    internal static string SerializeToolsJson(IReadOnlyList<ChatToolDefinition>? tools)
+    {
+        if (tools == null || tools.Count == 0)
+        {
+            return "[]";
+        }
+
+        var array = new JsonArray();
+        foreach (ChatToolDefinition tool in tools)
+        {
+            array.Add(tool.ToToolNode());
+        }
+
+        return array.ToJsonString(SettingsJson.Options);
     }
 
     internal static string BuildRequestJson(
@@ -271,6 +288,11 @@ public sealed class ChatClient : IChatClient, IDisposable
             throw new ChatClientException(ChatErrorKind.ConfigError, "ExtraJson 覆盖后的最终 stream 字段必须是 JSON 布尔值（true 或 false）。");
         }
 
+        if (finalStream && !root.ContainsKey("stream_options") && IsOfficialCloudHost(url))
+        {
+            root["stream_options"] = new JsonObject { ["include_usage"] = true };
+        }
+
         return root.ToJsonString(SettingsJson.Options);
     }
 
@@ -299,6 +321,7 @@ public sealed class ChatClient : IChatClient, IDisposable
             }
 
             string jsonBody = BuildRequestJson(profile, messages, initialStreamOverride, out url, out finalStream, tools);
+            TokenLogContext logContext = BuildTokenLogContext(profile, messages, tools);
             TimeSpan idleTimeout = TimeSpan.FromSeconds(profile.IdleTimeoutSeconds);
             HttpClient httpClient = GetOrCreateHttpClient(string.IsNullOrWhiteSpace(profile.ProxyUrl) ? null : profile.ProxyUrl.Trim());
             using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(userToken);
@@ -345,7 +368,7 @@ public sealed class ChatClient : IChatClient, IDisposable
                 await using Stream bodyStream = await response.Content.ReadAsStreamAsync(requestCts.Token).ConfigureAwait(false);
                 if (!finalStream)
                 {
-                    return await ReadNonStreamingAsync(bodyStream, statusCode, profile, idleTimeout, contentBuilder, promptTokens, completionTokens, userToken).ConfigureAwait(false);
+                    return await ReadNonStreamingAsync(bodyStream, statusCode, profile, idleTimeout, contentBuilder, promptTokens, completionTokens, userToken, logContext, url).ConfigureAwait(false);
                 }
 
                 return await ReadStreamingAsync(
@@ -358,7 +381,9 @@ public sealed class ChatClient : IChatClient, IDisposable
                     () =>
                     {
                         try { requestCts.Cancel(); } catch (ObjectDisposedException) { }
-                    }).ConfigureAwait(false);
+                    },
+                    logContext,
+                    requestUrl: url).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (userToken.IsCancellationRequested && IsCancellationLike(ex))
@@ -385,7 +410,9 @@ public sealed class ChatClient : IChatClient, IDisposable
         StringBuilder contentBuilder,
         int? promptTokens,
         int? completionTokens,
-        CancellationToken userToken)
+        CancellationToken userToken,
+        TokenLogContext logContext,
+        string requestUrl)
     {
         byte[] bodyBytes = await ReadAllBytesWithIdleTimeoutAsync(bodyStream, idleTimeout, userToken).ConfigureAwait(false);
         JsonNode? rootNode;
@@ -415,8 +442,12 @@ public sealed class ChatClient : IChatClient, IDisposable
         }
 
         string text = ExtractContentString(message["content"]) ?? string.Empty;
-        int? tokens = ExtractUsageTokens(root["usage"], "prompt_tokens") ?? promptTokens;
-        int? outTokens = ExtractUsageTokens(root["usage"], "completion_tokens") ?? completionTokens;
+        JsonNode? usage = root["usage"];
+        int? tokens = ExtractUsageTokens(usage, "prompt_tokens") ?? promptTokens;
+        int? outTokens = ExtractUsageTokens(usage, "completion_tokens") ?? completionTokens;
+        int? cacheHitTokens = ExtractCacheHitTokens(usage);
+        int? cacheMissTokens = ExtractUsageTokens(usage, "prompt_cache_miss_tokens");
+        int? reasoningTokens = ExtractNestedUsageTokens(usage, "completion_tokens_details", "reasoning_tokens");
         string? finishReason = ReadStringOrNull(firstChoice["finish_reason"]);
         List<ToolCallInfo> toolCalls = ReadToolCallsFromArray(message["tool_calls"]);
         if (toolCalls.Any(t => t.Function.Arguments.Length > MaxToolArgumentsChars))
@@ -428,6 +459,9 @@ public sealed class ChatClient : IChatClient, IDisposable
             };
         }
 
+        LogTokenStats(logContext, false, requestUrl, "completed", finishReason, text.Length,
+            toolCalls.Sum(t => t.Function.Arguments.Length), tokens, outTokens, cacheHitTokens, cacheMissTokens, reasoningTokens);
+
         return new ChatResult
         {
             Content = text,
@@ -435,6 +469,9 @@ public sealed class ChatClient : IChatClient, IDisposable
             IsStream = false,
             PromptTokens = tokens,
             CompletionTokens = outTokens,
+            CacheHitTokens = cacheHitTokens,
+            CacheMissTokens = cacheMissTokens,
+            ReasoningTokens = reasoningTokens,
             FinishReason = finishReason,
             ToolCalls = toolCalls
         };
@@ -449,7 +486,9 @@ public sealed class ChatClient : IChatClient, IDisposable
         Action<string>? onDelta,
         StringBuilder contentBuilder,
         CancellationToken userToken,
-        Action cancelStreamForOverflow)
+        Action cancelStreamForOverflow,
+        TokenLogContext logContext,
+        string requestUrl)
     {
         var parser = new SseIncrementalParser();
         Decoder decoder = Encoding.UTF8.GetDecoder();
@@ -458,6 +497,9 @@ public sealed class ChatClient : IChatClient, IDisposable
         var toolBuffers = new SortedDictionary<int, ToolCallAccumulator>();
         int? promptTokens = null;
         int? completionTokens = null;
+        int? cacheHitTokens = null;
+        int? cacheMissTokens = null;
+        int? reasoningTokens = null;
         string? finishReason = null;
         bool done = false;
         bool overflowCancelled = false;
@@ -504,6 +546,9 @@ public sealed class ChatClient : IChatClient, IDisposable
 
                     promptTokens = ExtractUsageTokens(chunk["usage"], "prompt_tokens") ?? promptTokens;
                     completionTokens = ExtractUsageTokens(chunk["usage"], "completion_tokens") ?? completionTokens;
+                    cacheHitTokens = ExtractCacheHitTokens(chunk["usage"]) ?? cacheHitTokens;
+                    cacheMissTokens = ExtractUsageTokens(chunk["usage"], "prompt_cache_miss_tokens") ?? cacheMissTokens;
+                    reasoningTokens = ExtractNestedUsageTokens(chunk["usage"], "completion_tokens_details", "reasoning_tokens") ?? reasoningTokens;
                     if (chunk["choices"] is JsonArray choices)
                     {
                         foreach (JsonNode? choiceNode in choices)
@@ -570,11 +615,19 @@ public sealed class ChatClient : IChatClient, IDisposable
         }
         catch (OperationCanceledException) when (overflowCancelled)
         {
+            LogTokenStats(logContext, true, requestUrl, "aborted", finishReason, contentBuilder.Length,
+                toolBuffers.Values.Sum(b => b.Arguments.Length), promptTokens, completionTokens, cacheHitTokens, cacheMissTokens, reasoningTokens);
             throw new ChatClientException(ChatErrorKind.ProtocolError, "本次工具参数输出异常已中止")
             {
                 IsToolArgumentOverflow = true,
                 EffectiveStream = true
             };
+        }
+        catch (Exception ex)
+        {
+            LogTokenStats(logContext, true, requestUrl, ex is OperationCanceledException ? "cancelled" : "error", finishReason, contentBuilder.Length,
+                toolBuffers.Values.Sum(b => b.Arguments.Length), promptTokens, completionTokens, cacheHitTokens, cacheMissTokens, reasoningTokens);
+            throw;
         }
 
         var toolCalls = new List<ToolCallInfo>();
@@ -583,6 +636,9 @@ public sealed class ChatClient : IChatClient, IDisposable
             toolCalls.Add(pair.Value.Build());
         }
 
+        LogTokenStats(logContext, true, requestUrl, "completed", finishReason, contentBuilder.Length,
+            toolCalls.Sum(t => t.Function.Arguments.Length), promptTokens, completionTokens, cacheHitTokens, cacheMissTokens, reasoningTokens);
+
         return new ChatResult
         {
             Content = contentBuilder.ToString(),
@@ -590,6 +646,9 @@ public sealed class ChatClient : IChatClient, IDisposable
             IsStream = true,
             PromptTokens = promptTokens,
             CompletionTokens = completionTokens,
+            CacheHitTokens = cacheHitTokens,
+            CacheMissTokens = cacheMissTokens,
+            ReasoningTokens = reasoningTokens,
             FinishReason = finishReason,
             ToolCalls = toolCalls
         };
@@ -936,6 +995,116 @@ public sealed class ChatClient : IChatClient, IDisposable
 
     private static int? ExtractPromptTokens(JsonNode? usageNode)
         => ExtractUsageTokens(usageNode, "prompt_tokens");
+
+    private sealed record TokenLogContext(
+        string Model,
+        int MessageCount,
+        int SystemChars,
+        int UserChars,
+        int AssistantChars,
+        int ToolChars,
+        int ToolsChars,
+        string SysToolsHash);
+
+    private static bool IsOfficialCloudHost(string url)
+        => Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
+            && (uri.Host.Equals("api.deepseek.com", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("api.moonshot.cn", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("api.moonshot.ai", StringComparison.OrdinalIgnoreCase));
+
+    private static TokenLogContext BuildTokenLogContext(
+        ModelProfile profile,
+        IReadOnlyList<ChatMessage> messages,
+        IReadOnlyList<ChatToolDefinition>? tools)
+    {
+        int systemChars = 0, userChars = 0, assistantChars = 0, toolChars = 0;
+        var sysBuilder = new StringBuilder();
+        IReadOnlyList<ChatMessage> sanitized = ToolCallHistorySanitizer.Sanitize(messages);
+        foreach (ChatMessage m in sanitized)
+        {
+            int len = m.Content?.Length ?? 0;
+            if (m.Role == "system")
+            {
+                systemChars += len;
+                sysBuilder.Append(m.Content).Append('\n');
+            }
+            else if (m.Role == ChatRoles.User) userChars += len;
+            else if (m.Role == ChatRoles.Assistant) assistantChars += len;
+            else if (m.Role == ChatRoles.Tool) toolChars += len;
+        }
+
+        int toolsChars = 0;
+        if (tools is { Count: > 0 })
+        {
+            foreach (ChatToolDefinition tool in tools)
+            {
+                string json = tool.ToToolNode().ToJsonString();
+                toolsChars += json.Length;
+                sysBuilder.Append(json).Append('\n');
+            }
+        }
+
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sysBuilder.ToString())))[..12].ToLowerInvariant();
+        return new TokenLogContext(profile.ModelName ?? string.Empty, sanitized.Count, systemChars, userChars, assistantChars, toolChars, toolsChars, hash);
+    }
+
+    private static int? ExtractCacheHitTokens(JsonNode? usageNode)
+        => ExtractUsageTokens(usageNode, "prompt_cache_hit_tokens")
+            ?? ExtractNestedUsageTokens(usageNode, "prompt_tokens_details", "cached_tokens");
+
+    private static int? ExtractNestedUsageTokens(JsonNode? usageNode, string parentName, string propertyName)
+        => usageNode is JsonObject usage ? ExtractUsageTokens(usage[parentName], propertyName) : null;
+
+    private void LogTokenStats(
+        TokenLogContext ctx,
+        bool isStream,
+        string requestUrl,
+        string state,
+        string? finishReason,
+        int contentChars,
+        int toolArgsChars,
+        int? promptTokens,
+        int? completionTokens,
+        int? cacheHitTokens,
+        int? cacheMissTokens,
+        int? reasoningTokens)
+    {
+        if (_logger == null)
+        {
+            return;
+        }
+
+        string? hitRate = null;
+        if (cacheHitTokens is int hit)
+        {
+            long? denom = cacheMissTokens is int miss && (long)hit + miss > 0
+                ? hit + miss
+                : promptTokens is > 0 ? promptTokens : null;
+            if (denom is long d)
+            {
+                hitRate = ((double)hit / d * 100).ToString("0.0", CultureInfo.InvariantCulture) + "%";
+            }
+        }
+
+        string? outInRatio = promptTokens is > 0 && completionTokens is int outTokens
+            ? ((double)outTokens / promptTokens.Value).ToString("0.###", CultureInfo.InvariantCulture)
+            : null;
+
+        string model = LogSanitizer.Redact(ctx.Model);
+        string urlHost = Uri.TryCreate(requestUrl, UriKind.Absolute, out Uri? uri) ? uri.Host : "unknown";
+        _logger.Log(AppLogLevel.Info,
+            $"LLM Token 统计：model={model} host={urlHost} stream={isStream.ToString().ToLowerInvariant()} state={state}"
+            + $" finish_reason={finishReason ?? "n/a"}"
+            + $" prompt_tokens={FormatInt(promptTokens)} completion_tokens={FormatInt(completionTokens)} reasoning_tokens={FormatInt(reasoningTokens)}"
+            + $" content_chars={contentChars} tool_args_chars={toolArgsChars}"
+            + $" cache_hit_tokens={FormatInt(cacheHitTokens)} cache_miss_tokens={FormatInt(cacheMissTokens)} cache_hit_rate={hitRate ?? "n/a"}"
+            + $" out_in_ratio={outInRatio ?? "n/a"}"
+            + $" msg_count={ctx.MessageCount} sys_chars={ctx.SystemChars} user_chars={ctx.UserChars} assistant_chars={ctx.AssistantChars} tool_chars={ctx.ToolChars}"
+            + $" tools_chars={ctx.ToolsChars} sys_tools_hash={ctx.SysToolsHash}");
+    }
+
+    private static string FormatInt(int? value)
+        => value?.ToString(CultureInfo.InvariantCulture) ?? "n/a";
 
     private static int? ExtractUsageTokens(JsonNode? usageNode, string propertyName)
     {

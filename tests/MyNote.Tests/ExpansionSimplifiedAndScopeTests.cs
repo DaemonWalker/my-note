@@ -134,16 +134,18 @@ public sealed class ExpansionSimplifiedAndScopeTests
             Assert.NotNull(ctx.Search.Calls[0].Exclusions);
 
             string sys = ctx.Chat.Requests[0].Messages[0].Content;
-            Assert.Contains("同篇参考片段甲正文", sys);
-            Assert.DoesNotContain("其他笔记参考片段乙绝密标记", sys);
+            string userContext = string.Concat(ctx.Chat.Requests[0].Messages.Where(m => m.Role == "user").Select(m => m.Content));
+            Assert.DoesNotContain("同篇参考片段甲正文", sys);
+            Assert.Contains("同篇参考片段甲正文", userContext);
+            Assert.DoesNotContain("其他笔记参考片段乙绝密标记", sys + userContext);
             Assert.All(vm.CurrentSessionData.OriginalReferences, r => Assert.Equal("2026-12/源笔记.md", r.NoteRelativePath));
 
             vm.InputPrompt = "继续补充边界条件";
             await vm.SendAsync();
             Assert.Equal(2, ctx.Search.CallCount);
             Assert.Equal(new[] { "2026-12/源笔记.md" }, ctx.Search.Calls[1].IncludedRelativePaths);
-            string followSys = ctx.Chat.Requests[^1].Messages[0].Content;
-            Assert.DoesNotContain("其他笔记参考片段乙绝密标记", followSys);
+            string followAll = string.Concat(ctx.Chat.Requests[^1].Messages.Select(m => m.Content));
+            Assert.DoesNotContain("其他笔记参考片段乙绝密标记", followAll);
         }
 
         using var pureCtx = await M5TestContext.CreateAsync();
@@ -156,7 +158,7 @@ public sealed class ExpansionSimplifiedAndScopeTests
         Assert.Equal(0, pureCtx.Search.CallCount);
         Assert.Empty(pureVm.CurrentSessionData.OriginalReferences);
         Assert.Empty(pureVm.CurrentSessionData.AccumulatedReferences);
-        Assert.Contains(ChatPromptBuilder.NoAboveThresholdReferenceText, pureCtx.Chat.Requests[0].Messages[0].Content);
+        Assert.Contains(ChatPromptBuilder.NoAboveThresholdReferenceText, pureCtx.Chat.Requests[0].Messages.Last(m => m.Role == "user").Content);
 
         using var qaCtx = await M5TestContext.CreateAsync();
         await qaCtx.AddProfileAsync();
@@ -168,7 +170,9 @@ public sealed class ExpansionSimplifiedAndScopeTests
         Assert.Equal(1, qaCtx.Search.CallCount);
         Assert.Null(qaCtx.Search.Calls[0].IncludedRelativePaths);
         string qaSys = qaCtx.Chat.Requests[0].Messages[0].Content;
-        Assert.Contains("问答全局检索参考正文AAA", qaSys);
+        string qaUser = qaCtx.Chat.Requests[0].Messages.Last(m => m.Role == "user").Content;
+        Assert.DoesNotContain("问答全局检索参考正文AAA", qaSys);
+        Assert.Contains("问答全局检索参考正文AAA", qaUser);
         Assert.DoesNotContain("【笔记正文口吻契约】", qaSys);
     }
 
@@ -219,10 +223,10 @@ public sealed class ExpansionSimplifiedAndScopeTests
         await vm.SendAsync();
 
         Assert.Equal(0, ctx.Search.CallCount); // 开关关闭不新检索
-        string sys = ctx.Chat.Requests[^1].Messages[0].Content;
-        Assert.Contains("当前笔记遗留有效参考AAA", sys);
-        Assert.DoesNotContain("其他笔记遗留参考BBB", sys);
-        Assert.DoesNotContain("源选区重叠旧片段CCC", sys);
+        string allSent = string.Concat(ctx.Chat.Requests[^1].Messages.Select(m => m.Content));
+        Assert.Contains("当前笔记遗留有效参考AAA", allSent);
+        Assert.DoesNotContain("其他笔记遗留参考BBB", allSent);
+        Assert.DoesNotContain("源选区重叠旧片段CCC", allSent);
         ChatMessageData lastAssistant = vm.CurrentSessionData.Messages.Last(m => m.IsAssistant);
         Assert.All(lastAssistant.References, r => Assert.Equal("2026-12/源笔记.md", r.NoteRelativePath));
 
@@ -240,8 +244,8 @@ public sealed class ExpansionSimplifiedAndScopeTests
         await vm2.InitializeAsync();
         vm2.InputPrompt = "纯输入追问";
         await vm2.SendAsync();
-        string sys2 = ctx.Chat.Requests[^1].Messages[0].Content;
-        Assert.DoesNotContain("纯输入残留其他笔记参考DDD", sys2);
+        string allSent2 = string.Concat(ctx.Chat.Requests[^1].Messages.Select(m => m.Content));
+        Assert.DoesNotContain("纯输入残留其他笔记参考DDD", allSent2);
     }
 
     [AvaloniaFact]
@@ -904,10 +908,12 @@ public sealed class ExpansionSimplifiedAndScopeTests
             Assert.Contains("口吻", ctx.Chat.Requests.First(r => r.Messages.Last().Content.Contains(ExpansionChatViewModel.ReviewPhaseMarker, StringComparison.Ordinal)).Messages.Last().Content);
 
             string finalSystem = ctx.Chat.Requests[^1].Messages[0].Content;
-            Assert.Contains("【通过审查的候选正文】", finalSystem);
+            string finalUser = ctx.Chat.Requests[^1].Messages.Last(m => m.Role == "user").Content;
+            Assert.DoesNotContain("【通过审查的候选正文】", finalSystem);
+            Assert.Contains("【通过审查的候选正文】", finalUser);
             Assert.Contains("【笔记正文口吻契约】", finalSystem);
-            Assert.Contains("apply_edit 的 content", finalSystem);
-            Assert.Contains("原笔记认为", finalSystem);
+            Assert.Contains("apply_edit 的 content", finalUser);
+            Assert.Contains("原笔记认为", finalUser);
         }
     }
 }

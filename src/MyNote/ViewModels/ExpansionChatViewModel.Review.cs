@@ -574,7 +574,9 @@ public partial class ExpansionChatViewModel
         ReviewState.CurrentView = ReviewViewKinds.Chat;
         RefreshReviewUiOnUi();
         await PersistSessionAsync();
-        string systemPrompt = BuildReviewTurnSystemPrompt(firstRound: true, Array.Empty<string>(), new Dictionary<string, string>(StringComparer.Ordinal));
+        string systemPrompt = ChatPromptBuilder.BuildReviewSystemPrompt(hasSourceMaterial: Session.HasSourceSelection);
+        string firstContext = BuildReviewTurnContextBlock(firstRound: true, Array.Empty<string>(), new Dictionary<string, string>(StringComparer.Ordinal));
+        string? firstTrailing = AttachReviewContextToLastUserOrTrail(firstContext);
         await RunAgentLoopAsync(
             profile,
             systemPrompt,
@@ -589,7 +591,8 @@ public partial class ExpansionChatViewModel
                 new Dictionary<string, string>(StringComparer.Ordinal),
                 firstRound: true,
                 returnView: ReviewViewKinds.Chat),
-            reviewSessionTurn: true);
+            reviewSessionTurn: true,
+            initialTrailingUserMessage: firstTrailing);
     }
 
     private async Task RunReviewNegotiationCoreAsync(
@@ -599,7 +602,9 @@ public partial class ExpansionChatViewModel
         CancellationToken token,
         string returnView)
     {
-        string systemPrompt = BuildReviewTurnSystemPrompt(firstRound: false, targetIds, feedbackByIssueId);
+        string systemPrompt = ChatPromptBuilder.BuildReviewSystemPrompt(hasSourceMaterial: Session.HasSourceSelection);
+        string contextBlock = BuildReviewTurnContextBlock(firstRound: false, targetIds, feedbackByIssueId);
+        string? trailing = AttachReviewContextToLastUserOrTrail(contextBlock);
         await RunAgentLoopAsync(
             profile,
             systemPrompt,
@@ -614,32 +619,55 @@ public partial class ExpansionChatViewModel
                 feedbackByIssueId,
                 firstRound: false,
                 returnView: returnView),
-            reviewSessionTurn: true);
+            reviewSessionTurn: true,
+            initialTrailingUserMessage: trailing);
     }
 
     private async Task RunReviewFreeTextTurnAsync(ModelProfile profile, CancellationToken token)
     {
-        string systemPrompt = ChatPromptBuilder.BuildReviewSystemPrompt(Array.Empty<ReferenceSnapshot>(), Session.HasSourceSelection)
-            + "\n\n本轮是对已有审计结果的一般纯文本追问：请用普通文本回复，不调用 submit_review 或 apply_edit，也不要改写问题状态。";
+        string systemPrompt = ChatPromptBuilder.BuildReviewSystemPrompt(hasSourceMaterial: Session.HasSourceSelection);
+        string contextBlock = BuildReviewFreeTextContextBlock();
+        string? trailing = AttachReviewContextToLastUserOrTrail(contextBlock);
         await RunAgentLoopAsync(
             profile,
             systemPrompt,
             Array.Empty<ReferenceSnapshot>(),
             token,
             updateWorkflowDraft: false,
-            toolsOverride: Array.Empty<ChatToolDefinition>(),
+            toolsOverride: ExpansionToolSchemas.GetReviewTools(),
             reviewToolHandler: null,
-            reviewSessionTurn: true);
+            reviewSessionTurn: true,
+            initialTrailingUserMessage: trailing);
     }
 
-    private string BuildReviewTurnSystemPrompt(
+    private string? AttachReviewContextToLastUserOrTrail(string contextBlock)
+    {
+        ChatMessageData? lastBySequence = Session.Messages
+            .OrderByDescending(m => m.Sequence)
+            .FirstOrDefault();
+        if (lastBySequence != null && lastBySequence.IsUser)
+        {
+            lastBySequence.ModelContextText = contextBlock;
+            return null;
+        }
+
+        return contextBlock;
+    }
+
+    private string BuildReviewFreeTextContextBlock()
+    {
+        var sb = new System.Text.StringBuilder("【当前审计状态（客户端权威状态）】");
+        sb.Append("\n本轮是对已有审计结果的一般纯文本追问：请用普通文本回复，不调用 submit_review 或 apply_edit，也不要改写问题状态。");
+        AppendReviewStateSnapshot(sb);
+        return sb.ToString();
+    }
+
+    private string BuildReviewTurnContextBlock(
         bool firstRound,
         IReadOnlyCollection<string> targetIds,
         IReadOnlyDictionary<string, string> feedbackByIssueId)
     {
-        string basePrompt = ChatPromptBuilder.BuildReviewSystemPrompt(Array.Empty<ReferenceSnapshot>(), Session.HasSourceSelection);
-        var sb = new System.Text.StringBuilder(basePrompt);
-        sb.Append("\n\n【当前审计状态（客户端权威状态）】");
+        var sb = new System.Text.StringBuilder("【当前审计状态（客户端权威状态）】");
         if (firstRound)
         {
             sb.Append("\n当前还没有已接受的审计轮次：请结合上述待审计原文/材料与用户最新要求执行首轮全量审计，把问题放入 issues 提交；未发现问题可提交 issues=[]。问题 id 使用简短稳定且互不相同的字符串（如 issue-1）。");
@@ -653,6 +681,12 @@ public partial class ExpansionChatViewModel
                 .Append("\nsubmit_review 的 issues 只能包含上述目标 ID 的新版本，每项 id 必须原样一致，且至少提交一个有效目标 ID 的新版本；只有多目标协商时才可省略部分无需修改的 ID。不要提交非目标、已决定或 skipped ID，不要新增无关问题。");
         }
 
+        AppendReviewStateSnapshot(sb);
+        return sb.ToString();
+    }
+
+    private void AppendReviewStateSnapshot(System.Text.StringBuilder sb)
+    {
         var snapshot = ReviewState.Issues.Select(i => new
         {
             id = i.Id,
@@ -674,7 +708,6 @@ public partial class ExpansionChatViewModel
         }).ToList();
         sb.Append("\n全部问题的当前状态与已发送历史用户意见（已决定项对模型锁定，仅供保持上下文）：\n")
             .Append(JsonSerializer.Serialize(snapshot, ToolJsonOptions));
-        return sb.ToString();
     }
 
     private sealed record ReviewSubmitHandleResult(string Content, bool RoundAccepted);
@@ -1374,9 +1407,10 @@ public partial class ExpansionChatViewModel
                 .ToList();
 
             int receiptsBefore = Session.Messages.Count(m => m.ToolReceiptJson != null);
-            string systemPrompt = ChatPromptBuilder.BuildReviewApplySystemPrompt(
-                latestBuffer,
+            string systemPrompt = ChatPromptBuilder.BuildReviewApplySystemPrompt();
+            string applyContext = ChatPromptBuilder.BuildReviewApplyContextBlock(
                 Session.SourceNoteRelativePath!,
+                latestBuffer,
                 JsonSerializer.Serialize(acceptedItems, ToolJsonOptions));
             AgentLoopRunResult? loopResult = null;
             try
@@ -1390,7 +1424,8 @@ public partial class ExpansionChatViewModel
                     toolsOverride: ExpansionToolSchemas.GetReviewApplyTools(),
                     reviewToolHandler: null,
                     reviewSessionTurn: true,
-                    allowReviewApplyEdit: true);
+                    allowReviewApplyEdit: true,
+                    initialTrailingUserMessage: applyContext);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {

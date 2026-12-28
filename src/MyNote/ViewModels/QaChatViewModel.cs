@@ -83,9 +83,9 @@ public partial class QaChatViewModel : ChatPanelViewModelBase
         string query = ChatPromptBuilder.BuildRetrievalQuery(Session.Messages, userMsg);
         List<ReferenceSnapshot> refs = await RetrieveReferencesAsync(query, null, token);
 
-        string systemPrompt = ChatPromptBuilder.BuildSystemPrompt(isExpansion: false, refs);
-        List<ChatMessage> messages = ChatPromptBuilder.BuildChatMessages(Session, refs, systemPrompt);
-        await RunAssistantGenerationAsync(profile, messages, refs, token);
+        userMsg.ModelContextText = ChatPromptBuilder.FormatReferenceContextBlock(refs, isExpansion: false);
+        string systemPrompt = ChatPromptBuilder.BuildSystemPrompt(isExpansion: false);
+        await RunAssistantGenerationAsync(profile, systemPrompt, refs, token);
     }
 
     public override async Task RegenerateAsync(ChatMessageItemViewModel item)

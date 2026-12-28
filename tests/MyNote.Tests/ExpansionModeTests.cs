@@ -55,7 +55,9 @@ public sealed class ExpansionModeTests
         string review = ChatPromptBuilder.BuildSystemPrompt(true, Array.Empty<ReferenceSnapshot>(), ExpansionModes.Review, true, spec);
 
         Assert.Contains("【本轮扩写方向：自动判断】", auto);
-        Assert.Contains("【本轮 ExpansionSpec】", auto);
+        Assert.DoesNotContain("【本轮 ExpansionSpec】", auto);
+        Assert.Contains("【本轮 ExpansionSpec】", ChatPromptBuilder.BuildExpansionTurnContextBlock(spec, Array.Empty<ReferenceSnapshot>()));
+        Assert.Contains("面向初学者讲清分布式缓存失效", ChatPromptBuilder.BuildExpansionTurnContextBlock(spec, Array.Empty<ReferenceSnapshot>()));
         Assert.Contains(ChatPromptBuilder.ExpansionVoiceInstruction, auto);
         Assert.Contains("submit_review", review);
         Assert.Contains("不联网", review);
@@ -67,7 +69,8 @@ public sealed class ExpansionModeTests
         Assert.Contains(ChatPromptBuilder.ReviewRoleInstruction, review);
         Assert.Contains("不联网搜索", auto);
         Assert.Contains("版本号", auto);
-        Assert.Contains(ChatPromptBuilder.NoAboveThresholdReferenceText, auto);
+        Assert.DoesNotContain(ChatPromptBuilder.NoAboveThresholdReferenceText, auto);
+        Assert.Contains(ChatPromptBuilder.NoAboveThresholdReferenceText, ChatPromptBuilder.FormatReferenceContextBlock(Array.Empty<ReferenceSnapshot>(), true));
 
         string qa = ChatPromptBuilder.BuildSystemPrompt(false, Array.Empty<ReferenceSnapshot>(), ExpansionModes.Practice, null, spec);
         Assert.Equal(ChatPromptBuilder.BuildSystemPrompt(false, Array.Empty<ReferenceSnapshot>()), qa);

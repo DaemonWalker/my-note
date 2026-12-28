@@ -89,6 +89,7 @@ public sealed class ChatDatabaseStore : IDisposable
             await EnsureToolMessageSchemaAsync(cancellationToken).ConfigureAwait(false);
             await EnsureExpansionWorkflowColumnAsync(cancellationToken).ConfigureAwait(false);
             await EnsureReviewStateColumnAsync(cancellationToken).ConfigureAwait(false);
+            await EnsureRequestContextColumnsAsync(cancellationToken).ConfigureAwait(false);
 
             await using (var version = _connection.CreateCommand())
             {
@@ -127,7 +128,7 @@ public sealed class ChatDatabaseStore : IDisposable
                     SELECT reference_notes_enabled, initial_knowledge_text, initial_prompt,
                            source_note_relative_path, source_start_offset, source_end_offset, source_text_snapshot,
                            original_references_json, accumulated_references_json, expansion_mode, expansion_workflow_json,
-                           review_state_json
+                           review_state_json, request_headers_json
                     FROM chat_sessions WHERE id = @id;
                     """;
                 cmd.Parameters.AddWithValue("@id", sessionId);
@@ -149,6 +150,7 @@ public sealed class ChatDatabaseStore : IDisposable
                     session.ExpansionWorkflow.Normalize();
                     string reviewJson = reader.IsDBNull(11) ? string.Empty : reader.GetString(11);
                     session.ReviewState = DeserializeReviewState(reviewJson);
+                    session.RequestHeaders = DeserializeRequestHeaders(reader.IsDBNull(12) ? string.Empty : reader.GetString(12));
                 }
             }
 
@@ -158,7 +160,7 @@ public sealed class ChatDatabaseStore : IDisposable
                     SELECT id, role, content, quoted_text, has_source_selection,
                            source_note_relative_path, source_start_offset, source_end_offset, source_text_snapshot,
                            sequence, created_at, is_stopped, references_json, added_reference_ids_json,
-                           tool_calls_json, tool_call_id, tool_receipt_json
+                           tool_calls_json, tool_call_id, tool_receipt_json, model_context_text
                     FROM chat_messages WHERE session_id = @sid ORDER BY sequence ASC;
                     """;
                 msgCmd.Parameters.AddWithValue("@sid", sessionId);
@@ -186,7 +188,8 @@ public sealed class ChatDatabaseStore : IDisposable
                             ? new List<ToolCallInfo>()
                             : JsonSerializer.Deserialize<List<ToolCallInfo>>(reader.GetString(14), JsonOptions) ?? new List<ToolCallInfo>(),
                         ToolCallId = reader.IsDBNull(15) ? null : reader.GetString(15),
-                        ToolReceiptJson = reader.IsDBNull(16) ? null : reader.GetString(16)
+                        ToolReceiptJson = reader.IsDBNull(16) ? null : reader.GetString(16),
+                        ModelContextText = reader.IsDBNull(17) ? null : reader.GetString(17)
                     });
                 }
             }
@@ -219,11 +222,11 @@ public sealed class ChatDatabaseStore : IDisposable
                             id, updated_at, reference_notes_enabled, initial_knowledge_text, initial_prompt,
                             source_note_relative_path, source_start_offset, source_end_offset, source_text_snapshot,
                             original_references_json, accumulated_references_json, expansion_mode, expansion_workflow_json,
-                            review_state_json)
+                            review_state_json, request_headers_json)
                         VALUES(
                             @id, @updated, @refEnabled, @knowledge, @initialPrompt,
                             @srcRel, @srcStart, @srcEnd, @srcSnap,
-                            @origRefs, @accRefs, @expMode, @workflow, @reviewState)
+                            @origRefs, @accRefs, @expMode, @workflow, @reviewState, @reqHeaders)
                         ON CONFLICT(id) DO UPDATE SET
                             updated_at = excluded.updated_at,
                             reference_notes_enabled = excluded.reference_notes_enabled,
@@ -237,7 +240,8 @@ public sealed class ChatDatabaseStore : IDisposable
                             accumulated_references_json = excluded.accumulated_references_json,
                             expansion_mode = excluded.expansion_mode,
                             expansion_workflow_json = excluded.expansion_workflow_json,
-                            review_state_json = excluded.review_state_json;
+                            review_state_json = excluded.review_state_json,
+                            request_headers_json = excluded.request_headers_json;
                         """;
                     up.Parameters.AddWithValue("@id", snapshot.SessionId);
                     up.Parameters.AddWithValue("@updated", DateTimeOffset.UtcNow.ToString("O"));
@@ -256,6 +260,7 @@ public sealed class ChatDatabaseStore : IDisposable
                     snapshot.ReviewState ??= new AiReviewState();
                     snapshot.ReviewState.Normalize();
                     up.Parameters.AddWithValue("@reviewState", JsonSerializer.Serialize(snapshot.ReviewState, JsonOptions));
+                    up.Parameters.AddWithValue("@reqHeaders", JsonSerializer.Serialize(snapshot.RequestHeaders ?? new List<ChatRequestHeaderRecord>(), JsonOptions));
                     await up.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
 
@@ -276,12 +281,12 @@ public sealed class ChatDatabaseStore : IDisposable
                             id, session_id, role, content, quoted_text, has_source_selection,
                             source_note_relative_path, source_start_offset, source_end_offset, source_text_snapshot,
                             sequence, created_at, is_stopped, references_json, added_reference_ids_json,
-                            tool_calls_json, tool_call_id, tool_receipt_json)
+                            tool_calls_json, tool_call_id, tool_receipt_json, model_context_text)
                         VALUES(
                             @id, @sid, @role, @content, @quoted, @hasSrc,
                             @srcRel, @srcStart, @srcEnd, @srcSnap,
                             @seq, @created, @stopped, @refs, @addedIds,
-                            @toolCalls, @toolCallId, @receipt);
+                            @toolCalls, @toolCallId, @receipt, @modelContext);
                         """;
                     ins.Parameters.AddWithValue("@id", msg.Id);
                     ins.Parameters.AddWithValue("@sid", snapshot.SessionId);
@@ -303,6 +308,7 @@ public sealed class ChatDatabaseStore : IDisposable
                         : DBNull.Value);
                     ins.Parameters.AddWithValue("@toolCallId", (object?)msg.ToolCallId ?? DBNull.Value);
                     ins.Parameters.AddWithValue("@receipt", (object?)msg.ToolReceiptJson ?? DBNull.Value);
+                    ins.Parameters.AddWithValue("@modelContext", (object?)msg.ModelContextText ?? DBNull.Value);
                     await ins.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
 
@@ -476,6 +482,39 @@ public sealed class ChatDatabaseStore : IDisposable
         }
     }
 
+    private async Task EnsureRequestContextColumnsAsync(CancellationToken cancellationToken)
+    {
+        if (!await HasColumnAsync("chat_sessions", "request_headers_json", cancellationToken).ConfigureAwait(false))
+        {
+            await using var alterSession = _connection!.CreateCommand();
+            alterSession.CommandText = "ALTER TABLE chat_sessions ADD COLUMN request_headers_json TEXT NOT NULL DEFAULT '';";
+            await alterSession.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!await HasColumnAsync("chat_messages", "model_context_text", cancellationToken).ConfigureAwait(false))
+        {
+            await using var alterMessage = _connection!.CreateCommand();
+            alterMessage.CommandText = "ALTER TABLE chat_messages ADD COLUMN model_context_text TEXT NULL;";
+            await alterMessage.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> HasColumnAsync(string table, string column, CancellationToken cancellationToken)
+    {
+        await using var check = _connection!.CreateCommand();
+        check.CommandText = $"PRAGMA table_info({table});";
+        await using var reader = await check.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private async Task EnsureToolMessageSchemaAsync(CancellationToken cancellationToken)
     {
         bool hasToolCallsColumn = false;
@@ -528,6 +567,7 @@ public sealed class ChatDatabaseStore : IDisposable
                             tool_calls_json TEXT NULL,
                             tool_call_id TEXT NULL,
                             tool_receipt_json TEXT NULL,
+                            model_context_text TEXT NULL,
                             UNIQUE(session_id, sequence)
                         );
                         INSERT INTO chat_messages_v3_new(
@@ -570,6 +610,19 @@ public sealed class ChatDatabaseStore : IDisposable
             {
                 _logger?.Log(AppLogLevel.Warn, $"chat.db foreign_key_check 发现 {violations} 条既有外键告警。");
             }
+        }
+    }
+
+    private static List<ChatRequestHeaderRecord> DeserializeRequestHeaders(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new List<ChatRequestHeaderRecord>();
+        try
+        {
+            return JsonSerializer.Deserialize<List<ChatRequestHeaderRecord>>(json, JsonOptions) ?? new List<ChatRequestHeaderRecord>();
+        }
+        catch (JsonException)
+        {
+            return new List<ChatRequestHeaderRecord>();
         }
     }
 
@@ -655,7 +708,8 @@ public sealed class ChatDatabaseStore : IDisposable
             accumulated_references_json TEXT NOT NULL DEFAULT '[]',
             expansion_mode TEXT NOT NULL DEFAULT 'auto',
             expansion_workflow_json TEXT NOT NULL DEFAULT '',
-            review_state_json TEXT NOT NULL DEFAULT ''
+            review_state_json TEXT NOT NULL DEFAULT '',
+            request_headers_json TEXT NOT NULL DEFAULT ''
         );
 
         CREATE TABLE IF NOT EXISTS chat_messages (
@@ -677,6 +731,7 @@ public sealed class ChatDatabaseStore : IDisposable
             tool_calls_json TEXT NULL,
             tool_call_id TEXT NULL,
             tool_receipt_json TEXT NULL,
+            model_context_text TEXT NULL,
             UNIQUE(session_id, sequence)
         );
 

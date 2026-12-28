@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MyNote.Infrastructure;
 using MyNote.Models;
 using MyNote.Services;
 using Xunit;
@@ -918,5 +919,140 @@ public sealed class ChatClientLoopbackTests
         Assert.False(result.IsCompleted);
         Assert.Equal(string.Empty, result.Content);
         Assert.True(sw.Elapsed.TotalSeconds < 2);
+    }
+
+    [Fact]
+    public async Task TokenStats_NonStreaming_DeepSeekAndNestedFields_ParsedAndLogged()
+    {
+        await using var server = new LoopbackChatServer();
+        var bodies = new Queue<string>(new[]
+        {
+            "{\"choices\":[{\"message\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":2000,\"completion_tokens\":100,\"prompt_cache_hit_tokens\":1600,\"prompt_cache_miss_tokens\":400,\"completion_tokens_details\":{\"reasoning_tokens\":40}}}",
+            "{\"choices\":[{\"message\":{\"content\":\"ok2\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":1000,\"completion_tokens\":2000,\"prompt_tokens_details\":{\"cached_tokens\":750},\"completion_tokens_details\":{\"reasoning_tokens\":1800}}}"
+        });
+        server.Handler = _ => RawHttpResponse.Json(bodies.Dequeue());
+        var logger = new CollectingLogger();
+        using var client = new ChatClient(logger);
+        ModelProfile profile = BaseProfile(server);
+        var messages = new[] { new ChatMessage("system", "12345"), new ChatMessage("user", "123") };
+
+        ChatResult r1 = await client.SendAsync(profile, messages);
+        Assert.Equal(1600, r1.CacheHitTokens);
+        Assert.Equal(400, r1.CacheMissTokens);
+        Assert.Equal(40, r1.ReasoningTokens);
+
+        ChatResult r2 = await client.SendAsync(profile, messages);
+        Assert.Equal(750, r2.CacheHitTokens);
+        Assert.Null(r2.CacheMissTokens);
+        Assert.Equal(1800, r2.ReasoningTokens);
+
+        Assert.Equal(2, logger.Messages.Count(m => m.Contains("LLM Token 统计：")));
+        string line1 = logger.Messages.First(m => m.Contains("LLM Token 统计："));
+        Assert.Contains("prompt_tokens=2000", line1);
+        Assert.Contains("completion_tokens=100", line1);
+        Assert.Contains("reasoning_tokens=40", line1);
+        Assert.Contains("cache_hit_tokens=1600", line1);
+        Assert.Contains("cache_miss_tokens=400", line1);
+        Assert.Contains("cache_hit_rate=80.0%", line1);
+        Assert.Contains("out_in_ratio=0.05", line1);
+        Assert.Contains("sys_chars=5", line1);
+        Assert.Contains("user_chars=3", line1);
+        Assert.Matches("sys_tools_hash=[0-9a-f]{12}", line1);
+
+        string line2 = logger.Messages.Last(m => m.Contains("LLM Token 统计："));
+        Assert.Contains("cache_hit_tokens=750", line2);
+        Assert.Contains("cache_hit_rate=75.0%", line2);
+        Assert.Contains("out_in_ratio=2", line2);
+        Assert.Contains("reasoning_tokens=1800", line2);
+    }
+
+    [Fact]
+    public async Task TokenStats_Streaming_UsageChunkFields_ParsedAndLogged_AndCancelLogged()
+    {
+        await using var server = new LoopbackChatServer();
+        int call = 0;
+        server.Handler = _ =>
+        {
+            call++;
+            if (call == 1)
+            {
+                return RawHttpResponse.Sse(
+                    "data: " + SseChunk("你好") + "\n\n" +
+                    "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":1200,\"completion_tokens\":30,\"prompt_cache_hit_tokens\":900,\"prompt_cache_miss_tokens\":300}}\n\n" +
+                    "data: [DONE]\n\n");
+            }
+
+            return new RawHttpResponse
+            {
+                Headers = new List<KeyValuePair<string, string>> { new("Content-Type", "text/event-stream") },
+                WriteBodyAsync = async (stream, ct) =>
+                {
+                    await stream.WriteAsync(Encoding.UTF8.GetBytes("data: " + SseChunk("部分") + "\n\n"), ct);
+                    await Task.Delay(8000, ct);
+                }
+            };
+        };
+
+        var logger = new CollectingLogger();
+        using var client = new ChatClient(logger);
+        ModelProfile profile = BaseProfile(server);
+        profile.StreamEnabled = true;
+
+        ChatResult r = await client.SendAsync(profile, new[] { new ChatMessage("user", "hi") });
+        Assert.Equal("你好", r.Content);
+        Assert.Equal(900, r.CacheHitTokens);
+        Assert.Equal(300, r.CacheMissTokens);
+        string completedLine = Assert.Single(logger.Messages, m => m.Contains("LLM Token 统计："));
+        Assert.Contains("stream=true state=completed", completedLine);
+        Assert.Contains("cache_hit_rate=75.0%", completedLine);
+
+        using var cts = new CancellationTokenSource(300);
+        ChatResult cancelled = await client.SendAsync(profile, new[] { new ChatMessage("user", "hi2") }, null, cts.Token);
+        Assert.Equal(ChatCompletionState.UserCancelled, cancelled.CompletionState);
+        Assert.Contains(logger.Messages, m => m.Contains("LLM Token 统计：") && m.Contains("state=cancelled") && m.Contains("content_chars=2"));
+    }
+
+    [Fact]
+    public void StreamOptions_OnlyOfficialCloudStreamingByDefault_ExtraJsonOverrides()
+    {
+        ModelProfile official = new() { BaseUrl = "https://api.deepseek.com/v1", ModelName = "m", StreamEnabled = true };
+        var msgs = new[] { new ChatMessage("user", "hi") };
+        string json = ChatClient.BuildRequestJson(official, msgs, null, out _, out _, null);
+        Assert.True(JsonNode.Parse(json)!["stream_options"]!["include_usage"]!.GetValue<bool>());
+
+        official.BaseUrl = "https://api.moonshot.cn/v1";
+        json = ChatClient.BuildRequestJson(official, msgs, null, out _, out _, null);
+        Assert.True(JsonNode.Parse(json)!["stream_options"]!["include_usage"]!.GetValue<bool>());
+
+        official.ExtraJson = "{\"stream_options\":{\"include_usage\":false}}";
+        json = ChatClient.BuildRequestJson(official, msgs, null, out _, out _, null);
+        Assert.False(JsonNode.Parse(json)!["stream_options"]!["include_usage"]!.GetValue<bool>());
+
+        official.ExtraJson = "{\"stream\":false}";
+        json = ChatClient.BuildRequestJson(official, msgs, null, out _, out bool finalStream, null);
+        Assert.False(finalStream);
+        Assert.False(JsonNode.Parse(json)!.AsObject().ContainsKey("stream_options"));
+
+        var custom = new ModelProfile { BaseUrl = "https://api.deepseek.com.proxy.local/v1", ModelName = "m", StreamEnabled = true };
+        json = ChatClient.BuildRequestJson(custom, msgs, null, out _, out _, null);
+        Assert.False(JsonNode.Parse(json)!.AsObject().ContainsKey("stream_options"));
+
+        var localhost = new ModelProfile { BaseUrl = "http://127.0.0.1:11434/v1", ProviderType = ProfileProviderTypes.DeepSeek, ModelName = "m", StreamEnabled = true };
+        json = ChatClient.BuildRequestJson(localhost, msgs, null, out _, out _, null);
+        Assert.False(JsonNode.Parse(json)!.AsObject().ContainsKey("stream_options"));
+    }
+
+    private sealed class CollectingLogger : IAppLogger
+    {
+        public string? LogDirectory => null;
+        public List<string> Messages { get; } = new();
+
+        public void Log(AppLogLevel level, string message, Exception? exception = null)
+        {
+            lock (Messages)
+            {
+                Messages.Add(message);
+            }
+        }
     }
 }

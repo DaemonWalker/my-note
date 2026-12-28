@@ -93,19 +93,12 @@ public partial class ExpansionChatViewModel
         item.NotifyReceiptsChanged();
     }
 
-    private string BuildExpansionSystemPrompt(IReadOnlyList<ReferenceSnapshot> effectiveReferences, string? workflowGuidance = null)
-    {
-        IReadOnlyList<ReferenceSnapshot> refs = Session.ExpansionSpec?.Assumptions.Any(a => a.Contains("也不注入本地参考", StringComparison.Ordinal)) == true
-            ? Array.Empty<ReferenceSnapshot>()
-            : effectiveReferences;
-        return ChatPromptBuilder.BuildSystemPrompt(
+    private string BuildExpansionSystemPrompt(IReadOnlyList<ReferenceSnapshot>? effectiveReferences = null, string? workflowGuidance = null)
+        => ChatPromptBuilder.BuildSystemPrompt(
             isExpansion: true,
-            refs,
+            Array.Empty<ReferenceSnapshot>(),
             Session.ExpansionMode,
-            Session.HasSourceSelection,
-            Session.ExpansionSpec,
-            workflowGuidance);
-    }
+            Session.HasSourceSelection);
 
     private sealed record AgentLoopRunResult(
         string FinalText,
@@ -123,7 +116,8 @@ public partial class ExpansionChatViewModel
         IReadOnlyList<ChatToolDefinition>? toolsOverride = null,
         Func<ToolCallInfo, string, Task<ReviewSubmitHandleResult>>? reviewToolHandler = null,
         bool reviewSessionTurn = false,
-        bool allowReviewApplyEdit = false)
+        bool allowReviewApplyEdit = false,
+        string? initialTrailingUserMessage = null)
     {
         if (ChatClient == null)
         {
@@ -145,6 +139,7 @@ public partial class ExpansionChatViewModel
         int consecutiveFailures = 0;
         long outputTokens = 0;
         string? lastFailedSignature = null;
+        bool firstRequest = true;
 
         while (true)
         {
@@ -195,9 +190,15 @@ public partial class ExpansionChatViewModel
             ChatResult result;
             try
             {
-                List<ChatMessage> requestMessages = ToolCallHistorySanitizer.Sanitize(
-                    ChatPromptBuilder.BuildChatMessages(Session, refsForBubble, systemPrompt));
-                result = await ChatClient.SendAsync(profile, requestMessages, onDelta, token, tools).ConfigureAwait(false);
+                string? trailing = firstRequest ? initialTrailingUserMessage : null;
+                firstRequest = false;
+                result = await SendRecordedChatAsync(
+                    profile,
+                    systemPrompt,
+                    tools,
+                    onDelta,
+                    token,
+                    trailingUserMessage: trailing).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {

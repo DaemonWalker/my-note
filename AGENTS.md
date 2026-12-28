@@ -64,7 +64,7 @@ py tools/smoke_m6_publish.py
 
 - 预制仅 DeepSeek 与 Kimi + 不限量自定义档案（一档案一模型），全局单一激活档案问答/扩写共用；URL 只去尾 `/` 补 `/chat/completions`，**不自动补 `/v1`**；快捷按钮只填含 `/v1` 的 BaseUrl，不加 `/models` 拉取按钮。
 - 用 `HttpClient` + `System.Text.Json` + 手写 SSE，**不引 OpenAI SDK**；`Timeout.InfiniteTimeSpan`，空闲超时由底层 `Stream.ReadAsync` 读到任意字节（含心跳）重置。
-- `ExtraJson` 顶层浅覆盖最后生效，按最终 `stream` 解析（含测试连接）；默认不发 `stream_options`；自定义 Header 用 `TryAddWithoutValidation` 并区分内容头；`ApiKey` 非空才默认发 `Authorization: Bearer`。非 2xx 展示状态码与服务端原始 message。支持 `tool_calls` 拼装（`finish_reason="stop"` 但有非空 tool_calls 仍按工具处理）；测试连接最小请求不带 tools；问答不注入扩写工具。
+- `ExtraJson` 顶层浅覆盖最后生效，按最终 `stream` 解析（含测试连接）；`stream_options` 仅对官方域名（`api.deepseek.com`/`api.moonshot.cn`/`api.moonshot.ai`）且最终 `stream=true` 且未在 `ExtraJson` 指定时默认补 `include_usage=true`（其余默认不发防本地端点 400）；每次 HTTP 调用的 token/缓存命中/思考 token/角色字符数/前缀哈希写入日志 `LLM Token 统计：` 行（仅日志，不上 UI）；自定义 Header 用 `TryAddWithoutValidation` 并区分内容头；`ApiKey` 非空才默认发 `Authorization: Bearer`。非 2xx 展示状态码与服务端原始 message。支持 `tool_calls` 拼装（`finish_reason="stop"` 但有非空 tool_calls 仍按工具处理）；测试连接最小请求不带 tools；问答不注入扩写工具。
 
 ### 问答与扩写 Agent（完整细则见 [ENGINEERING.md §5](docs/ENGINEERING.md) 与 [REQUIREMENTS.md §2.7～2.8.1](docs/REQUIREMENTS.md)）
 
@@ -74,6 +74,7 @@ py tools/smoke_m6_publish.py
 - 模式下拉只含「AI 扩写」（`auto`，默认）与「AI 审计」（`review`），左侧栏标题为「AI 辅助」。旧 `concept/example/argument/practice` 与历史别名经 `ExpansionModes.Normalize` 归一为 `auto`；`ExpansionSpec` 澄清、三执行模式路由、SimplifiedFull/Full 流程与 `ExpansionVoiceInstruction` 只作用于扩写，跨重启按 `ExecutionMode + ActiveStage` 续跑。
 - **AI 审计**：使用独立精简 prompt（不注入 `ExpansionSpec`、正文口吻、扩写结构或扩写路由）与原生 `submit_review`（只在该轮提交一次工具并暂停；首轮全量 `issues`、后续只提交本轮 `negotiating` ID 的新版本，不依赖 `response_format/json_schema`；纯文本原样显示不重发）。状态快照存 `chat_sessions.review_state_json`（保持 schema v4）：稳定 root id 追加版本、保留用户回复与决策历史，`pending/negotiating -> accepted/rejected`；已决定项对模型锁定，仅用户可在详情页改判或自定义回复重开。无「上一步」「撤销决策」或 undo 工具。汇总页分「将应用/不应用」，详情页未发送草稿持久化；停止只取消 HTTP，结束审计把未决项标 `skipped` 且不自动回写。只有显式点击「应用 N 项修改」后才把最新 `accepted` 交给 `apply_edit`（N 为意见数），读最新缓冲区并复用锚点/Undo 组/回执与精确撤销，绝不自动保存 `.md`。编辑器右键「AI 扩写」「AI 审计」在选区（无选区取含未保存改动的全文）自动归档旧会话、切到 AI 辅助建对应模式新会话并立即发送；空文档或正在生成时提示且不破坏当前会话。生成中、扩写未答卡或已有历史时禁止直接切换模式，审计工具阶段除显式回写外本地拒绝 `apply_edit`。
 - **参考范围**：扩写参考**仅限当前源笔记其他段落**（`IncludedRelativePaths` 前置过滤 + `GetEffectiveExpansionReferences()` 二次过滤 + 源选区排除），纯输入不检索；QA 仍全库检索。历史**不截断、不做摘要压缩**（超限明确报错），工具循环与内部阶段报文均携带完整配对历史（格式见 `ENGINEERING.md` §5）。
+- **上下文拼装、前缀缓存与请求可重建**：system prompt 只放会话内恒定内容（角色、方向、口吻、结构、工具与来源规则），**禁止**写入每轮检索参考、可变 `ExpansionSpec` 快照、审计状态/协商目标、工作流阶段指令或候选正文；这些易变内容冻结到当轮 user 消息的 `ModelContextText`（`chat_messages.model_context_text`，UI 仍只显示 `Content`），无新用户气泡的协商/回写轮或内部阶段则作为**新的尾部 user 消息**追加（绝不改写最后一条历史 user 消息），审计自由追问仍带 `GetReviewTools()` 保持工具 schema 恒定（仅显式回写 `apply_edit` 阶段切换工具集并记 `change`）。所有对话/工具循环/内部阶段请求统一走 `SendRecordedChatAsync`：纯函数 `BuildRequestMessages` 构建 → 追加全量 `ChatRequestHeaderRecord`（存 `chat_sessions.request_headers_json`）→ **`await PersistSessionAsync()` 先落库** → 才调 HTTP；事后可用 `RebuildRecordedRequest` + `MessagesSha256` 对未截断覆盖的历史逐字节重放。`chat.db` 保持 `PRAGMA user_version=4`（沿用幂等补列）。
 
 ### UI 与 Markdown 预览（[ENGINEERING.md §3、§5、§8](docs/ENGINEERING.md)）
 

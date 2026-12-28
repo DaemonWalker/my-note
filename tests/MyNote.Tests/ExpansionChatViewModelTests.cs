@@ -126,7 +126,7 @@ public sealed class ExpansionChatViewModelTests
             Assert.False(vm1.HasDraftQuoteCard); // 首轮发送后输入区引用卡清空隐藏
 
             var sent = ctx1.Chat.Requests[0].Messages;
-            Assert.Equal("【原文】\n" + quoted + "\n\n【扩写要求】\n" + ChatPromptBuilder.DefaultExpansionInstruction, sent[1].Content);
+            Assert.StartsWith("【原文】\n" + quoted + "\n\n【扩写要求】\n" + ChatPromptBuilder.DefaultExpansionInstruction, sent[1].Content);
         }
 
         // 分支 2：有卡有 Prompt
@@ -275,22 +275,23 @@ public sealed class ExpansionChatViewModelTests
         Assert.Equal(3, secondUser.AddedReferenceIds.Count);
         Assert.Single(vm.CurrentSessionData.AccumulatedReferences, r => r.Text == "首轮参考A1");
 
-        // 关闭开关当轮不检索，已存参考仍注入 system
+        // 关闭开关当轮不检索，已存参考仍随当轮上下文注入
         vm.ReferenceNotesEnabled = false;
         int beforeSearchCount = ctx.Search.CallCount;
         vm.InputPrompt = "关开关追问";
         await vm.SendAsync();
         Assert.Equal(beforeSearchCount, ctx.Search.CallCount);
         Assert.Equal(5, vm.CurrentSessionData.AccumulatedReferences.Count);
-        Assert.Contains("首轮参考A1", ctx.Chat.Requests[^1].Messages[0].Content);
-        Assert.Contains("新增参考C1", ctx.Chat.Requests[^1].Messages[0].Content);
+        string offTurnUser = ctx.Chat.Requests[^1].Messages.Last(m => m.Role == "user").Content;
+        Assert.Contains("首轮参考A1", offTurnUser);
+        Assert.Contains("新增参考C1", offTurnUser);
 
         // 重新开启继续追加
         vm.ReferenceNotesEnabled = true;
         vm.InputPrompt = "重开开关追问";
         await vm.SendAsync();
         Assert.Equal(6, vm.CurrentSessionData.AccumulatedReferences.Count);
-        Assert.Contains("重开后新增H1", ctx.Chat.Requests[^1].Messages[0].Content);
+        Assert.Contains("重开后新增H1", ctx.Chat.Requests[^1].Messages.Last(m => m.Role == "user").Content);
 
         // 持久化开关状态重启恢复
         vm.ReferenceNotesEnabled = false;

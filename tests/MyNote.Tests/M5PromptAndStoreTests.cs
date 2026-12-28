@@ -90,23 +90,27 @@ public sealed class M5PromptAndStoreTests
         };
 
         string sys = ChatPromptBuilder.BuildSystemPrompt(false, new List<ReferenceSnapshot> { currentRef });
+        Assert.Equal(ChatPromptBuilder.BuildSystemPrompt(false), sys);
+        Assert.DoesNotContain("本轮参考正文原文", sys);
+        session.Messages[2].ModelContextText = ChatPromptBuilder.FormatReferenceContextBlock(new List<ReferenceSnapshot> { currentRef }, isExpansion: false);
         List<ChatMessage> messages = ChatPromptBuilder.BuildChatMessages(session, new List<ReferenceSnapshot> { currentRef }, sys);
 
         Assert.Equal(4, messages.Count);
         Assert.Equal("system", messages[0].Role);
-        Assert.Contains("本轮参考正文原文", messages[0].Content);
-        Assert.Contains("笔记.md", messages[0].Content);
-        Assert.Contains("章节A", messages[0].Content);
+        Assert.DoesNotContain("本轮参考正文原文", messages[0].Content);
+        Assert.Contains("本轮参考正文原文", messages[3].Content);
+        Assert.Contains("笔记.md", messages[3].Content);
+        Assert.Contains("章节A", messages[3].Content);
         Assert.DoesNotContain("为这个句子生成表示以用于检索相关文章", messages[0].Content);
         Assert.Equal("第一轮问题", messages[1].Content);
         Assert.Equal("user", messages[1].Role);
         Assert.Equal("**加粗原文** 与 `code`", messages[2].Content);
         Assert.Equal("assistant", messages[2].Role);
         Assert.DoesNotContain("已停止", messages[2].Content);
-        Assert.Equal("当前问题", messages[3].Content);
+        Assert.StartsWith("当前问题", messages[3].Content);
 
-        string emptySys = ChatPromptBuilder.BuildSystemPrompt(false, Array.Empty<ReferenceSnapshot>());
-        Assert.Contains("本轮未检索到达到阈值的本地参考", emptySys);
+        string emptyContext = ChatPromptBuilder.FormatReferenceContextBlock(Array.Empty<ReferenceSnapshot>(), isExpansion: false);
+        Assert.Contains("本轮未检索到达到阈值的本地参考", emptyContext);
     }
 
     [Fact]

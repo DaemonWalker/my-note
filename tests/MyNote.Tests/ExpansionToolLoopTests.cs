@@ -210,7 +210,8 @@ public sealed class ExpansionToolLoopTests
 
         Assert.Equal(2, server.Requests.Count);
         RawHttpRequest second = server.Requests[1];
-        Assert.Equal(new[] { "system", "user", "assistant", "tool", "tool" }, ReqRoles(second));
+        Assert.Equal(new[] { "system", "user", "assistant", "tool", "tool" }, ReqRoles(second).Take(5).ToArray());
+        Assert.Equal("user", ReqRoles(second).Last());
         JsonArray msgs = ReqMessages(second);
         Assert.Equal(2, msgs[2]!["tool_calls"]!.AsArray().Count);
         Assert.Equal("call_q1", msgs[3]!["tool_call_id"]!.GetValue<string>());
@@ -259,7 +260,7 @@ public sealed class ExpansionToolLoopTests
         JsonArray msgs = ReqMessages(second);
         Assert.Equal("call_skip", msgs[3]!["tool_call_id"]!.GetValue<string>());
         Assert.Contains("user_replied_directly", ToolContentAt(msgs, 3));
-        Assert.Equal("不用问，按原方向写", ToolContentAt(msgs, 4));
+        Assert.StartsWith("不用问，按原方向写", msgs[4]!["content"]!.GetValue<string>());
         Assert.True(ctx.Search.CallCount > searchCallsBeforeSkip);
         Assert.Null(vm.PendingAskUserCard);
         AssertSessionHistoryStrictlyPaired(vm.CurrentSessionData);
@@ -293,7 +294,7 @@ public sealed class ExpansionToolLoopTests
         await vm2.SubmitAskUserCardAsync(card);
         Assert.Equal(2, server.Requests.Count);
         Assert.Equal(new[] { "system", "user", "assistant", "tool" }, ReqRoles(server.Requests[1]).Take(4).ToArray());
-        Assert.Contains("\"selectedIds\":[\"b\"]", ReqMessages(server.Requests[1]).Last()!["content"]!.GetValue<string>());
+        Assert.Contains("\"selectedIds\":[\"b\"]", ReqMessages(server.Requests[1]).Last(m => m!["role"]!.GetValue<string>() == "tool")!["content"]!.GetValue<string>());
         Assert.Equal("恢复作答后续轮成功。", vm2.Messages.Last().Content);
     }
 

@@ -64,6 +64,9 @@ public sealed class ChatResult
     public bool IsStream { get; init; }
     public int? PromptTokens { get; init; }
     public int? CompletionTokens { get; init; }
+    public int? CacheHitTokens { get; init; }
+    public int? CacheMissTokens { get; init; }
+    public int? ReasoningTokens { get; init; }
     public string? FinishReason { get; init; }
     public List<ToolCallInfo> ToolCalls { get; init; } = new();
 }

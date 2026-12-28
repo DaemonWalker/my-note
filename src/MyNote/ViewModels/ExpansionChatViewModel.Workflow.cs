@@ -266,7 +266,7 @@ public partial class ExpansionChatViewModel
             return;
         }
 
-        await ExecuteRoutedByModeAsync(profile, material, token);
+        await ExecuteRoutedByModeAsync(profile, material, token, userMessage);
     }
 
     private static bool IsContinuePlanInstruction(string text)
@@ -287,7 +287,7 @@ public partial class ExpansionChatViewModel
         });
     }
 
-    private async Task ExecuteRoutedByModeAsync(ModelProfile profile, string sourceMaterial, CancellationToken token)
+    private async Task ExecuteRoutedByModeAsync(ModelProfile profile, string sourceMaterial, CancellationToken token, ChatMessageData? anchorUserMessage = null)
     {
         List<ReferenceSnapshot> effective = GetEffectiveExpansionReferences();
         if (Session.ExpansionWorkflow.ExecutionMode == ExpansionExecutionModes.Full)
@@ -301,18 +301,31 @@ public partial class ExpansionChatViewModel
             return;
         }
 
-        await RunLightweightLoopAndReviewAsync(profile, sourceMaterial, effective, token);
+        await RunLightweightLoopAndReviewAsync(profile, sourceMaterial, effective, token, anchorUserMessage);
     }
 
     private async Task RunLightweightLoopAndReviewAsync(
         ModelProfile profile,
         string sourceMaterial,
         List<ReferenceSnapshot> effective,
-        CancellationToken token)
+        CancellationToken token,
+        ChatMessageData? anchorUserMessage = null)
     {
         const string guidance = "当前路由为轻量模式：由你这一个 Agent 在内部完成分析、必要参考使用、提纲、写作与自检，不创建 DAG 或 Plan，不输出冗长过程报告；能推断的假设已写入 ExpansionSpec，直接给出符合目的与知识完整性的正文。";
-        string systemPrompt = BuildExpansionSystemPrompt(effective, guidance);
-        AgentLoopRunResult result = await RunAgentLoopAsync(profile, systemPrompt, effective, token, updateWorkflowDraft: true);
+        string contextBlock = ChatPromptBuilder.BuildExpansionTurnContextBlock(Session.ExpansionSpec, effective, guidance);
+        if (anchorUserMessage != null)
+        {
+            anchorUserMessage.ModelContextText = contextBlock;
+        }
+
+        string systemPrompt = BuildExpansionSystemPrompt();
+        AgentLoopRunResult result = await RunAgentLoopAsync(
+            profile,
+            systemPrompt,
+            effective,
+            token,
+            updateWorkflowDraft: true,
+            initialTrailingUserMessage: anchorUserMessage == null ? contextBlock : null);
         if (result.PausedForAskUser || result.Aborted || result.BudgetStopped || string.IsNullOrWhiteSpace(result.FinalText)) return;
 
         if (Session.ExpansionSpec != null
@@ -475,31 +488,18 @@ public partial class ExpansionChatViewModel
             return new WorkflowPhaseResult(null, "聊天客户端未配置", false, true);
         }
 
-        string systemPrompt = ChatPromptBuilder.BuildSystemPrompt(
-            isExpansion: true,
-            effectiveReferences: refs,
-            expansionMode: Session.ExpansionMode,
-            expansionHasSourceSelection: Session.HasSourceSelection,
-            spec: Session.ExpansionSpec,
-            workflowGuidance: phaseGuidance + "\n本阶段只完成指定内部阶段任务：不要调用 apply_edit，不要写回文档；只有遇到会实质改变结果的未决歧义才可调用 ask_user。");
-
-        List<ChatMessage> messages = ToolCallHistorySanitizer.Sanitize(
-            ChatPromptBuilder.BuildChatMessages(Session, refs, systemPrompt));
-        if (messages.Count > 0 && messages[^1].Role == ChatRoles.User)
-        {
-            ChatMessage last = messages[^1];
-            messages[^1] = new ChatMessage(ChatRoles.User, last.Content + "\n\n" + phaseUserPrompt);
-        }
-        else
-        {
-            messages.Add(new ChatMessage(ChatRoles.User, phaseUserPrompt));
-        }
+        string systemPrompt = BuildExpansionSystemPrompt();
+        string phaseContext = ChatPromptBuilder.BuildExpansionTurnContextBlock(
+            Session.ExpansionSpec,
+            refs,
+            phaseGuidance + "\n本阶段只完成指定内部阶段任务：不要调用 apply_edit，不要写回文档；只有遇到会实质改变结果的未决歧义才可调用 ask_user。")
+            + "\n\n" + phaseUserPrompt;
 
         IReadOnlyList<ChatToolDefinition> phaseTools = ExpansionToolSchemas.GetTools(false);
         ChatResult result;
         try
         {
-            result = await ChatClient.SendAsync(profile, messages, null, token, phaseTools).ConfigureAwait(false);
+            result = await SendRecordedChatAsync(profile, systemPrompt, phaseTools, null, token, trailingUserMessage: phaseContext).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -1108,9 +1108,15 @@ public partial class ExpansionChatViewModel
         string guidance = "完整工作流的分析、本地研究、Outline、写作与审查已完成。以下是当前最佳候选正文。若用户意图是把扩写写入/更新源笔记，请调用 apply_edit 将候选正文按语义边界写入源笔记（保持实质内容，可用 insert_after/insert_before 或 replace_span 等），随后简短汇报；若用户只要求讨论或预览正文，则原样输出候选正文，不要调用 apply_edit。\n"
             + ChatPromptBuilder.ExpansionVoiceInstruction + "\n"
             + "【最终写回口吻硬约束】apply_edit 的 content 必须原样使用下方候选正文的笔记口吻与内容，严禁在写回正文中加入“原笔记认为”“原文指出”“作者提到”“本文将扩写”“改写后”“参考某笔记”等元叙述、改写报告或审查说明；未解决问题如需说明只能在 apply_edit 之后的普通回复里简述，绝不写进笔记正文。\n\n【通过审查的候选正文】\n" + best;
-        string systemPrompt = BuildExpansionSystemPrompt(effectiveRefs, guidance);
+        string systemPrompt = BuildExpansionSystemPrompt();
         int receiptsBefore = Session.Messages.Count(m => m.ToolReceiptJson != null);
-        AgentLoopRunResult finalRun = await RunAgentLoopAsync(profile, systemPrompt, effectiveRefs, token, updateWorkflowDraft: false);
+        AgentLoopRunResult finalRun = await RunAgentLoopAsync(
+            profile,
+            systemPrompt,
+            effectiveRefs,
+            token,
+            updateWorkflowDraft: false,
+            initialTrailingUserMessage: guidance);
         if (token.IsCancellationRequested || finalRun.PausedForAskUser) return;
         int receiptsAfter = Session.Messages.Count(m => m.ToolReceiptJson != null);
         if (receiptsAfter == receiptsBefore && (string.IsNullOrWhiteSpace(finalRun.FinalText) || (finalRun.FinalText.Length < 24 && best.Length > finalRun.FinalText.Length * 4)))

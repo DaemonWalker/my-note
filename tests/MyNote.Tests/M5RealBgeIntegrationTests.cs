@@ -58,10 +58,13 @@ public sealed class M5RealBgeIntegrationTests : IClassFixture<BgeEmbeddingFixtur
         var realSearch = new SemanticSearchService(coordinator, embedder, paths, settingsStore);
         await using var server = new LoopbackChatServer();
         string? capturedSystem = null;
+        string? capturedLastUser = null;
         server.Handler = req =>
         {
             var rootObj = System.Text.Json.Nodes.JsonNode.Parse(req.BodyText)!.AsObject();
-            capturedSystem = rootObj["messages"]![0]!["content"]!.GetValue<string>();
+            var arr = rootObj["messages"]!.AsArray();
+            capturedSystem = arr[0]!["content"]!.GetValue<string>();
+            capturedLastUser = arr.Last()!["content"]!.GetValue<string>();
             string content = JsonSerializer.Serialize(new { choices = new[] { new { delta = new { content = "AI扩写正文" } } } });
             return RawHttpResponse.Sse($"data: {content}\n\ndata: [DONE]\n\n");
         };
@@ -99,7 +102,9 @@ public sealed class M5RealBgeIntegrationTests : IClassFixture<BgeEmbeddingFixtur
         }
 
         Assert.NotNull(capturedSystem);
-        Assert.Contains("【本轮本地参考上下文】", capturedSystem);
+        Assert.NotNull(capturedLastUser);
+        Assert.Contains("【本轮本地参考上下文】", capturedLastUser);
+        Assert.DoesNotContain("【本轮本地参考上下文】", capturedSystem);
         Assert.Single(server.Requests);
     }
 

@@ -70,16 +70,18 @@ public sealed class M5LoopbackIntegrationTests
         var m1 = b1["messages"]!.AsArray();
         Assert.Equal(2, m1.Count);
         Assert.Equal("system", m1[0]!["role"]!.GetValue<string>());
-        Assert.Contains("第一轮检索到的笔记正文", m1[0]!["content"]!.GetValue<string>());
+        Assert.DoesNotContain("第一轮检索到的笔记正文", m1[0]!["content"]!.GetValue<string>());
+        Assert.Contains("第一轮检索到的笔记正文", m1[1]!["content"]!.GetValue<string>());
 
         JsonObject b2 = bodies[1];
         Assert.Equal("model-B", b2["model"]!.GetValue<string>());
         Assert.Equal(0.8, b2["temperature"]!.GetValue<double>());
         var m2 = b2["messages"]!.AsArray();
         Assert.Equal(4, m2.Count); // system + u1 + a1 + u2
-        Assert.Equal("第一问", m2[1]!["content"]!.GetValue<string>());
+        Assert.StartsWith("第一问", m2[1]!["content"]!.GetValue<string>());
         Assert.Equal("来自model-A的第1段**原文**", m2[2]!["content"]!.GetValue<string>());
-        Assert.Equal("第二问", m2[3]!["content"]!.GetValue<string>());
+        Assert.StartsWith("第二问", m2[3]!["content"]!.GetValue<string>());
+        Assert.Equal(m1[0]!["content"]!.GetValue<string>(), m2[0]!["content"]!.GetValue<string>());
         Assert.Equal("system", m2[0]!["role"]!.GetValue<string>());
 
         // 持久化重启确认真实 HTTP 消息完整恢复

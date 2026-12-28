@@ -380,9 +380,57 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
         }
     }
 
+    protected async Task<ChatResult> SendRecordedChatAsync(
+        ModelProfile profile,
+        string systemPrompt,
+        IReadOnlyList<ChatToolDefinition>? tools,
+        Action<string>? onDelta,
+        CancellationToken token,
+        string? trailingUserMessage = null,
+        long? throughSequence = null)
+    {
+        if (ChatClient == null)
+        {
+            throw new ChatClientException(ChatErrorKind.ConfigError, "聊天客户端未配置，无法发送请求。");
+        }
+
+        long effectiveThroughSequence = throughSequence
+            ?? (Session.Messages.Count == 0 ? 0 : Session.Messages.Max(m => m.Sequence));
+        List<ChatMessage> messages = ChatPromptBuilder.BuildRequestMessages(
+            Session, systemPrompt, trailingUserMessage, effectiveThroughSequence);
+
+        string toolsJson = global::MyNote.Services.ChatClient.SerializeToolsJson(tools);
+        string modelName = profile.ModelName ?? string.Empty;
+        Session.RequestHeaders ??= new List<ChatRequestHeaderRecord>();
+        string reason = Session.RequestHeaders.Count == 0
+            ? "initial"
+            : HeaderMatches(Session.RequestHeaders[^1], modelName, systemPrompt, toolsJson) ? "append" : "change";
+
+        Session.RequestHeaders.Add(new ChatRequestHeaderRecord
+        {
+            Index = Session.RequestHeaders.Count + 1,
+            CreatedAt = DateTimeOffset.UtcNow,
+            Reason = reason,
+            ModelName = modelName,
+            SystemPrompt = systemPrompt,
+            ToolsJson = toolsJson,
+            ThroughSequence = effectiveThroughSequence,
+            TrailingUserMessage = string.IsNullOrEmpty(trailingUserMessage) ? null : trailingUserMessage,
+            MessagesSha256 = ChatPromptBuilder.ComputeMessagesSha256(messages)
+        });
+
+        await PersistSessionAsync();
+        return await ChatClient.SendAsync(profile, messages, onDelta, token, tools).ConfigureAwait(false);
+    }
+
+    private static bool HeaderMatches(ChatRequestHeaderRecord record, string modelName, string systemPrompt, string toolsJson)
+        => string.Equals(record.ModelName, modelName, StringComparison.Ordinal)
+           && string.Equals(record.SystemPrompt, systemPrompt, StringComparison.Ordinal)
+           && string.Equals(record.ToolsJson, toolsJson, StringComparison.Ordinal);
+
     protected async Task RunAssistantGenerationAsync(
         ModelProfile profile,
-        IReadOnlyList<ChatMessage> messages,
+        string systemPrompt,
         IReadOnlyList<ReferenceSnapshot> refsForBubble,
         CancellationToken token)
     {
@@ -392,6 +440,7 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
             return;
         }
 
+        long throughSequence = Session.Messages.Count == 0 ? 0 : Session.Messages.Max(m => m.Sequence);
         var assistant = new ChatMessageData
         {
             Id = Guid.NewGuid().ToString("N"),
@@ -407,7 +456,6 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
         ChatMessageItemViewModel? bubble = null;
         await WorkspaceViewModel.RunOnUiAsync(() =>
         {
-            Session.Messages.Add(assistant);
             bubble = new ChatMessageItemViewModel(assistant, this);
             Messages.Add(bubble);
             NotifyPanelSpecificState();
@@ -439,7 +487,7 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
 
         try
         {
-            ChatResult result = await ChatClient.SendAsync(profile, messages, onDelta, token);
+            ChatResult result = await SendRecordedChatAsync(profile, systemPrompt, null, onDelta, token, trailingUserMessage: null, throughSequence: throughSequence);
             string finalText = !string.IsNullOrEmpty(result.Content) ? result.Content : ReadStreamBuffer();
             if (result.CompletionState == ChatCompletionState.UserCancelled)
             {
@@ -451,6 +499,10 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
                 {
                     assistant.Content = finalText;
                     assistant.IsStopped = false;
+                    if (!Session.Messages.Contains(assistant))
+                    {
+                        Session.Messages.Add(assistant);
+                    }
                     if (bubble != null)
                     {
                         bubble.Content = finalText;
@@ -499,6 +551,10 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
             {
                 assistant.Content = partialText;
                 assistant.IsStopped = true;
+                if (!Session.Messages.Contains(assistant))
+                {
+                    Session.Messages.Add(assistant);
+                }
                 if (bubble != null)
                 {
                     bubble.Content = partialText;

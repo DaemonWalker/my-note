@@ -235,7 +235,9 @@ public sealed class AiReviewTests
             Assert.Contains("root-c", promptText);
             Assert.DoesNotContain("秘密", promptText);
             Assert.DoesNotContain("笔记正文口吻契约", ctx.Chat.Requests[1].Messages[0].Content);
-            Assert.Contains("客户端权威状态", ctx.Chat.Requests[1].Messages[0].Content);
+            Assert.Equal(ctx.Chat.Requests[0].Messages[0].Content, ctx.Chat.Requests[1].Messages[0].Content);
+            Assert.DoesNotContain("客户端权威状态", ctx.Chat.Requests[1].Messages[0].Content);
+            Assert.Contains("客户端权威状态", ctx.Chat.Requests[1].Messages.Last(m => m.Role == "user").Content);
             Assert.True(ctx.Chat.Requests[1].Tools!.All(t => t.Name == "submit_review"));
 
             await vm.DecideReviewIssueAsync("root-b", true);
@@ -433,11 +435,13 @@ public sealed class AiReviewTests
 
                 if (i == 1)
                 {
-                    string acceptedBlock = messages[0].Content.Split("【已同意意见（仅这些可考虑应用）】", 2)[1].Split("【最新编辑器缓冲区全文】", 2)[0];
+                    string applyUser = messages.Last(m => m.Role == "user").Content;
+                    string acceptedBlock = applyUser.Split("【已同意意见（仅这些可考虑应用）】", 2)[1].Split("【最新编辑器缓冲区全文】", 2)[0];
                     Assert.Contains("\"i1\"", acceptedBlock);
                     Assert.Contains("\"i3\"", acceptedBlock);
                     Assert.DoesNotContain("\"i5\"", acceptedBlock);
-                    Assert.Contains("用户刚插入的未保存段落", messages[0].Content);
+                    Assert.Contains("用户刚插入的未保存段落", applyUser);
+                    Assert.DoesNotContain("【最新编辑器缓冲区全文】", messages[0].Content);
                     Assert.Single(ctx.Chat.Requests[i].Tools!);
                     Assert.Equal("apply_edit", ctx.Chat.Requests[i].Tools![0].Name);
                     return Task.FromResult(ApplyEditReply("local-edit"));
@@ -690,7 +694,8 @@ public sealed class AiReviewTests
             Assert.Equal(beforeTextFollow + 1, ctx.Chat.CallCount);
             Assert.Equal("关于已决定项的纯文本解释", vm.Messages.Last().Content);
             Assert.Equal(1, vm.ReviewState.CurrentRound);
-            Assert.Empty(ctx.Chat.Requests[^1].Tools ?? Array.Empty<ChatToolDefinition>());
+            Assert.Equal(ctx.Chat.Requests[1].Tools!.Select(t => t.Name), ctx.Chat.Requests[^1].Tools!.Select(t => t.Name));
+            Assert.Contains("本轮是对已有审计结果的一般纯文本追问", ctx.Chat.Requests[^1].Messages.Last(m => m.Role == "user").Content);
 
             await vm.NewConversationAsync();
             vm.InputPrompt = "先扩写这段材料";

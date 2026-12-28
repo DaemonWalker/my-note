@@ -212,11 +212,12 @@ public sealed class ExpansionWorkflowTests
         Assert.NotNull(vm.CurrentSessionData.ExpansionReview);
         Assert.Equal(1, ctx.Chat.CallCount);
         Assert.Equal(0, ctx.Search.CallCount); // 纯输入不做全库检索
-        Assert.Contains("本轮 ExpansionSpec", ctx.Chat.Requests[0].Messages[0].Content);
-        Assert.Contains("轻量模式", ctx.Chat.Requests[0].Messages[0].Content);
+        string turnUserContent = ctx.Chat.Requests[0].Messages.Last(m => m.Role == "user").Content;
+        Assert.Contains("本轮 ExpansionSpec", turnUserContent);
+        Assert.Contains("轻量模式", turnUserContent);
         Assert.Contains("original", ctx.Chat.Requests[0].Messages[0].Content);
         Assert.Contains("【笔记正文口吻契约】", ctx.Chat.Requests[0].Messages[0].Content);
-        Assert.DoesNotContain("本地缓存参考原文片段", ctx.Chat.Requests[0].Messages[0].Content);
+        Assert.DoesNotContain("本地缓存参考原文片段", turnUserContent);
         Assert.Contains("轻量自检", vm.WorkflowSummaryText);
 
         using var ctx2 = await M5TestContext.CreateAsync();
@@ -227,7 +228,7 @@ public sealed class ExpansionWorkflowTests
         vm2.InputPrompt = "只根据原文解释这个概念，不要参考其他笔记";
         await vm2.SendAsync();
         Assert.False(vm2.CurrentSessionData.ExpansionSpec!.AllowResearch);
-        Assert.DoesNotContain("不应注入的参考片段XYZ", ctx2.Chat.Requests[0].Messages[0].Content);
+        Assert.DoesNotContain("不应注入的参考片段XYZ", string.Concat(ctx2.Chat.Requests[0].Messages.Select(m => m.Content)));
 
         ChatSessionData persisted = await ctx.Store.LoadSessionAsync(ChatSessionIds.Expansion);
         Assert.NotNull(persisted.ExpansionSpec);
@@ -262,8 +263,9 @@ public sealed class ExpansionWorkflowTests
         Assert.Equal(1, ctx.Chat.CallCount);
         Assert.Equal(ExpansionSpecSources.Confirmed, vm2.CurrentSessionData.ExpansionSpec!.Source);
         Assert.Equal("有经验读者", vm2.CurrentSessionData.ExpansionSpec.Audience);
-        Assert.Contains("confirmed", ctx.Chat.Requests[0].Messages[0].Content);
-        Assert.Contains("有经验读者", ctx.Chat.Requests[0].Messages[0].Content);
+        string resumeUserContent = ctx.Chat.Requests[0].Messages.Last(m => m.Role == "user").Content;
+        Assert.Contains("confirmed", resumeUserContent);
+        Assert.Contains("有经验读者", resumeUserContent);
         Assert.Null(vm2.PendingAskUserCard);
 
         List<ChatMessage> built = ChatPromptBuilder.BuildChatMessages(vm2.CurrentSessionData, Array.Empty<ReferenceSnapshot>(), "sys");

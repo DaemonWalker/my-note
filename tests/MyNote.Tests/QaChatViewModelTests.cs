@@ -79,9 +79,10 @@ public sealed class QaChatViewModelTests
         Assert.Equal("model-A", req.Profile.ModelName);
         Assert.Equal(2, req.Messages.Count);
         Assert.Equal("system", req.Messages[0].Role);
-        Assert.Contains("本地主结果片段正文AAA", req.Messages[0].Content);
+        Assert.DoesNotContain("本地主结果片段正文AAA", req.Messages[0].Content);
         Assert.Equal("user", req.Messages[1].Role);
-        Assert.Equal("什么是 SQLite WAL？", req.Messages[1].Content);
+        Assert.StartsWith("什么是 SQLite WAL？", req.Messages[1].Content);
+        Assert.Contains("本地主结果片段正文AAA", req.Messages[1].Content);
 
         Assert.Equal(2, vm.Messages.Count);
         ChatMessageItemViewModel ai = vm.Messages[1];
@@ -140,13 +141,16 @@ public sealed class QaChatViewModelTests
 
         var third = ctx.Chat.Requests[2].Messages;
         Assert.Equal(1 + 5, third.Count); // system + u1 a1 u2 a2 u3
-        Assert.Contains("当轮参考标记REF-3", third[0].Content);
-        Assert.DoesNotContain("当轮参考标记REF-1", third[0].Content);
-        Assert.DoesNotContain("当轮参考标记REF-2", third[0].Content);
-        Assert.DoesNotContain("低分池片段LOW-3", third[0].Content);
-        Assert.Equal("Q1", third[1].Content);
+        Assert.DoesNotContain("当轮参考标记REF-", third[0].Content);
+        Assert.Contains("当轮参考标记REF-3", third[5].Content);
+        Assert.DoesNotContain("当轮参考标记REF-1", third[5].Content);
+        Assert.DoesNotContain("当轮参考标记REF-2", third[5].Content);
+        Assert.DoesNotContain("低分池片段LOW-", string.Concat(third.Select(m => m.Content)));
+        Assert.StartsWith("Q1", third[1].Content);
+        Assert.Contains("当轮参考标记REF-1", third[1].Content);
         Assert.Equal("AI回答内容第1轮", third[2].Content);
-        Assert.Equal("Q3", third[5].Content);
+        Assert.StartsWith("Q3", third[5].Content);
+        Assert.Equal(third[0].Content, ctx.Chat.Requests[0].Messages[0].Content);
 
         vm.InputPrompt = "Q4";
         await vm.SendAsync();
@@ -158,7 +162,7 @@ public sealed class QaChatViewModelTests
         vm.InputPrompt = "无参考问题";
         await vm.SendAsync();
         Assert.Equal(5, ctx.Chat.CallCount);
-        Assert.Contains("本轮未检索到达到阈值的本地参考", ctx.Chat.Requests[4].Messages[0].Content);
+        Assert.Contains("本轮未检索到达到阈值的本地参考", ctx.Chat.Requests[4].Messages[^1].Content);
     }
 
     [AvaloniaFact]
@@ -216,7 +220,7 @@ public sealed class QaChatViewModelTests
         Assert.Equal(4, ctx.Chat.Requests.Count);
         var sent = ctx.Chat.Requests[^1].Messages;
         Assert.Equal(4, sent.Count); // system + U1 + A1 + U2'（旧 A2/U3/A3 已删）
-        Assert.Equal("U2-修改后", sent[^1].Content);
+        Assert.StartsWith("U2-修改后", sent[^1].Content);
 
         // 重启实例确认被截断分支不会复活
         using var reopenedStore = new ChatDatabaseStore(ctx.Paths);
@@ -255,7 +259,7 @@ public sealed class QaChatViewModelTests
 
         var lastMsgs = ctx.Chat.Requests[^1].Messages;
         Assert.Equal(2, lastMsgs.Count); // system + user1（user 未重复插入）
-        Assert.Equal("提问1", lastMsgs[1].Content);
+        Assert.StartsWith("提问1", lastMsgs[1].Content);
         Assert.Equal("提问1", ctx.Search.Calls[^1].Query);
 
         ChatSessionData saved = await ctx.Store.LoadSessionAsync(ChatSessionIds.Qa);
@@ -371,8 +375,8 @@ public sealed class QaChatViewModelTests
         await vm.SendAsync();
         var sent = ctx.Chat.Requests[1].Messages;
         Assert.Equal(3, sent.Count); // system + 孤儿 user1 + 当前 user2（按 Sequence 原样发送，不伪造回复）
-        Assert.Equal("非流式被取消的问题", sent[1].Content);
-        Assert.Equal("下一条提问", sent[2].Content);
+        Assert.StartsWith("非流式被取消的问题", sent[1].Content);
+        Assert.StartsWith("下一条提问", sent[2].Content);
         Assert.Equal("下一条提问", ctx.Search.Calls[1].Query); // 孤立 user 不算完整一轮，不进检索拼接
     }
 
