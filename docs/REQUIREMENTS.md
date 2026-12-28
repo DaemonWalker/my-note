@@ -2,9 +2,9 @@
 
 > 本文是产品需求与技术方案的定案来源。定案条款以 **第 2、5.8、7、9 节**为准；第 3、5.1～5.7、6、8 节为讨论与确认过程存档，其中的候选示例数值不作准。产品需求已定案（含 A7/A8 授权推荐结论），不要重复询问已定事项或擅自扩大范围；新增想法须明确标注为建议并征得用户同意。
 >
-> 当前文档入口：AI 协作见 [AGENTS.md](../AGENTS.md)，工程与最新 UI 契约见 [ENGINEERING.md](ENGINEERING.md)，V1 验收结论与未验证项见 [V1_ACCEPTANCE_REPORT.md](V1_ACCEPTANCE_REPORT.md)。
+> 当前文档入口：AI 协作见 [AGENTS.md](../AGENTS.md)，工程与最新 UI 契约见 [ENGINEERING.md](ENGINEERING.md)，累计验收结论与未验证项见 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md)。
 >
-> **外观条款更新说明**：本文 2.4、7、9.1 等历史条款中的“编辑器不做 Markdown 语法高亮/渲染预览、不引入 WebView 或渲染库”已被后续调整取代——编辑器现使用 AvaloniaEdit 内置规则做 Markdown 语法着色，并在 **Post-V1 解禁笔记编辑区内单栏 `编辑 ↔ 预览` 切换**（Markdig + `Avalonia.Controls.WebView` / WebView2，详见 [MARKDOWN_PREVIEW_SPEC.md](MARKDOWN_PREVIEW_SPEC.md)）；预览仍为单栏、按需渲染、严格只读，AI 气泡仍纯文本显示。主题为暖纸浅色，主窗口采用 36px 自定义标题栏与可收起左侧栏（`Ctrl+B`）。最新 UI 口径一律以 [ENGINEERING.md](ENGINEERING.md) 第 3 节为准。
+> **外观条款更新说明**：本文 2.4、7、9.1 等历史条款中的“编辑器不做 Markdown 语法高亮/渲染预览、不引入 WebView 或渲染库”已被后续调整取代——编辑器现使用 AvaloniaEdit 内置规则做 Markdown 语法着色，并在 **Post-V1 解禁笔记编辑区内单栏 `编辑 ↔ 预览` 切换**（Markdig + `Avalonia.Controls.WebView` / WebView2，详见 [ENGINEERING.md 第 8 节](ENGINEERING.md)）；预览仍为单栏、按需渲染、严格只读，AI 气泡仍纯文本显示。主题为暖纸浅色，主窗口采用 36px 自定义标题栏与可收起左侧栏（`Ctrl+B`）。最新 UI 口径一律以 [ENGINEERING.md](ENGINEERING.md) 第 3 节为准。
 
 ---
 
@@ -62,7 +62,7 @@
   - 澄清：用户早期说“只要重命名”是对额外管理项的回答，随后在 A3 明确“需要删除功能”。
 - 笔记管理范围按**新建、编辑、删除、重命名**收敛；此前问题中的移动到其他文件夹、复制等额外操作，结合用户“只要重命名”后补充“需要删除功能”的回答，当前理解为 **V1 不做移动、复制**。
 - 新建笔记的**标题/文件名由用户自己输入生成**，自动对应 `.md` 文件（用户未输入 `.md` 后缀时自动补上）。
-- **重名规则（已确认）**：同一 `YYYY-MM` 目录内不允许重名（新建和重命名都检查），不同 `YYYY-MM` 目录下允许同名；出现重名弹窗提示。
+- **重名规则（已确认）**：同一 `YYYY-MM` 目录内文件名不区分大小写唯一，不允许重名（新建和重命名都检查），不同 `YYYY-MM` 目录下允许同名；出现重名弹窗提示。
 - **新建位置（已确认）**：默认放进当前电脑日期的 `YYYY-MM` 文件夹；若用户在左侧列表选中了某个月份分组，则放进选中的月份。
 - **列表排序（已确认）**：浏览笔记时列出所有月份，月份按时间**倒序**（新月份在上）；每个月份内笔记按**最近修改时间倒序**排列。
 - **删除行为（已确认）**：删除前弹确认框；确认后把 `.md` 移入应用自己的 `trash/` 目录（不依赖 Windows 回收站；`trash/` 内文件不在笔记列表显示、不参与向量索引；若移入时重名可自动追加时间戳后缀防止覆盖）。若被删笔记当前正打开着（含带 `*` 的脏草稿），确认后关闭对应 Tab 并丢弃未保存草稿。V1 不单独做回收站恢复界面，需要时用户可直接在 `trash/` 文件夹里找回文件。
@@ -84,7 +84,7 @@
 ### 2.4 明确不做或暂缓的编辑器/同步功能
 
 - **V1 编辑辅助只做格式化工具栏**（按钮清单已确认 11 项，见 P2-4：标题下拉 H1/H2/H3、加粗、斜体、删除线、行内代码、代码块、引用、无序列表、有序列表、分割线、链接）。
-  - 编辑器内仍不做：代码块内部语言级着色、`[[双链]]`、图片插入/粘贴。（Markdown 语法高亮后续已调整为启用 AvaloniaEdit 内置着色；Post-V1 预览内的 `highlight.js` 代码高亮与本地白名单图片显示已按 [MARKDOWN_PREVIEW_SPEC.md](MARKDOWN_PREVIEW_SPEC.md) 解禁。）
+  - 编辑器内仍不做：代码块内部语言级着色、`[[双链]]`、图片插入/粘贴。（Markdown 语法高亮后续已调整为启用 AvaloniaEdit 内置着色；Post-V1 预览内的 `highlight.js` 代码高亮与本地白名单图片显示已按 [ENGINEERING.md 第 8 节](ENGINEERING.md) 解禁。）
 - 编辑区默认是**纯 Markdown 文本编辑**；Post-V1 已解禁同一 Tab 内的单栏 `编辑 ↔ 预览` 切换（按钮或 `Ctrl+E`），仍**不做**左右分栏预览、独立预览 Tab 或边打字边刷新的实时预览。
 - 不考虑同步；外部文件被其他编辑器或网盘改动时的自动刷新/冲突合并**V1 暂不处理**（也不因网盘多实例并发做专门设计）。
 - 暂不考虑自定义本地数据目录路径。
@@ -552,7 +552,7 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
 - 自定义数据根目录路径（全部固定在 exe 目录下）；
 - 笔记正文的自动保存（定时或停顿自动写 `.md` 均不做；但**未保存草稿缓存文件**允许防抖自动落盘以防崩溃，退出时写草稿不弹窗）；
 - 退出整个 APP 时因未保存内容弹窗确认（改为直接缓存草稿；手动关闭单个脏 Tab 仍弹窗）；
-- ~~编辑器 Markdown 渲染预览~~（Post-V1 已按用户明确要求解禁单栏笔记预览，见 [MARKDOWN_PREVIEW_SPEC.md](MARKDOWN_PREVIEW_SPEC.md)；左右分栏/独立预览 Tab 仍不做）；
+- ~~编辑器 Markdown 渲染预览~~（Post-V1 已按用户明确要求解禁单栏笔记预览，见 [ENGINEERING.md 第 8 节](ENGINEERING.md)；左右分栏/独立预览 Tab 仍不做）；
 - 多语言/中英文切换与本地化资源框架（永久只做简体中文）；
 - V1 深色/浅色主题切换（只做固定的 Solarized Light 护眼主题）；
 - 编辑器内代码块内语言级着色（编辑器级 Markdown 语法高亮为 AvaloniaEdit 内置着色；预览内代码高亮已由 highlight.js 本地实现）；
@@ -585,7 +585,7 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
 
 - **.NET SDK 现状与定案构建方式**：本机 `C:\Program Files\dotnet\sdk` 只安装了 **SDK `11.0.100`**（运行时 `11.0.0`），没有 .NET 10 SDK。**已定案选方案 A**：不额外安装 .NET 10 SDK，直接用现有 SDK 11 编译 `TargetFramework=net10.0`（NuGet 拉取 `Microsoft.NETCore.App.Ref` 10.x 与自包含运行时包 10.x，`dotnet publish -r win-x64 --self-contained true` 产物为 .NET 10 运行时）；项目加 `global.json` 固定 SDK 版本，必要时显式固定 `RuntimeFrameworkVersion` 补丁版本。**开工第一步先做最小工程自包含发布冒烟测试**；若真遇 SDK 11 编译 `net10.0` 的阻塞 bug 再退回方案 B（装 .NET 10 SDK）。
 - **分词器/推理栈约束（2026-12-23 用户进一步明确）**：**App 运行时与单元测试执行全程零 Python**——推理只用 `Microsoft.ML.OnnxRuntime`，分词只用 `Microsoft.ML.Tokenizers`（`BertTokenizer` 读 `vocab.txt`），App 不打包、不调用 Python。但**开发期间允许使用 Python** 一次性生成参考向量基准 JSON（例如用 `tools/` 下一次性脚本调 HuggingFace `tokenizers` + `onnxruntime` 算好存 JSON，脚本不进发布产物；测试工程运行时只读该 JSON，不需要 Python）。注意：本机当前只有残缺的 `py` 启动器、无可用完整 Python，届时用 Python 生成基准需安装开发用 Python；为保持基准环境轻量，只安装所需的 `onnxruntime` 和 `tokenizers`，不安装 PyTorch/transformers。
-- **UI 渲染约束（Post-V1 更新）**：**AI 气泡**仍为纯文本显示，使用 `SelectableTextBlock`（支持鼠标部分划选复制原始 Markdown 子串），问答/扩写面板不引入 Markdown 渲染或 WebView；**笔记编辑器默认编辑态**为 AvaloniaEdit 纯文本，Post-V1 起允许在笔记 Tab 内按需单栏切换只读预览，为此引入 MIT 的 `Markdig 1.3.2` 与 `Avalonia.Controls.WebView 12.1.2`（Windows 上使用系统 WebView2 Runtime，不捆绑 WebView2 Runtime、缺运行时不影响编辑主功能）。完整规格与边界见 [MARKDOWN_PREVIEW_SPEC.md](MARKDOWN_PREVIEW_SPEC.md)。
+- **UI 渲染约束（Post-V1 更新）**：**AI 气泡**仍为纯文本显示，使用 `SelectableTextBlock`（支持鼠标部分划选复制原始 Markdown 子串），问答/扩写面板不引入 Markdown 渲染或 WebView；**笔记编辑器默认编辑态**为 AvaloniaEdit 纯文本，Post-V1 起允许在笔记 Tab 内按需单栏切换只读预览，为此引入 MIT 的 `Markdig 1.3.2` 与 `Avalonia.Controls.WebView 12.1.2`（Windows 上使用系统 WebView2 Runtime，不捆绑 WebView2 Runtime、缺运行时不影响编辑主功能）。完整规格与边界见 [ENGINEERING.md 第 8 节](ENGINEERING.md)。
 - **网络环境**：开发环境网络不受限，可正常执行 NuGet restore、模型下载（含约 95 MB 的 `bge-small-zh-v1.5` FP32 ONNX 本体）和开发期 Python/依赖下载。默认下载源优先走 ModelScope 国内 CDN，失败时按既定规则切换 hf-mirror 备用源；模型文件齐全且校验通过后复用本地文件，不联网检查更新。国内访问 `huggingface.co` 直连超时失败、`modelscope.cn` 国内 CDN 直连正常为此前实测事实。本机 NuGet 源访问 `api.nuget.org` 会 301 跳转到镜像 `nuget.azure.cn`，包拉取跟随重定向即可。
 
 ### 9.2 已拍板的技术方案（逐项确认结论）
@@ -619,7 +619,7 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
    - 代码按 Avalonia 12 新 API 编写（剪贴板 `DataTransfer` 等以编译核对为准）；聊天气泡正文明确用 **`SelectableTextBlock`** 支持鼠标部分划选原文复制。
    - **主布局固定**：`[48px 活动栏][左侧三视图面板（笔记列表/AI 问答/扩写）][常驻编辑器工作区（工具栏+Tab+TextEditor）]`，底部横贯状态栏；切换左侧视图不销毁编辑器。当前激活编辑器 Tab = 工作区最近激活的笔记 Tab，焦点在侧栏/输入框时保持。主窗口右上角放全局激活档案下拉和 `设置` 按钮，统一打开同一个设置页容器。
    - Solarized Light 配色按 P2-4 用 `ResourceDictionary` 覆盖 FluentTheme 各控件 Brush。
-   - **第一阶段必须先做 AvaloniaEdit 12.0.0 与气泡冒烟验证**：多 Tab、纯文本加载/保存、`Selection` 选区替换与一步 `Ctrl+Z` 撤销、`#DDD6C1` 选区底色、`Ctrl+S` 与 `*` 标记、`SelectableTextBlock` 部分划选复制，通过后再铺业务界面；真实 API 签名清单与证据见 [V1_ACCEPTANCE_REPORT.md](V1_ACCEPTANCE_REPORT.md) 及 Git tag `v1.0.0` 中的原 M0 验收报告。
+   - **第一阶段必须先做 AvaloniaEdit 12.0.0 与气泡冒烟验证**：多 Tab、纯文本加载/保存、`Selection` 选区替换与一步 `Ctrl+Z` 撤销、`#DDD6C1` 选区底色、`Ctrl+S` 与 `*` 标记、`SelectableTextBlock` 部分划选复制，通过后再铺业务界面；真实 API 签名清单与证据见 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md) 及 Git tag `v1.0.0` 中的原 M0 验收报告。
    - 其他核心包版本方向：`Microsoft.Data.Sqlite` 用 10.x 稳定版，`Microsoft.ML.OnnxRuntime` 用稳定版，`Microsoft.ML.Tokenizers` 用含 `BertOptions` 的稳定版（核对 NuGet 当前稳定版后锁精确版本）。测试用 `Avalonia.Headless` 与匹配的 xUnit v3。
 
 6. **Tokenizer 与向量推理对齐口径（已定，落实第 8 节与 2.1 精度目标）**
@@ -650,7 +650,7 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
 
 以下规则与各里程碑式样书共同构成强制契约；涉及产品交互的扩写引用/新对话规则已在 2.7、2.8.1 定案。
 
-1. **Git 与持久化验收记录**：M0-1 若工作区不是 Git 仓库则先 `git init`，`.gitignore` 排除 `bin/`、`obj/`、`publish/`、根 `/models/`、测试临时数据和个人 `notes/`/`config` 私密文件，不误排基准 JSON。V1 各里程碑验收证据已汇总至 [V1_ACCEPTANCE_REPORT.md](V1_ACCEPTANCE_REPORT.md)，原 M0～M5 分阶段报告归档于 Git tag `v1.0.0`（含 API 签名清单、命令结果摘要、自动化证据、发布冒烟和未验证项）。验收分自动化测试、可重复发布 exe 冒烟、人工手测三层；AI 未做的手测必须写“未验证”。
+1. **Git 与持久化验收记录**：M0-1 若工作区不是 Git 仓库则先 `git init`，`.gitignore` 排除 `bin/`、`obj/`、`publish/`、根 `/models/`、测试临时数据和个人 `notes/`/`config` 私密文件，不误排基准 JSON。V1 各里程碑验收证据已汇总至 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md)，原 M0～M5 分阶段报告归档于 Git tag `v1.0.0`（含 API 签名清单、命令结果摘要、自动化证据、发布冒烟和未验证项）。验收分自动化测试、可重复发布 exe 冒烟、人工手测三层；AI 未做的手测必须写“未验证”。
 2. **开发模型唯一长期基准路径**：生产 AppPaths 始终指向 exe 同级 `models/bge-small-zh-v1.5/`。开发/测试唯一长期模型目录为仓库根 `models/bge-small-zh-v1.5/`；测试通过只读环境变量 `MYNOTE_TEST_MODEL_DIR` 或该默认路径查找，禁止复制模型到测试 `bin/`。正式模型下载测试以开发基准目录为目标；`dotnet run` 或发布冒烟目录中的临时模型副本验收后清理，发布 zip 不重复携带开发权重。
 3. **统一 `ISettingsStore`**：M0/M1 建立原子读写的 `config/settings.json` 存储与初版 schema（Top-K、阈值及是否启用阈值、自定义模型下载根地址、预留档案列表/激活 ID）。M3 检索设置、M4 档案与自定义模型下载源、M6 设置整合都复用同一存储；自定义模型下载源只在统一设置页提供输入框，格式为按远端相对路径组织的**根地址**，M1 阻塞引导页不加该输入框。
 4. **M3 检索过滤、候选与等待**：

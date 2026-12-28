@@ -6,7 +6,7 @@
 
 - AI 协作入口与命令速查：[AGENTS.md](../AGENTS.md)
 - 产品需求与技术定案（切片、检索、LLM、草稿等细则）：[REQUIREMENTS.md](REQUIREMENTS.md)
-- V1 总验收证据、未验证项与发布实测记录：[V1_ACCEPTANCE_REPORT.md](V1_ACCEPTANCE_REPORT.md)
+- 跨版本累计验收证据、待手测项与发布实测记录：[ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md)
 - 已删除的 M0～M6 里程碑式样书与 M0～M5 过程验收报告，可从 Git tag `v1.0.0` 完整取回。
 
 ## 1. 冲突优先级与当前状态
@@ -16,7 +16,7 @@ M0～M6 已完成，发布基线 tag 为 `v1.0.0`。后续改动按以下优先�
 1. 用户当前明确指示；
 2. 当前代码与测试的实际行为，以及本文件的工程与 UI 契约；
 3. [REQUIREMENTS.md](REQUIREMENTS.md) 的定案章节（第 2、5.8、7、9 节）；
-4. [V1_ACCEPTANCE_REPORT.md](V1_ACCEPTANCE_REPORT.md) 与 Git tag `v1.0.0` 中的历史式样书/报告。
+4. [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md) 与 Git tag `v1.0.0` 中的历史式样书/报告。
 
 不要根据历史文档中的“尚未开始编码”或早期 UI 表述回退现有实现。
 
@@ -36,7 +36,7 @@ M0～M6 已完成，发布基线 tag 为 `v1.0.0`。后续改动按以下优先�
 ## 3. 当前 UI 与布局契约（优先于早期需求文档的外观条款）
 
 - **主题**：由 Solarized Light 精修的固定浅色暖纸主题，资源位于 `Themes/SolarizedLight.axaml` 与 `Themes/ControlStyles.axaml`；不提供深色/浅色切换开关。
-- **编辑器文本、着色与单栏预览**：笔记编辑默认是 AvaloniaEdit 纯文本编辑，**启用内置 Markdown 语法着色**（`Views/MarkdownHighlighting.cs` 自定义暖纸配色）。Post-V1 按 [MARKDOWN_PREVIEW_SPEC.md](MARKDOWN_PREVIEW_SPEC.md) 解禁**笔记 Tab 内单栏 `编辑 ↔ 预览` 切换**：工具栏固定 45px 高、不换行三列 `Grid`（左保存按钮，中间格式化按钮组，最右 `PreviewModeToggleButton` 图标+文字「预览/返回编辑」），预览态保存按钮可见可用、11 个格式化按钮 `IsVisible=false`；预览叠放在编辑区同一格内、全局共享唯一 `MarkdownPreviewPresenter`（`NativeWebView`），只读映射当前缓冲区文本，不碰 `.md` 文件、`*` 脏标记与草稿 generation。快捷键 `Ctrl+E`（仅 Ctrl）双向切换、`Ctrl+S` 预览态照常保存、`Ctrl+B` 在 WebView 内也可收起/展开侧栏、`Ctrl+Shift+V` 在编辑器显式绑定纯文本粘贴（预览不占用），预览内 `Ctrl+C` 原生跨段落复制不拦截。**仍不做**左右分栏预览、独立预览 Tab、边打字边刷新预览或 AI 气泡渲染。预览配色使用暖纸变量（背景 `#FAF8F2`、标题 `#1B6BAB`、正文 `#3E4C52`），正文 `max-width: 860px` 居中，代码块用本地 highlight.js 高亮并带语言标签与「复制代码」按钮。
+- **编辑器文本、着色与单栏预览**：笔记编辑默认是 AvaloniaEdit 纯文本编辑，**启用内置 Markdown 语法着色**（`Views/MarkdownHighlighting.cs` 自定义暖纸配色）。Post-V1 已解禁**笔记 Tab 内单栏 `编辑 ↔ 预览` 切换**（完整契约见本文第 8 节）：工具栏固定 45px 高、不换行三列 `Grid`（左保存按钮，中间格式化按钮组，最右 `PreviewModeToggleButton` 图标+文字「预览/返回编辑」），预览态保存按钮可见可用、11 个格式化按钮 `IsVisible=false`；预览叠放在编辑区同一格内、全局共享唯一 `MarkdownPreviewPresenter`（`NativeWebView`），只读映射当前缓冲区文本，不碰 `.md` 文件、`*` 脏标记与草稿 generation。快捷键 `Ctrl+E`（仅 Ctrl）双向切换、`Ctrl+S` 预览态照常保存、`Ctrl+B` 在 WebView 内也可收起/展开侧栏、`Ctrl+Shift+V` 在编辑器显式绑定纯文本粘贴（预览不占用），预览内 `Ctrl+C` 原生跨段落复制不拦截。**仍不做**左右分栏预览、独立预览 Tab、边打字边刷新预览或 AI 气泡渲染。预览配色使用暖纸变量（背景 `#FAF8F2`、标题 `#1B6BAB`、正文 `#3E4C52`），正文 `max-width: 860px` 居中，代码块用本地 highlight.js 高亮并带语言标签与「复制代码」按钮。
 - **预览 Markdig 与资源管线**：固定 `MarkdownPipeline`（`UsePipeTables` + `UseTaskLists` + `UseEmphasisExtras(EmphasisExtraOptions.Strikethrough)` + `UseAutoLinks` + `UseFootnotes()` + `DisableHtml()`，不开 Mathematics）。代码块与图片链接用自定义渲染器输出安全 DOM（不跑正则替换 HTML 字符串）。静态 `shell.html`/`style.css`/`preview.js`/`highlight.min.js` 以 `EmbeddedResource`（固定 `LogicalName` 映射）内嵌在 `MyNote.dll`，由回环服务读取（不在后台 HTTP 线程调用 `AssetLoader`）。
 - **AI 气泡**：使用 `SelectableTextBlock` 原样纯文本显示模型输出（`**`、列表符等原样可见），支持鼠标部分划选复制原始 Markdown 子串；不引 Markdown 渲染。
 - **主窗口结构**：
@@ -58,7 +58,7 @@ README.md                     人类用户/开发者快速入口
 docs/
   REQUIREMENTS.md             产品需求与技术定案
   ENGINEERING.md              本文件：工程与 UI 契约
-  V1_ACCEPTANCE_REPORT.md     V1 总验收报告与未验证项
+  ACCEPTANCE_REPORT.md        跨版本累计验收报告（§1～§18 为 V1 基线）与未验证项
 src/MyNote/
   MyNote.csproj               编译绑定默认开启，锁精确包版本，拷贝 NativeRuntime DLL
   App.axaml / App.axaml.cs    应用入口与主题资源合并
@@ -124,15 +124,8 @@ logs/                         运行与崩溃日志（必须脱敏）
 - **扩写历史记录**：扩写标题栏右侧历史图标按钮（`ExpansionHistoryButton`）切换内联历史列表（`ExpansionHistoryPanel`）。点击「新对话」（无需确认）或打开另一条历史时，非空当前会话自动归档到 `chat.db` 的 `chat_sessions` 中（ID 为 `expansion-history:<guid>`，复用原表不另建历史表；复制会话时重新生成消息 `Id` 以避免 `chat_messages.id` 全局主键冲突）；当前激活会话仍持久化在固定 `expansion` 行。从历史恢复后再次离开或切换时原地更新原历史行，无修改来回切换不产生重复条目。历史支持恢复后继续追问（保留引用来源快照、偏移、扩写方向、`ExpansionWorkflow` 中的 Spec/执行模式/Plan/Outline/Review/任务状态与产物、参考、`ToolCalls`/`ToolCallId`/回执元数据；跨进程回执只读、未答提问卡与 `ActiveStage` 可继续作答恢复）及确认后单条删除；问答面板仍为单会话，不做历史列表。
 - **便携与路径**：聊天/草稿/工作区中存 `SourceNoteRelativePath` 等相对路径，运行时拼接 `AppPaths.Root`；换目录后历史来源点击跳转与 `apply_edit` 目标源笔记解析必须仍指向新目录内 `notes/` 文件（回执卡跨进程只读）。
 - **依赖注入与线程模型**：公共能力通过接口 + DI 注册（集中在 `Program.cs` 的 `BuildServiceProvider`），便于 fake 与回环服务器测试。UI 线程只处理界面状态和轻量操作；文件扫描、SHA-256 校验、ONNX 推理、向量扫描和网络 I/O 必须放后台线程/异步执行，不阻塞 UI。
-- **Markdown 单栏预览跨模块契约**（Post-V1，细则见 [MARKDOWN_PREVIEW_SPEC.md](MARKDOWN_PREVIEW_SPEC.md)）：
-  - DI 单例：`IMarkdownPreviewHtmlRenderer`（`MarkdownPreviewHtmlRenderer`，静态 `MarkdownPipeline`）与 `IMarkdownPreviewLoopbackServer`（`MarkdownPreviewLoopbackServer`，懒启动 `HttpListener` 仅绑 `http://127.0.0.1:<空闲端口>/`，随机 128 位 token，仅 GET，固定静态路由 + `/image?src=` notes 相对路径图片白名单，严格 CSP、`no-cache`、无 CORS、日志脱敏，随 ServiceProvider 释放）；单例 `IExternalLinkOpener`（默认系统浏览器外开）。预览 `EmbeddedResource` 名映射硬编码，杜绝任意文件读取；图片 URL 在渲染后由 Presenter 附 `iv` 指纹参数，文件更新但文本未变时仅刷新图片不跑 Markdig/不换正文 DOM。
-  - 视图解耦 `IMarkdownPreviewPresenter`（单测用记录型 Fake Presenter），真实 `Views/MarkdownPreviewPresenter.axaml(.cs)` 懒初始化唯一 `NativeWebView`（首次进入预览才创建，主窗口启动和模型缺失时不碰 WebView2）。`AdapterPreference` 固定 WebView2，Windows 下 `ExperimentalOffscreen=false`（原型选定原生 HWND 宿主，避开离屏内部 Experimental CompositionCapture 方案），`UserDataFolder = <exe>/data/webview2`、`Language = "zh-CN"`、`EnableDevTools = false`。`NativeWebView` 原生句柄宿主依赖 `app.manifest` 的 `supportedOS`（已补 Win10/11 GUID，不可删）。
-  - JS 桥统一 `invokeCSharpAction`（包内 WebView2 注入包装 `window.chrome.webview.postMessage`；`preview.js` 的 `sendToHost` 保留 WKWebView fallback）；链接点击用 `a.getAttribute("href")` 拿原始相对目标，`preview.js` 捕获阶段拦截 `<a>` 和 `.copy-code`（委托），`NavigationStarted` 非骨架页一律 `Cancel=true` 且回环 origin 目标只拦截不转发，`NewWindowRequested` 一律 `Handled=true` 交统一链接处理器。消息信封 `type` 白名单（`openLink/copyCode/shortcut/scroll`）、1 MB 信封上限、20 万字符代码复制上限；C# 回 UI 线程分发并校验来源 Tab 仍是激活预览 Tab（滚动只写当前激活预览 Tab）。
-  - 预览快捷键单通道（Win11 实测教训）：`NativeWebView` 的 `WithInputOnInput` 会把 WebView2 键盘输入重定向为 Avalonia `KeyDownEvent` 冒泡/隧道到 `MainWindow`，同时页面 JS `keydown` 也会收到——`MainWindow.OnWindowKeyDownTunnel` 对 `e.Source` 位于 `NativeWebView`/`MarkdownPreviewPresenter` 及其视觉祖先内的事件必须立即 `return` 且不置 `Handled`，让预览 WebView 内 `Ctrl+E/S/B` 只走 `preview.js` 桥（否则实测 `Ctrl+B` 会被折叠两次抵消）；Avalonia 控件焦点下才走窗口隧道。桥另有 `e.repeat` 忽略与 C# 200ms `MarkdownPreviewShortcutFilter` 去重。
-  - 状态与版本：`LastRenderedSourceText`/`CachedBodyHtml`/`GeneratedHtmlVersion`（HTML 生成侧）与 `Presenter.CurrentTabId/CurrentHtmlVersion`/`LastRenderedImageFingerprint`（上屏侧）分离；`LastRenderedSourceText` 先比 `Length` 再 `Ordinal`。预览 `TextChanged` 用独立订阅且首行 `if (!tab.IsPreviewMode) return;`，绝不改动 `EditorTabViewModel` 原有 `_suppressDirty` 脏标记或 `WorkspaceViewModel` 草稿回调；不引入预览 `DispatcherTimer`/`Task.Delay` 防抖，批量逻辑用 `BeginPreviewUpdateBatch()` + `DispatcherPriority.Background` 合并单次检查（JS 滚动上报自身 180ms 节流不属于正文解析防抖）。同 Tab `PreviewRenderGate` 串行、后台渲染后复读缓冲区文本，旧快照或已切非激活 Tab 的结果不推送共享 WebView；上屏失败保留缓存，重试直接复用 HTML 而不重跑 Markdig。
-  - `OpenNoteAsync(string notePath, CancellationToken cancellationToken = default, bool ensureEditMode = true)`：默认对既有预览 Tab 先切回编辑态再选中/定位/聚焦；笔记列表、关键词（内容命中 `OpenNoteAndSelectAsync` 与纯文件名分支）与语义搜索定位、问答/扩写 `OpenReferenceAsync`、预览 `.md` 互链均使用 `ensureEditMode: true`。后台静默同步（如 `apply_edit` 自动重开关闭的源 Tab）传 `ensureEditMode: false`。直接点 Tab 标签走 `SelectTab`，保留各 Tab 自己的 `IsPreviewMode`。
-  - 互链与图片路径边界：本地 `.md` 相对路径以源笔记目录为基准，`/` 单斜杠开头按 `notes/` 根目录解析（`//` 拒绝），剥离 fragment 与 query 后 URL 解码一次，`Path.GetFullPath` 必须位于 `notes/` 前缀内且扩展 `.md` 且 `File.Exists`；跨笔记 fragment 只定位文件不滚动，当前笔记 `#...`（含脚注 `#fn:` 锚点）只给状态栏「暂不支持笔记内标题定位」不切编辑态。边缘形式约定：本地 `.md` 的 query 被剥离；`mailto/javascript/data/file` 等非 http 协议报「仅支持打开 http/https 外部链接」；非 `.md` 本地路径按无效目标笔记状态提示；图片相对路径必须位于 `notes/` 内、扩展白名单且不接受 `/` 根路径或盘符，图片 URL 的 query/fragment 剥离。缺 WebView2 或初始化失败时 `MarkdownPreviewPresenter` 显示非模态中文兜底面板（含「返回编辑」按钮，最多 15 秒初始化看门狗超时，非预览防抖），`Ctrl+E` 或工具栏随时可切回编辑态。
-- **API 兼容细节**：Avalonia 12 的编辑器、剪贴板等真实 API 签名可在 [V1_ACCEPTANCE_REPORT.md](V1_ACCEPTANCE_REPORT.md) 及 Git tag `v1.0.0` 的 M0/M2/M5 报告中查阅；代码按 Avalonia 12 新 API（如剪贴板 `DataTransfer`）编写。
+- **Markdown 单栏预览跨模块契约**：Post-V1 已实现的完整产品、状态机、互链/图片、回环安全、JS 桥与宿主兜底契约统一见本文 **第 8 节**，验收证据见 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md) 第 19 节。
+- **API 兼容细节**：Avalonia 12 的编辑器、剪贴板等真实 API 签名可在 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md) 及 Git tag `v1.0.0` 的 M0/M2/M5 报告中查阅；代码按 Avalonia 12 新 API（如剪贴板 `DataTransfer`）编写。
 
 ## 6. 测试、发布与验收规范
 
@@ -144,9 +137,15 @@ dotnet build MyNote.sln -c Release
 dotnet test MyNote.sln -c Release
 ```
 
-- **测试纪律**：新增业务逻辑必须同步新增测试；不擅自删除无关测试或改宽既有断言。网络客户端测试默认走本机回环服务器（`FakeHttpServer.cs` / `LoopbackChatServer.cs`）；唯一的真实联网用例带 `Category=OnlineModelDownload`（会临时备份并重下基准 `model.onnx`），离线跑测试用 `--filter "Category!=OnlineModelDownload"` 排除。Avalonia Headless UI 测试加入 `[Collection("AvaloniaUi")]`（禁并行）。已知偶发用例与跨盘硬链接限制的说明及单独重跑边界见 [AGENTS.md](../AGENTS.md) 第 3 节「测试注意事项」。
+- **测试纪律**：新增业务逻辑必须同步新增测试；不擅自删除无关测试或改宽既有断言。测试**绝不调用 Python**；网络客户端测试默认走本机回环服务器（`FakeHttpServer.cs` / `LoopbackChatServer.cs`）。Avalonia Headless UI 测试加入 `[Collection("AvaloniaUi")]`（定义见 `tests/MyNote.Tests/AvaloniaUiCollection.cs`，禁并行）。离线跑测试用 `--filter "Category!=OnlineModelDownload"` 排除唯一的真实联网用例（全量约 2～3 分钟）；无本地基准模型时可再加 `--filter "Category!=RequiresModel"`（正式验收不应跳过模型基准）。
+- **真实联网下载用例**：`ModelDownloadServiceTests.RealModelDownload_FromModelScopeCommit_ToDevBaseline_ThenReusesWithoutNetwork`（`Category=OnlineModelDownload`）会从 ModelScope 真实下载约 95 MB 模型到仓库根 `models/bge-small-zh-v1.5/`，测试内会临时移走并恢复正式 `model.onnx`。
+- **已知测试偶发（仅限指定时序断言）**：`SqliteIndexStoreTests.ParallelReaders_SeeImmutableConsistentSnapshots_AndIncrementalUpdateDoesNotReadDbBlobs` 不在 `AvaloniaUi` 集合中，会与其他非 UI 测试并行执行；全量跑 CPU/线程池繁忙时，25 轮数据库更新可能在后台 4 个读取线程首次被调度前完成并 `stop.Cancel()`，导致 `readerChecks > 0` 断言失败。仅当失败为该 `readerChecks > 0` 时序断言时，单独重跑该用例（通过即视为通过，无需重跑全量）：
+  `dotnet test tests/MyNote.Tests -c Release --filter "FullyQualifiedName~SqliteIndexStoreTests.ParallelReaders_SeeImmutableConsistentSnapshots_AndIncrementalUpdateDoesNotReadDbBlobs"`。
+  若失败来自 `invalidReads != 0`、快照内容/偏移一致性或增量 BLOB 重读断言，属于真实一致性/并发问题，必须排查代码，不得靠重跑放过。
+- **跨盘硬链接限制**：`M6SettingsTests.RecheckModel_RealIntegrityCheck_...` 使用硬链接复用基准模型，硬链接不能跨磁盘卷，因此该用例临时目录放在测试输出目录（与仓库基准模型同卷）并在 `finally` 清理，不要改回 `Path.GetTempPath()`。
+- **本地 Debug 调试启动**：运行根目录 `start-app.cmd`（执行 `dotnet build -c Debug`，将 `src/MyNote/bin/Debug/net10.0/win-x64/models` 目录联接 `mklink /J` 到仓库根 `models/` 后启动该输出目录下的 `MyNote.exe`；该目录下生成独立的 `notes/`、`data/`、`config/`）。不建议直接 `dotnet run`（会把运行数据写到 `bin/.../` 且找不到根目录模型）。
 - **基准与校准**：BGE 基准测试要求 `input_ids` 与 `Fixtures/bge_baseline.json` 完全一致、余弦相似度 `> 0.999`；默认相似度阈值为工程校准值 `0.52`，校准记录存于 `Fixtures/retrieval_calibration/calibration_result.json`。
-- **三层验收如实区分**：① 自动化单元/Headless/集成测试；② 发布 exe / zip 解压实测进程冒烟；③ 人工视觉/手感/中文输入法、无 .NET 干净物理机或 VM、真实收费 API 联调。未实际执行的第③类必须明确写“未验证（待用户手测）”及原因，不得用 Headless 或进程自动化冒充人工通过。当前尚未完成的验收项集中维护在 [V1_ACCEPTANCE_REPORT.md](V1_ACCEPTANCE_REPORT.md) 第 15 节。
+- **三层验收如实区分**：① 自动化单元/Headless/集成测试；② 发布 exe / zip 解压实测进程冒烟；③ 人工视觉/手感/中文输入法、无 .NET 干净物理机或 VM、真实收费 API 联调。未实际执行的第③类必须明确写“未验证（待用户手测）”及原因，不得用 Headless 或进程自动化冒充人工通过。当前尚未完成的验收项集中维护在 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md) 第 15 节。
 - **干净分发 zip**：
   - 先执行 `dotnet publish src/MyNote -c Release -r win-x64 --self-contained true -o publish/MyNote`，再执行 `py tools/package_m6_release.py`（或 `python`）。
   - zip 根目录直接包含 `MyNote.exe` 与全部运行时/原生 DLL（含 `Markdig.dll`、`Avalonia.Controls.WebView.dll`，不套外层 `MyNote/` 文件夹），含 `便携说明.txt`；便携说明注明需要系统 WebView2 Runtime 及 `data/webview2/` 用途。
@@ -167,3 +166,128 @@ dotnet test MyNote.sln -c Release
 - 上下文自动截断、90% 阈值摘要压缩（工具循环里的 `ToolCallHistorySanitizer` 补齐/剔除孤儿与成对截断属于协议配对修复，不是内容压缩；工具结果 `role=tool` 作为完整历史保留）；先调 LLM 改写检索词的查询改写。
 - 问答多会话列表/切换/重命名、`<1/2>` 分支保留；从服务端 `/models` 拉取模型列表按钮；自动盲测参数并强依赖探测结果。
 - 把 Python 运行时或 `.py` 脚本打包进 App 或在 App/测试运行期调用 Python。
+
+
+---
+
+## 8. Markdown 单栏预览完整契约
+
+本节承接原 Post-V1 预览定稿规格中的长期有效契约（原 `docs/MARKDOWN_PREVIEW_SPEC.md` 已合并移除；过程稿与里程碑拆分可在 Git 提交 `71e1c49` 中查阅）。该特性已实现，并通过第①层自动化测试与第②层 Win11 发布包/真实 WebView2 进程验证；验收证据见 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md) 第 19 节，待手测项见其第 15 节第 11 条。
+
+### 8.1 范围、依赖与资源打包
+
+- **目标与平台**：当前交付 Windows 11 x64（WebView2）；预览 HTML/CSS/JS 层架构兼容未来 macOS `WKWebView`（代码在非 Windows 分支不设置 WebView2 专属参数，保留 `webkit.messageHandlers` 桥兜底，但 **Mac 真机未验证**）。本特性不面向 Linux 做 WebView 适配或承诺，整个 App 的 macOS 移植属于后续独立工程。
+- **解禁与边界**：用户仅解禁**笔记 Tab 内单栏、按需、只读预览**。Mermaid 图形化、数学公式真排版（不启用 Markdig Mathematics）、网络图片自动加载、原始 HTML/JS 执行、SVG 图片、左右分栏、独立预览 Tab、打字实时防抖刷新、AI 气泡 Markdown 渲染、笔记内 `#` 标题锚点滚动定位仍不做（完整清单见第 7 节）。
+- **锁定依赖**：`Markdig 1.3.2`（MIT）与 `Avalonia.Controls.WebView 12.1.2`（官方 MIT，`NativeWebView`）。后者 nuspec 仅依赖 `Avalonia >=12.0.0`（实际解析 `12.2.2`），**严禁误装**付费的 `Avalonia.Controls.Markdown` 或引入 `AvaloniaUI.Licensing`。项目需保持 `<BuiltInComInteropSupport>true</BuiltInComInteropSupport>` 且非 NativeAOT 发布（Windows WebView2 COM 互操作需要）。
+- **代码高亮**：本地内嵌 `highlight.js 11.13.0` 官方 common 构建 `highlight.min.js`（来源 `highlightjs/cdn-release` tag `11.13.0`，SHA-256 `06304a5de1d3fa5b5d4029e6036b083d061e9f023f27e1ee9cc03a504fa92aba`，许可证 **BSD-3-Clause**，全文在 `src/MyNote/Assets/MarkdownPreview/highlightjs.LICENSE.txt`），不走 CDN、不访问外网。
+- **静态资源打包方式**：`shell.html`、`style.css`、`preview.js`、`highlight.min.js` 以 `<EmbeddedResource>` 固定 `LogicalName`（`MyNote.MarkdownPreview.*`）内嵌在 `MyNote.dll`，由回环服务用**硬编码字典**映射 `Assembly.GetManifestResourceStream` 读取，不映射调用方传入的资源路径。**不要**改用 `AssetLoader` 在后台 HTTP 线程读资源（非 UI 线程无定位器会抛 `InvalidOperationException`）。
+- **发布核对**：自包含 `win-x64` 发布与 zip 根直接包含 `Avalonia.Controls.WebView.dll` 与 `Markdig.dll`（`package_m6_release.py` 已断言），不含付费 Markdown/Licensing 包、松散 `av-webview.mjs`（仅浏览器 iframe 后端用）、`.py` 或 `data/webview2/`；预览 4 个静态文件内嵌于 `MyNote.dll`，发布目录无散落静态文件。便携说明需注明系统 WebView2 Runtime 依赖与 `data\webview2\` 用途。
+
+### 8.2 入口、工具栏、快捷键与打开入口
+
+- **Tab 状态**：每个 `EditorTabViewModel` 独立持有 `IsPreviewMode`（默认 `false`，仅存内存不持久化，不写会话快照/`settings.json`，重启恢复出的 Tab 一律编辑态）。`IsEditorContentVisible` / `IsPreviewContentVisible` 控制同一编辑区 `TextEditor` 与叠放在其上层的共享 `MarkdownPreviewPresenter` 互斥显示。
+- **工具栏**：`FormattingToolbar` 为固定 **45px** 高、不换行的三列 `Grid`（左 `SaveActiveButton` 保存、中间原 11 项格式化按钮组、右 `Auto` 列 `PreviewModeToggleButton`）。切换按钮图标+文字（编辑态「预览」、预览态「返回编辑」），固定 `AutomationId="PreviewModeToggleButton"`，Automation Name 与可见文案一致并带 Tooltip。预览态保存按钮**可见可用**，格式化按钮 `IsVisible=false`；无打开 Tab（`HasNoTabs`）时切换按钮隐藏。切换前后工具栏外框高度与上下边线不跳动。
+- **快捷键**：
+  - `Ctrl+E`（严格仅 Ctrl，排除 Shift/Alt）在编辑/预览间双向幂等切换，统一走 `SetPreviewModeAsync(tab, target)`（内部不自行翻转两次）。
+  - `Ctrl+S` 在预览态照常 UTF-8 写盘、清 `*`、按原规则清草稿、后台更新索引；不改变缓冲区文本，**不触发预览重新生成 HTML**。
+  - `Ctrl+B` 收起/展开左侧栏，不改变任何 Tab 的 `IsPreviewMode`，侧栏收起/拖宽不销毁编辑器与预览状态。
+  - `Ctrl+Shift+V` 预览绝不占用；因 AvaloniaEdit 12.0.0 默认只绑 `Ctrl+V`，已在每个 `TextEditor.KeyBindings` 显式添加 `Ctrl+Shift+V` 纯文本剪贴板粘贴（读纯文本、单 `UndoStack` 组替换选区、不经过 HTML/富文本）。
+  - 预览内 `Ctrl+C` 完全不拦截，走浏览器原生跨段落复制；代码侧辅助复制可用 `TryGetCommandManager().Copy()`，主路径靠原生复制。
+- **快捷键单通道（Win11 实测硬契约）**：`NativeWebView`（12.1.2）内部 `WithInputOnInput` 会把 WebView2 键盘输入重定向为 Avalonia `KeyDownEvent` 隧穿/冒泡到 `MainWindow`，同时页面 JS `keydown` 也会触发。必须同时满足：
+  1. `MainWindow.OnWindowKeyDownTunnel` 首行判断 `IsPreviewWebViewKeySource(e.Source)`（来源位于 `NativeWebView`、`MarkdownPreviewPresenter` 及其视觉祖先/后代链内）：命中则**立即 `return`，不置 `Handled`、不执行命令**；预览 WebView 内的 `Ctrl+E`/`Ctrl+S`/`Ctrl+B` 只由页面 JS 桥处理。
+  2. `preview.js` 在捕获阶段注册 `keydown`：仅当 `ctrlKey && !altKey && !metaKey && !shiftKey` 且键为 `e`/`s`/`b` 时 `preventDefault()` + `stopPropagation()`，忽略 `e.repeat`，发送 `{"type":"shortcut","action":"togglePreview"|"save"|"toggleLeftPanel"}`。
+  3. 编辑器/其他 Avalonia 控件焦点下由窗口隧道处理（`Ctrl+E` 排除 Shift/Alt 并置 `Handled=true`）。
+  4. C# `HandlePreviewShortcutAsync` 内置 `MarkdownPreviewShortcutFilter`（200ms 同 action 窗口去重），并校验来源 Tab 状态；重复桥接 `togglePreview` 只能生效一次。
+- **打开入口回编辑态**：`OpenNoteAsync(string notePath, CancellationToken cancellationToken = default, bool ensureEditMode = true)` 与 `OpenNoteAndSelectAsync` 默认 `ensureEditMode: true`——目标未打开则新建编辑态 Tab；已存在且在预览态则复用原 Tab（不重复入 `Tabs`），先切回编辑态再执行原有 Selection 定位/聚焦（搜索结果偏移→行号→原文回退逻辑不变，选中持续保留供 `Ctrl+C`）。使用 `ensureEditMode: true` 的调用点：左侧笔记列表（含新建后打开）、关键词内容命中与纯文件名分支、语义搜索 `OpenSemanticResultAsync`、问答/扩写参考定位 `OpenReferenceAsync`、预览 `.md` 互链。例外：① `apply_edit` 自动重开关闭的源 Tab（`ExpansionEditService`）传 `ensureEditMode: false`，后台语义重开不强改预览模式；② 用户直接点 Tab 标签走 `SelectTab`，保留各 Tab 自身 `IsPreviewMode` 并在切回预览 Tab 时触发快照/图片检查。脏 Tab 关闭三按钮、带 `*` 重命名拦截、删除移 `trash/` 规则不变。
+
+### 8.3 数据源、快照去重与异步状态机（无防抖）
+
+- **数据源与只读边界**：预览读取所属 Tab 的 `TextEditor.Document` 缓冲区文本（与 `*` 同源），不直接读磁盘文件作为预览源；不写 `.md`、不清 `*`、不改草稿缓存或其 `generation`、不触发索引更新。外部文件变动/缺失仍按既有缓冲区与草稿恢复契约处理。
+- **触发时机与禁防抖**：**严禁引入预览防抖 `DispatcherTimer` / `Task.Delay`**。只在三种情况触发「检查是否需要生成预览」：① 用户主动切入预览态；② 预览态 Tab 重新成为激活 Tab；③ 预览态期间缓冲区被程序逻辑改写（如 `apply_edit`、外部变动重载）。
+- **文本快照比对**：Tab 内存保存 `LastRenderedSourceText`（上次成功生成 HTML 的文本）。比对先比 `Length`，相等再 `string.Equals(current, snapshot, StringComparison.Ordinal)`；**禁止用磁盘 mtime 判断未变更**（未保存 `*` 修改不改磁盘 mtime）。
+- **文本版本 / 上屏归属 / 图片指纹分离**：
+  - Tab 侧字段：`LastRenderedSourceText`、`CachedBodyHtml`、`GeneratedHtmlVersion`（每次生成新 HTML 单调 +1）、`LastRenderedImageFingerprint`、`PreviewScrollTop`（全部仅内存）。
+  - Presenter 侧字段：`CurrentTabId` 与 `CurrentHtmlVersion`（仅 `UpdateBodyAsync` 真正上屏成功后才更新，失败保持旧值）及 JS 内 `currentTabId`（滚动上报携带）。
+  - 本地 `<img>` 带 `data-mynote-img="1"`，`ComputeImageFingerprint` 按各图片文件 `mtimeUtc` 与长度计算指纹。
+- **单共享 WebView 行为矩阵**（全应用恒为 1 个预览 WebView，不为每 Tab 各建常驻实例）：
+
+| 场景 | 行为 |
+|---|---|
+| 目标预览 Tab 的文本快照未变，且共享视图正显示该 Tab 该版本 | 若图片指纹也未变则**零视图调用**（不解析、不调 `UpdateBody`、连 `EnsurePageLoadedAsync` 也不调），DOM、滚动与选区原样保留；若图片指纹变了，仅调 `RefreshImagesAsync` 由 JS 改现有 `<img>` 的 `src` 查询参数 `iv`（不换 DOM、不重跑 Markdig、保留选区，图片响应带 `no-cache`） |
+| 共享视图已被别的预览 Tab 占用，但目标 Tab 文本快照未变 | **不重跑 Markdig**，直接重灌本 Tab `CachedBodyHtml`（附最新图片 `iv`）并恢复本 Tab `PreviewScrollTop`（钳制在可滚动范围） |
+| 目标 Tab 快照变化或首次预览 | `Task.Run` 后台线程跑 Markdig → 更新 `CachedBodyHtml`/`LastRenderedSourceText`/`GeneratedHtmlVersion` → 推送视图并恢复滚动位置 |
+
+- **异步防旧与失败重试**：每 Tab 用 `PreviewRenderGate` 串行化渲染检查；后台 Markdig 完成后回 UI 线程复读当前缓冲区文本，若解析期间快照又变则不推送旧 HTML 而重新检查（最多连续收敛 5 次，溢出合并到下一次 Background 检查）。若该 Tab 已非激活预览 Tab（`SelectedTab != tab` 或 `IsPreviewMode == false`），只更新自身缓存，**绝不推送共享 WebView**。HTML 已生成但 `UpdateBodyAsync` 返回 false 时，缓存与 `LastRenderedSourceText` 已保留而 `CurrentHtmlVersion != GeneratedHtmlVersion`，再次进入预览直接复用缓存 HTML 重推，不重跑 Markdig。
+- **与脏标记/草稿回调解耦**：预览态 `TextChanged` 用 `AttachTab` 中的独立订阅，第一行 `if (!tab.IsPreviewMode) return;`，只做 `tab.PreviewDirty = true` 与合并投递；绝不改动 `EditorTabViewModel` 原有 `_suppressDirty` 脏标记或 `WorkspaceViewModel` 草稿防抖回调。`apply_edit` 写入（`ApplyDocumentEdits`）与回执撤销（`UndoReceiptAsync`）的多项 `Document.Replace` 包在 `_workspace.BeginPreviewUpdateBatch()` 中；批次结束或单次 `TextChanged` 通过 `tab.PreviewCheckQueued` 合并投递到 `DispatcherPriority.Background` 做**一次**检查（JS 滚动上报自身的节流不属于正文解析防抖）。
+
+### 8.4 视觉排版、Markdig 配置与代码高亮
+
+- **暖纸排版**：CSS 变量与 `Themes/SolarizedLight.axaml` 协调（背景 `#FAF8F2`、标题 `#1B6BAB`、正文 `#3E4C52`、加粗 `#22323A`、斜体 `#6B5B45`、行内代码 `#B34738`、引用 `#5A7A74`、链接 `#1F74B8`）。`<main class="markdown-body">` 外层 `max-width: 860px; margin: 0 auto;`；正文字体栈 `-apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif`（约 `15px`、行高约 `1.6`），代码等宽栈 `Consolas, "Cascadia Code", "SF Mono", Menlo, monospace`。表格表头浅暖底、细分隔线、单元格 `overflow-wrap: anywhere` 并包 `.table-scroll`（`overflow-x: auto`）防撑爆。图片 `max-width: 100%; height: auto;`，失败显示占位。
+- **语法支持矩阵**：
+
+| 元素 | 行为 |
+|---|---|
+| 标题 H1～H6、段落、粗/斜体、引用块、有序/无序/嵌套列表、分割线、行内代码 | 标准渲染，暖纸配色 |
+| 删除线 | 支持（仅开 `EmphasisExtraOptions.Strikethrough`） |
+| 任务列表 `- [x]` / `- [ ]` | 渲染 `disabled` 只读复选框，点击不回写缓冲区 |
+| 围栏代码块 | highlight.js 本地高亮 + 语言标签 + 「复制代码」；无语言/未知语言回退纯文本 |
+| 超链接、GFM 管道表格 | 支持（链接规则见 8.5） |
+| 脚注 `[^label]` | 支持（`UseFootnotes()`）；正文渲染在 `.footnotes`，`#fn:`/`#fnref:` 点击按当前笔记 `#` 规则提示不定位 |
+| 本地图片 / 网络图片 | 白名单本地图（见 8.5） / 不加载，输出 `<span class="image-placeholder">[网络图片] 替代文字</span>` |
+| 数学公式 `$...$` / 原始 HTML / Mermaid 块 | 原样文本 / `.DisableHtml()` 转义纯文本 / 按普通代码块渲染（不画图） |
+
+- **Markdig 管道硬约束**：静态单例 `MarkdownPipeline`（线程安全，解析在调用方 `Task.Run` 后台执行）。**禁止直接用 `UseAdvancedExtensions()`**（会带入 Mathematics 等）；显式用 CommonMark 默认管道 + `UsePipeTables()` + `UseTaskLists()` + `UseEmphasisExtras(EmphasisExtraOptions.Strikethrough)`（不要无参重载以免附带下标/上标/高亮）+ `UseAutoLinks()` + `UseFootnotes()` + `.DisableHtml()`。
+- **自定义渲染器与 DOM**：用 Markdig 自定义渲染器扩展（`ReplaceOrAdd<CodeBlockRenderer>`、自定义链接/图片内联渲染器、`ObjectWriteBefore/After` 包 `.table-scroll`），**禁止靠正则替换 HTML 字符串**。代码块结构：`<div class="code-block">` → `<div class="code-header">`（语言名 `<span>` + `<button type="button" class="copy-code">复制代码</button>`）+ `<pre><code class="language-xxx">转义代码</code></pre>`。语言标签取 info string 首词，class 仅允许 `[A-Za-z0-9_+#.-]` 字符（非法语言 class 忽略但显示原标签），源码 HTML 编码。
+- **复制代码与划选**：事件绑定用 document 级事件委托（匹配 `.copy-code` 与 `a`），重设 `innerHTML` 后无需重绑。点击复制按钮读取 `<code>` 纯文本（`textContent`，不含围栏/语言标签/行号），经桥发给 C# 调现有 `IClipboardService.SetTextAsync` 写剪贴板（**不用** `navigator.clipboard` 避免权限弹窗）；成功后按钮立即变「已复制」，约 `1.5s` 恢复「复制代码」；C# 写剪贴板异常时状态栏非模态提示、日志只记异常类型。
+
+### 8.5 链接、`.md` 互链与本地图片
+
+- **外链与三重防跳走**：仅放行 `http://`、`https://`（大小写不敏感），交 `IExternalLinkOpener` 用系统默认浏览器打开（`Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })`）。其余协议（`javascript:`、`data:`、`file:`、`mailto:`）及 `//host/path` 网络路径不导航，状态栏提示「仅支持打开 http/https 外部链接」。页面自身绝不跳走：
+  1. `preview.js` 捕获阶段委托拦截所有 `<a>`：`e.preventDefault(); e.stopPropagation();`，用 `getAttribute("href")` 取**原始**目标（避免被解析成回环 origin 绝对 URL）发桥消息；`NavigationStarted` 除骨架页首次/必要加载地址外一律 `Cancel = true`（回环 origin 目标只拦截不转发）；`NewWindowRequested` 一律 `Handled = true` 交统一链接处理器。
+  2. `http/https` 即使以 `.md` 结尾也按外链外开，预览页 URL 不变。
+- **本地 `.md` 解析规则**：
+  - 相对路径以当前预览源笔记所在目录为基准（支持 `../` 与正反斜杠规范化）；**单个 `/` 开头按 `notes/` 根目录解释**（如 `/2026-11/c.md` → `<exe>/notes/2026-11/c.md`；不支持 `/notes/` 前缀写法，不映射盘根；`//` 拒绝）。
+  - 处理顺序：先剥离 `#fragment`、再剥离 `?query`（避免把 `%23` 编码文件名里的 `#` 误当 fragment），再做一次 `Uri.UnescapeDataString` 解码（中文、`%20` 空格）。本地 query 不作为文件名字符查找。
+  - 当前笔记内锚点：原始 `href` trim 后以 `#` 开头（含 `#fn:`/`#fnref:` 或纯 `#`）→ **不跳转、不切编辑态、不调 Presenter、不碰 DOM**，只给状态栏非模态提示「暂不支持笔记内标题定位」。跨笔记 `.md#fragment` 只剥掉 fragment 定位打开目标文件，不做目标内标题滚动。
+  - 安全底线：`Path.GetFullPath` 后必须在 `AppPaths.NotesDirectory` 目录前缀内（防同前缀目录欺骗，不能逃逸到 `trash/`、`config/`），扩展 `.md`（不区分大小写），`File.Exists` 为真；解码后含 `:` 或 NUL、盘符绝对路径、越界、非 `.md` 或不存在一律拒绝，状态栏提示 `链接目标笔记不存在或不在笔记库内：{显示文本}`，不弹模态框、不自动建文件、不开 Tab。
+- **本地图片规则**：
+  - 仅支持相对当前源 `.md` 所在目录的相对路径（支持正/反斜杠与一次 URL 解码）；解析后 `Path.GetFullPath` 必须在 `AppPaths.NotesDirectory` 内，且剥离 `#fragment` 与 `?query` 后扩展名属于 `.png`、`.jpg`、`.jpeg`、`.gif`、`.webp`、`.bmp`（大小写不敏感）。
+  - **禁止**：绝对盘符路径、**以 `/` 或 `\` 开头的根路径图片**（`/` 根形式只对 `.md` 互链开放，图片不开放）、`file:///`、越界逃逸 `notes/`、`.svg`/`.ico` 等非白名单扩展。违规或越界不输出本地图片地址，输出失败占位（含转义后的 alt）。
+  - 正常输出 `<img src="回环/image?src=..." alt="..." loading="lazy">`；404、读取或解码失败由 JS `error` 捕获阶段监听替换为占位元素（保留 alt 文本、防重复触发），不中断其余内容渲染。
+
+### 8.6 分层、回环服务安全与页面 / 消息桥协议
+
+- **四层解耦**（VM 不直接依赖 WebView 控件，单测用记录型 Fake Presenter）：
+  1. `IMarkdownPreviewHtmlRenderer`（`MarkdownPreviewHtmlRenderer`，Services 纯 C#）：静态管道，接口 `RenderBodyHtml(markdownText, sourceNoteDirectory, loopbackBaseUrl = null)`；纯内存计算，不碰 WebView、不写文件、不访问外网。
+  2. `IMarkdownPreviewLoopbackServer`（`MarkdownPreviewLoopbackServer`，Services 纯 C# `HttpListener`，DI 单例 + `IDisposable`）：**懒启动**（首次有 Tab 进入预览才启动，进程内全局仅 1 个，模型未就绪/未进预览前不启动），暴露基址 `http://127.0.0.1:<port>/<token>/`；随 `Program.Main` 的 `using ServiceProvider` 在退出时停止并释放。
+  3. `IMarkdownPreviewPresenter`（真实实现 `Views/MarkdownPreviewPresenter.axaml(.cs)`，管理全局唯一共享 `NativeWebView`）：懒初始化宿主（首次进预览才创建，主窗口启动与模型缺失时不碰 WebView2），骨架页加载一次，提供 `UpdateBodyAsync` / `RefreshImagesAsync` 等接口与 `CurrentTabId`/`CurrentHtmlVersion` 归属记录，转发桥事件。
+  4. `EditorTabViewModel` / `WorkspaceViewModel`（状态与规则源，`WorkspaceViewModel.Preview.cs`）：持有内存预览字段与 `SetPreviewModeAsync` 等幂等方法；`IExternalLinkOpener` 同为 DI 单例。`Program.cs` 注入依赖，模型缺失时构建 DI 或首次切预览也不触发 ONNX 加载。
+
+- **回环服务安全底线**：
+  1. **绑定**：仅 `IPAddress.Loopback`（`127.0.0.1`），禁止 `0.0.0.0`/`+`/局域网地址。**非管理员 `HttpListener` 前缀不能写 `http://127.0.0.1:0/`**（会抛 `HttpListenerException (87)`）；正确做法是先用 `TcpListener(IPAddress.Loopback, 0)` 申请临时空闲端口并立即释放，再用显式端口 `http://127.0.0.1:<port>/` 启动 `HttpListener`，端口冲突最多重试 15 个候选端口（无需 URL ACL 或管理员权限）。
+  2. **随机 token**：每次启动生成 128 位随机十六进制 token，所有合法路由位于 `/<token>/` 下；URL 解码后首段不等于 token 一律 `404`。
+  3. **方法**：仅允许 `GET`，其余一律 `405 Method Not Allowed`。
+  4. **防路径穿越**：路径段先 `Uri.UnescapeDataString`（必要时二次检查编码绕过），拒绝 `..`、盘符 `:`、反斜杠 `\`、斜杠混入段、空字节或规范化越界；绝不把原始请求路径直接拼成磁盘文件路径读取。
+  5. **固定路由白名单**：`/<token>/page`（骨架 HTML）、`/<token>/assets/{style.css,preview.js,highlight.min.js}`（内嵌资源固定映射）、`/<token>/image?src=<notes相对图片路径>`（单一 `src` 参数 URL 编码一次、服务端只解码一次；`Path.GetFullPath` 必须以笔记根目录加分隔符为前缀、扩展在白名单 6 种位图内、普通文件存在可读才返回字节与对应只读 MIME `image/png|jpeg|gif|webp|bmp`，否则 `404`/`403`——从服务端硬保证 `settings.json`、`data/*.db`、`trash/` 及任意磁盘文件读不出）。
+  6. **缓存**：HTML 与图片 `Cache-Control: no-cache`，保证同名图片更新后能看到新图。
+  7. **日志脱敏**：只记启动/停止、端口、异常类型/状态码；不记笔记内容、返回正文/图片字节或任何 Key。
+  8. **严格 CSP**（响应头与 `<meta>` 双下发）：`default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`（`'unsafe-inline'` 仅用于表格 `text-align` 等样式，脚本无内联、无 `unsafe-eval`；骨架页从回环 origin 加载使 `'self'` 匹配）。
+  9. **无 CORS**：不输出 `Access-Control-Allow-Origin` 等跨域放行头，靠同源策略阻止外部网页读取本地内容。
+  10. **生命周期**：退出后回环端口关闭、本应用拉起的 WebView2 子进程无残留孤儿进程。
+
+- **骨架页、DOM 更新与滚动**：骨架页通过 `Navigate` 只加载一次 `http://127.0.0.1:<port>/<token>/page`（首次或内部异常恢复时重载），正文更新不走 `NavigateToString` 整页重载。`<body>` 固定为 `<main id="content" class="markdown-body"></main>`。`preview.js` 暴露 `window.mynotePreview.updateBody(htmlString, scrollTopNumber?)`：未显式传 `scrollTopNumber` 时先记当前 `window.scrollY`，写 `#content.innerHTML`，对新增且未带 `data-highlighted` 的 `pre code` 逐个 `hljs.highlightElement(el)`，在 `requestAnimationFrame` 中把滚动位置恢复并钳制到 `[0, document.documentElement.scrollHeight - innerHeight]`。页面 `scroll` 事件节流约 **180ms** 上报 `scrollTop`（C# 写对应 Tab 纯内存 `PreviewScrollTop`，忽略非当前 `CurrentTabId` 或非激活预览 Tab 的迟到更新）。
+- **JS ↔ C# 桥**：桌面 WebView2 由包内 `WebViewHelper.BuildInvokeCSharpActionScript` 在文档创建时注入全局 `invokeCSharpAction`（内部调 `chrome.webview.postMessage`，`WebMessageReceived.Body` 直接是 JSON 字符串，与 `<script src>` 先后顺序无关）。统一由 `preview.js` 的唯一 `sendToHost(obj)` 优先调 `invokeCSharpAction(JSON.stringify(obj))`（保留 `chrome.webview.postMessage` 与 macOS `webkit.messageHandlers.postAvWebViewMessage` 兜底），业务代码不直接碰桥函数。统一经 `MarkdownPreviewBridgeMessageParser.TryParse` 校验 JSON 与 `type` 白名单、长度上限（单信封 **1 MB**，超限忽略并记一条脱敏 Warn）：
+  - `openLink`（`href` 上限 8,192 字符，`label` 供错误提示）
+  - `copyCode`（`code` 上限 200,000 字符，JS 与 C# 双重防御）
+  - `shortcut`（`action` 白名单 `togglePreview`/`save`/`toggleLeftPanel`，白名单外丢弃）
+  - `scroll`（`scrollTop` + `tabId`）
+
+  C# 收到消息后一律回 `Dispatcher.UIThread.InvokeAsync` 分发并校验来源 Tab 仍是当前激活预览 Tab；异步互链打开做好并发防重入与目标状态校验（如打开期间 Tab 已关闭则放弃定位）。
+
+### 8.7 宿主选型、环境参数、测试隔离与缺运行时兜底
+
+- **宿主选型**：公开 `NativeWebView` 默认原生 HWND 宿主（Windows 下 `ExperimentalOffscreen = false`）+ `AdapterPreference = [WebViewAdapterType.WebView2]`。`NativeWebViewCompositorHost` 是 `internal` 不能直接实例化；不选离屏 `ExperimentalOffscreen = true` 是因为它内部用未文档化 `CompositionCapture` 测试接口 + CPU 位图拷贝（源码自带 resize TODO）且 `WebView2CompAdapter.KeyInput` 是桩实现。默认 `WebViewAdapter.WindowsDefaultOrder` 为 `[WebView2, WebView1]`，**必须显式设 `AdapterPreference` 只含 WebView2**，防止 WebView2 不可用时静默回退旧 WebView1 绕过 `UserDataFolder` 与兜底契约。
+- **清单与常驻显隐**：原生 HWND 宿主依赖 [app.manifest](../src/MyNote/app.manifest) 的 `supportedOS` Win10/11 GUID `{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}`（不可删，否则 `NativeControlHost` 抛 `Unable to create child window for native control host`）。`NativeWebView` 从视觉树移除会销毁底层适配器（除非 `BeginReparenting`），因此全局唯一 `MarkdownPreviewPresenter` **常驻在编辑区 `Grid` 中仅用 `IsVisible` 控制显隐**，不随 Tab 切换重建（原生模式 `IsVisible=false` 完全隐藏、不遮挡编辑器，Avalonia Flyout/弹层显示在预览上方）。
+- **WebView2 环境参数**：订阅 `EnvironmentRequested`，Windows 下对 `WindowsWebView2EnvironmentRequestedEventArgs wv2`（命名空间 `Avalonia.Platform`）设置 `wv2.UserDataFolder = Path.Combine(appPaths.DataDirectory, "webview2")`、`wv2.Language = "zh-CN"`、`e.EnableDevTools = false`（仅开发调试临时开启）；非 Windows 不强转 `wv2`，走 `AppleWKWebViewEnvironmentRequestedEventArgs` 默认分支。
+- **缺 WebView2 Runtime / 初始化失败兜底**：结合 `WebViewAdapterInfo.GetAdapterInfo(WebViewAdapterType.WebView2)`（`DetailedWebViewAdapterInfo.IsInstalled/IsSupported`）、`AdapterCreated`/`AdapterDestroyed`/`NavigationCompleted(IsSuccess)`/`ProcessTerminated` 与 **15 秒一次性初始化看门狗**（仅用于首次环境初始化兜底，不是正文防抖），以及页面脚本就绪前的待发缓存（在 `NavigationCompleted` 后推送）。失败时在预览区隐藏 WebView 并显示中文非模态面板（文案「Markdown 预览不可用：未检测到可用的 WebView2 运行时或初始化失败，可继续使用纯文本编辑与 Ctrl+S 保存。」+「返回编辑」按钮）；工具栏切换按钮与 `Ctrl+E` 同样随时可回编辑态，绝不崩溃或阻塞 `StartupInitializer` 启动。
+- **测试与原型验证纪律**：预览逻辑测试用 Fake `IMarkdownPreviewPresenter` 断言 Markdig/`UpdateBody` 调用次数与状态迁移（覆盖零 DOM 重绘、被占重灌缓存、打字零触发、`apply_edit` 批量只渲染一次、回执撤销一次、图片更新仅刷图、上屏失败缓存重试、跨 Tab 慢渲染不覆盖、模型缺失 DI 隔离、缺运行时兜底与快捷键单通道）；回环安全用真实本机 HTTP 测试（错 token `404`、非 GET `405`、`%2e%2e%2f` 等编码穿越非 200、读不到 `.md`/`.db`/`settings.json`/`.svg`、白名单 PNG 200 且字节一致）。预览自动化测试与进程验收结果见 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md) 第 19 节。

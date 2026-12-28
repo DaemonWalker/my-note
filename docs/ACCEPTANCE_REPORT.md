@@ -1,9 +1,9 @@
-# M6 验收报告：设置整合、全量回归与 Windows 便携验收
+# MyNote 验收报告（累计）
 
-> 本文是 MyNote V1（tag `v1.0.0`）的总验收报告，按原 M6 验收模板落盘。严格区分①自动化测试、②发布 exe / zip 解压实测进程冒烟、③人工手测与环境限制未验证项。
-> 归档说明：原 `specs/` 下的 M0～M6 式样书、M0～M5 过程报告及 `IMPLEMENTATION_PLAN.md` 已从当前工作区精简移除，完整原文与验收时版本可从 Git tag `v1.0.0` 取回；本文正文中提及的这些历史文件名均指该存档版本。
+> 本文是 MyNote 跨版本累计维护的验收报告，严格区分①自动化测试、②发布 exe / zip 解压实测进程冒烟、③人工手测与环境限制未验证项。后续 Post-V1 特性的验收证据以新章节追加（已有第 19 节单栏 Markdown 预览），待手测项持续更新到第 15 节。
+> 历史基线说明：**第 1～18 节为 MyNote V1（tag `v1.0.0`，M6，验收日期 2026-12-24）的原始验收记录**（当时机器仅 1 台 Windows x64），按原 M6 模板保留存档；其中关于“不做预览/无 WebView 包/旧扩写按钮”等表述只反映该历史基线，现行契约以 [ENGINEERING.md](ENGINEERING.md) 为准。第 15 节已追加 Post-V1 待手测项，第 19 节为 Post-V1 验收补充。
+> 归档说明：原 `specs/` 下的 M0～M6 式样书、M0～M5 过程报告及 `IMPLEMENTATION_PLAN.md` 已从当前工作区精简移除，完整原文与验收时版本可从 Git tag `v1.0.0` 取回；本文正文中提及的这些历史文件名均指该存档版本。原 `docs/V1_ACCEPTANCE_REPORT.md` 已更名为本文件（`docs/ACCEPTANCE_REPORT.md`）。
 > 现行文档：[需求与技术定案](REQUIREMENTS.md) · [工程与界面契约](ENGINEERING.md) · [AGENTS.md](../AGENTS.md)
-> 验收日期：2026-12-24。验收机器：本机（仅 1 台 Windows x64 机器）。
 
 ## 1. 版本 / Git 提交哈希 / Tag
 
@@ -198,7 +198,7 @@ VC++ 运行库前序遗留项：M1 报告归入 M6 的“VC 运行库长期随�
 
 ## 13. 产品与“不做项”边界回归核对矩阵（M6-2；现行不做清单见 [ENGINEERING.md](ENGINEERING.md) 第 7 节）
 
-以下为代码/包清单检索 + 自动化测试 + 发布 exe 冒烟的逐项核对结果（非人工肉眼项已注明）：
+以下为代码/包清单检索 + 自动化测试 + 发布 exe 冒烟的逐项核对结果（非人工肉眼项已注明）。**注意：本表是 tag `v1.0.0`（2026-12-24）时点的历史快照**；后续 Post-V1 已解禁笔记单栏 Markdown 预览（引入 Markdig 与 `Avalonia.Controls.WebView`）并将扩写改为原生工具循环 Agent，现行边界以 [ENGINEERING.md](ENGINEERING.md) 与本文第 19 节为准：
 
 | 边界 / 领域 | 核对结论与证据 |
 |---|---|
@@ -269,6 +269,12 @@ M6 全流程真实冒烟与压力复跑发现并及时修复了 4 个真实/稳�
 8. **物理断电/蓝屏瞬间原子替换持久性：未验证（硬件条件限制）**。已用提交前故障注入与 `Process.Kill` 强杀覆盖进程崩溃场景。
 9. **数万片段超大个人库每次 `Ctrl+S` 增量内存快照重建的内存峰值手感：未验证（待用户大库实测）**。当前按定案不全表重读 SQLite 向量 BLOB。
 10. **用户自己在 Windows 资源管理器中跨盘手动剪切/打包整个用户目录到另一台电脑双击运行（人工 Explorer 操作）：未验证（待用户手测）**。已用发布进程级 `shutil.copytree` 跨深度路径复制 + 旧目录改名不存在的严格进程测试覆盖同等路径语义。
+11. **Post-V1 Markdown 单栏预览真人/跨机手测项：未验证（待用户手测）**（自动化与 Win11 真机脚本化证据见第 19 节，不能替代以下手测）：
+    - 暖纸预览配色的长期肉眼阅读美感、125% DPI 下阅读拥挤度与多显示器跨屏拖动/DPI 动态切换手感（150% DPI 自动化截图已核对整体布局正常）。
+    - 连续快速操作（滚轮/拖窗口边缘/拖分隔条/同时弹菜单）下是否偶发闪烁、黑边或残影；鼠标跨段落连续划选、预览内 `Ctrl+C` 与「复制代码」悬停手感（脚本化点击复制与 1.5s 文案恢复已通过进程测试）。
+    - 预览切回编辑器后中文输入法（IME）组合输入手感，以及真实键鼠习惯下 `Ctrl+Shift+V` 纯文本粘贴确认（Headless 已验证 KeyBinding 与纯文本写入）。
+    - 在未安装 WebView2 Runtime 的真实干净物理机/虚拟机/Win10 老镜像上的缺运行时兜底表现（Headless 已通过注入不可用探针验证兜底面板，本机无法安全卸载 WebView2 Runtime 做真机测试），以及跨干净物理机复制便携目录后的整体运行表现。
+    - macOS 真机 `WKWebView` 表现：留待后续 macOS 移植阶段验证（当前不面向 Linux 做 WebView 适配承诺）。
 
 ## 16. 真实 DeepSeek/Kimi 联调状态
 
@@ -286,3 +292,39 @@ M6 全流程真实冒烟与压力复跑发现并及时修复了 4 个真实/稳�
 - 产品代码已知阻塞缺陷：**0**（M6 发现的两个首启/日志真实缺陷已修复并通过全量与发布回归）。
 - 环境限制未验证项：存在——最重要的是**另一台无 .NET 干净物理机/VM 实测未验证**、**真实 DeepSeek/Kimi 与本地 LLM 服务联调未验证**、以及第 15 节列出的**人工手测项未验证（待用户手测）**。
 - 按 M6 式样书 5.3 与第 7 节规定（“只有标准测试、发布 exe、zip 解压启动和可执行的干净环境场景均完成后，M6 才能标为完成……环境限制造成的未验证项必须原样列出，由用户决定是否接受该交付状态”），本次已完成全部可自动执行的标准测试、干净 zip 打包与解压实测、离线检索、便携迁移、ACL 只读目录和强杀恢复验证；上述环境限制与人工手测未验证项原样保留，交由用户决定是否接受并做最终手测/跨机验收。
+
+
+---
+
+## 19. Post-V1 单栏 Markdown 预览验收补充（2026-12-27）
+
+> 本节记录 Post-V1 单栏 Markdown 预览特性的三层验收证据与未验证边界，长期契约已并入 [ENGINEERING.md 第 8 节](ENGINEERING.md)（原 `MARKDOWN_PREVIEW_SPEC.md` 已合并删除）。实现提交为 `71e1c49`（`feat: add markdown preview and expansion workflow`），后续扩写 Agent 调整见 `2da0a18` 及之后工作区状态。第③层真人手测未验证项统一列入本文 **第 15 节第 11 条**。
+
+### 19.1 已纳入的 4 项追加确认决策
+
+1. 文本不变但本地图片文件更新时，再次进入/激活预览显示新图；不重跑 Markdig、不替换正文 DOM，仅刷新图片缓存版本参数 `iv`。
+2. `.md` 互链同时支持相对路径和以 `/` 开头的 `notes/` 根目录路径（`//` 网络/UNC 形式拒绝；图片不开放 `/` 根路径）。
+3. 当前笔记内的 `#标题`（含脚注 `#fn:`/`#fnref:`）链接不跳转、不切编辑态、不碰视图，只给状态栏提示「暂不支持笔记内标题定位」。
+4. 启用 Markdig `UseFootnotes()`，脚注正式纳入语法支持矩阵与自动化测试。
+
+### 19.2 第①层：自动化测试（已执行通过）
+
+- 2026-12-27 执行：`dotnet restore MyNote.sln`（成功）→ `dotnet build MyNote.sln -c Release`（**0 警告 0 错误**）→ `dotnet test MyNote.sln -c Release`（全量未跳过 `OnlineModelDownload` 或 `RequiresModel`）。
+- 结果：**总计 345，通过 345，失败 0，跳过 0**（约 2 分 47 秒），其中新增预览测试 **31 个**全部通过（`MarkdownPreviewLogicTests.cs`、`MarkdownPreviewLoopbackServerTests.cs`、`MarkdownPreviewWorkspaceTests.cs`、`MarkdownPreviewUiTests.cs`），未出现 `readerChecks` 偶发失败。测试零 Python，网络测试均走 `127.0.0.1`。
+- 覆盖要点：Markdig 语法/HTML 转义/图片占位与语言 class 白名单、互链路径边界与 `ensureEditMode`、Fake Presenter 快照去重与共享视图切换矩阵、`apply_edit` 批量/回执单次重渲染、回环 HTTP token/方法/编码穿越/白名单图片安全、1280×780 与 1024×640 工具栏布局、无模型 DI 隔离、WebView 重定向 KeyEvent 单通道、缺运行时探针兜底、慢渲染乱序与上屏失败缓存重试。
+
+### 19.3 第②层：发布包、zip 进程冒烟与真实 WebView2 E2E（已执行通过）
+
+- **隔离发布与打包**：因当时仓库 `publish/MyNote` 存有 2026-12-24 遗留运行时数据，使用临时隔离目录执行 `dotnet publish ... -o <临时>/publish` 与 `py tools/package_m6_release.py --publish-dir <临时>/publish --zip-path <临时>/MyNote-win-x64.zip`，未清理/覆盖默认 `publish` 产物。输出 `[PASS]`：zip 251 个文件、约 88.57 MB、SHA-256 `a9ec38396c7a625f79e9e1525e00bbcc075527c6428a9de95118dad88baa8f08`（隔离临时验收产物，非仓库基线产物）；根目录直接含 `MyNote.exe`、`Markdig.dll`、`Avalonia.Controls.WebView.dll`、`便携说明.txt` 与 6 个 VC++ CRT DLL，无 `model.onnx`、个人数据、`data/webview2`、`config/settings.json`、`.py` 或外层目录；`deps.json` 无 `AvaloniaUI.Licensing` / 付费 `Avalonia.Controls.Markdown`，无松散 `av-webview.mjs`。
+- **zip 深路径无模型进程冒烟**：解压到 `%TEMP%\...\a\b\c\d\app`，剔除 `DOTNET_ROOT`、PATH 仅保留 `System32` 后启动：8 秒后进程存活、主窗口句柄有效并正常显示无模型引导；`CloseMainWindow()` 后 12 秒内正常退出无残留。运行时自动创建同级 6 个数据目录；日志确认模型就绪前未启动预览回环服务、未进预览前未创建 `data/webview2`（懒初始化通过）。
+- **zip 内真实 `MyNote.exe` WebView2 预览进程冒烟（UIA + 物理鼠标）**：隔离深路径解压 + NTFS 目录联接挂接只读模型进入主界面，UIA 打开含表格笔记并物理点击 `PreviewModeToggleButton`：WebView 内标题文本可由 UIA 读取（`uiaRenderedHeading=True`）、按钮名变为「返回编辑」；`UserDataFolder` 位于该实例 `data/webview2`，回环端口运行期可连；正常关闭后回环端口立即断开、残留 `MyNote.exe` 与按 `UserDataFolder` 过滤的 `msedgewebview2.exe` 均为 0。目录联接用非递归删除安全移除，仓库根模型完好。
+- **真实 Win11 窗口 + 产品 `MainWindow` WebView2 E2E（非 Headless，17 项检查全 PASS）**：在临时真实窗口宿主运行产品 `MainWindow` + 真实 Presenter/回环服务/Markdig，150% DPI 截图人工查看整体暖纸布局与右上角「返回编辑」按钮正常（仅核对布局，审美未验收）：
+  - CSP 下 highlight.js 生成高亮 span、本地 PNG `naturalWidth` 正确、表格/脚注/转义 `<script>`/原样 `$E=mc^2$` 符合预期；
+  - 图片文件更新但文本不变：重进预览后 `<img>` DOM 引用 `===` 不变、`GeneratedHtmlVersion` 不变（不重跑 Markdig），仅 `iv` 更新并加载新尺寸图片；
+  - 外链外开且页面 URL 不变、当前笔记 `#` 只提示不跳转、复制代码写入系统剪贴板且按钮 1.5s 恢复文案、`.md` 互链打开目标编辑 Tab 且预览页 URL 不变、切回同一预览 Tab 原 DOM 保留；
+  - `keybd_event` 物理键在 WebView 内 `Ctrl+E` 双向切换、`Ctrl+S` 保存未落盘改动且不增 `GeneratedHtmlVersion`、`Ctrl+B` 收起侧栏并保持预览、`Ctrl+C` 跨段落原生复制成功；连续 50 次预览 Tab 切换后仍就绪；关闭后回环服务停止且 WebView2 子进程残留为 0。
+- **宿主与原型核实结论**：桌面端桥函数为文档创建时注入的全局 `invokeCSharpAction`（`preview.js` 只在交互或 `NavigationCompleted` 后调用）；`NativeWebView` 原生 HWND 宿主（`ExperimentalOffscreen=false`）键盘、剪贴板、`IsVisible=false` 隐藏、弹层遮挡、50 次切换均通过，故不采用离屏 Experimental CompositionCapture 方案；CSP（响应头与 `<meta>` 双下发）下本地 highlight.js、外置 `preview.js` 与回环图片均正常加载，无内联脚本、`unsafe-eval` 需求。
+
+### 19.4 第③层：真人手测状态
+
+未执行项已全部列入本文 **第 15 节第 11 条**，状态均为「未验证（待用户手测）」（macOS `WKWebView` 留待后续移植阶段），不以 Headless、UIA 或一次性自动化窗口检查冒充人工验收通过。
