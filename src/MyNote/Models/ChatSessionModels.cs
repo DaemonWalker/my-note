@@ -151,6 +151,7 @@ public sealed class ChatSessionData
     public bool ReferenceNotesEnabled { get; set; } = true;
     public string ExpansionMode { get; set; } = ExpansionModes.Auto;
     public ExpansionWorkflowSnapshot ExpansionWorkflow { get; set; } = new();
+    public AiReviewState ReviewState { get; set; } = new();
 
     [JsonIgnore]
     public ExpansionSpec? ExpansionSpec
@@ -222,6 +223,7 @@ public sealed class ChatSessionData
         AccumulatedReferences = new List<ReferenceSnapshot>();
         ExpansionMode = ExpansionModes.Auto;
         ExpansionWorkflow = new ExpansionWorkflowSnapshot();
+        ReviewState = new AiReviewState();
         if (resetReferenceSwitch)
         {
             ReferenceNotesEnabled = true;
@@ -237,6 +239,7 @@ public sealed class ChatSessionData
             ReferenceNotesEnabled = ReferenceNotesEnabled,
             ExpansionMode = ExpansionModes.Normalize(ExpansionMode),
             ExpansionWorkflow = (ExpansionWorkflow ?? new ExpansionWorkflowSnapshot()).Clone(),
+            ReviewState = (ReviewState ?? new AiReviewState()).Clone(),
             InitialKnowledgeText = InitialKnowledgeText,
             InitialPrompt = InitialPrompt,
             SourceNoteRelativePath = SourceNoteRelativePath,

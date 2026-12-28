@@ -20,15 +20,18 @@ public sealed class ExpansionModeTests
     [Fact]
     public void ExpansionDirections_NormalizeLegacyKeysAndSuggestions_AreConsistent()
     {
-        Assert.Equal(new[] { "auto", "concept", "example", "argument", "practice" }, ExpansionModes.Keys);
-        Assert.Equal(new[] { "自动判断", "解释概念", "补充示例", "梳理论证", "实践整理" }, ExpansionModes.DisplayNames);
+        Assert.Equal(new[] { "auto", "review" }, ExpansionModes.Keys);
+        Assert.Equal(new[] { "AI 扩写", "AI 审计" }, ExpansionModes.DisplayNames);
         Assert.Equal(ExpansionModes.Auto, ExpansionModes.Normalize(null));
         Assert.Equal(ExpansionModes.Auto, ExpansionModes.Normalize("unknown"));
-        Assert.Equal(ExpansionModes.Concept, ExpansionModes.Normalize(ExpansionModes.LegacyExcerpt));
-        Assert.Equal(ExpansionModes.Auto, ExpansionModes.Normalize(ExpansionModes.LegacyInsight));
-        Assert.Equal(ExpansionModes.Argument, ExpansionModes.Normalize(ExpansionModes.LegacyHypothesis));
-        Assert.Equal(ExpansionModes.Practice, ExpansionModes.Normalize(ExpansionModes.LegacyProcedure));
+        foreach (string oldMode in new[] { ExpansionModes.Concept, ExpansionModes.Example, ExpansionModes.Argument, ExpansionModes.Practice,
+                     ExpansionModes.LegacyExcerpt, ExpansionModes.LegacyInsight, ExpansionModes.LegacyHypothesis, ExpansionModes.LegacyProcedure })
+        {
+            Assert.Equal(ExpansionModes.Auto, ExpansionModes.Normalize(oldMode));
+        }
+        Assert.Equal(ExpansionModes.Review, ExpansionModes.Normalize("review"));
         Assert.True(ExpansionModes.IsLegacy("procedure"));
+        Assert.True(ExpansionModes.IsLegacy("concept"));
 
         for (int i = 0; i < ExpansionModes.Keys.Count; i++)
         {
@@ -46,30 +49,22 @@ public sealed class ExpansionModeTests
         var spec = new ExpansionSpec
         {
             Purpose = "面向初学者讲清分布式缓存失效",
-            ContentFocus = new List<string> { ExpansionFocusKeys.ConceptExplanation, ExpansionFocusKeys.ExampleOrCounterexample },
-            Audience = "初学者",
-            Depth = "deep",
-            OutputForm = "clean_markdown",
-            AllowResearch = true,
-            Source = ExpansionSpecSources.Explicit,
-            Assumptions = new List<string> { "推断部分深度细节" }
+            Source = ExpansionSpecSources.Explicit
         };
         string auto = ChatPromptBuilder.BuildSystemPrompt(true, Array.Empty<ReferenceSnapshot>(), ExpansionModes.Auto, true, spec);
-        foreach (string mode in ExpansionModes.Keys.Skip(1))
-        {
-            string prompt = ChatPromptBuilder.BuildSystemPrompt(true, Array.Empty<ReferenceSnapshot>(), mode, false, spec);
-            Assert.Contains("【本轮扩写方向：", prompt);
-            Assert.Contains("【本轮 ExpansionSpec】", prompt);
-            Assert.Contains("面向初学者讲清分布式缓存失效", prompt);
-            Assert.DoesNotContain("摘录消化", prompt);
-        }
+        string review = ChatPromptBuilder.BuildSystemPrompt(true, Array.Empty<ReferenceSnapshot>(), ExpansionModes.Review, true, spec);
 
         Assert.Contains("【本轮扩写方向：自动判断】", auto);
-        Assert.Contains("【本轮扩写方向：解释概念】", ChatPromptBuilder.BuildSystemPrompt(true, Array.Empty<ReferenceSnapshot>(), ExpansionModes.Concept));
-        Assert.Contains("【本轮扩写方向：补充示例】", ChatPromptBuilder.BuildSystemPrompt(true, Array.Empty<ReferenceSnapshot>(), ExpansionModes.Example));
-        Assert.Contains("【本轮扩写方向：梳理论证】", ChatPromptBuilder.BuildSystemPrompt(true, Array.Empty<ReferenceSnapshot>(), ExpansionModes.Argument));
-        Assert.Contains("【本轮扩写方向：实践整理】", ChatPromptBuilder.BuildSystemPrompt(true, Array.Empty<ReferenceSnapshot>(), ExpansionModes.Practice));
-        foreach (string kind in ContentSourceKinds.All) Assert.Contains(kind, auto);
+        Assert.Contains("【本轮 ExpansionSpec】", auto);
+        Assert.Contains(ChatPromptBuilder.ExpansionVoiceInstruction, auto);
+        Assert.Contains("submit_review", review);
+        Assert.Contains("不联网", review);
+        Assert.Contains("不凑问题", review);
+        Assert.DoesNotContain("ExpansionSpec", review);
+        Assert.DoesNotContain("笔记正文口吻契约", review);
+        Assert.DoesNotContain("Markdown 正文组织要求", review);
+        Assert.DoesNotContain("面向初学者讲清分布式缓存失效", review);
+        Assert.Contains(ChatPromptBuilder.ReviewRoleInstruction, review);
         Assert.Contains("不联网搜索", auto);
         Assert.Contains("版本号", auto);
         Assert.Contains(ChatPromptBuilder.NoAboveThresholdReferenceText, auto);
@@ -97,16 +92,9 @@ public sealed class ExpansionModeTests
     [Fact]
     public void BuildChatMessages_UsesDirectionDefaultInstructionAndKeepsExplicitPromptAndFollowUps()
     {
-        var fragments = new Dictionary<string, string>
+        foreach (string mode in ExpansionModes.Keys)
         {
-            [ExpansionModes.Concept] = "解释核心概念",
-            [ExpansionModes.Example] = "正例与反例",
-            [ExpansionModes.Argument] = "主张、前提",
-            [ExpansionModes.Practice] = "前置条件",
-            [ExpansionModes.Auto] = "目的"
-        };
-        foreach ((string mode, string fragment) in fragments)
-        {
+            bool review = mode == ExpansionModes.Review;
             var session = new ChatSessionData
             {
                 SessionId = ChatSessionIds.Expansion,
@@ -119,13 +107,17 @@ public sealed class ExpansionModeTests
                 }
             };
             List<ChatMessage> msgs = ChatPromptBuilder.BuildChatMessages(session, Array.Empty<ReferenceSnapshot>(), "SYS");
-            Assert.Equal("【原文】\n原文A\n\n【扩写要求】\n" + ChatPromptBuilder.GetDefaultExpansionInstruction(mode), msgs[1].Content);
-            Assert.Contains(fragment, msgs[1].Content);
+            Assert.Equal(review
+                ? "【待审计原文】\n原文A\n\n【审计要求】\n" + ChatPromptBuilder.DefaultReviewInstruction
+                : "【原文】\n原文A\n\n【扩写要求】\n" + ChatPromptBuilder.DefaultExpansionInstruction, msgs[1].Content);
+            Assert.Contains(review ? "审计" : "扩写", msgs[1].Content);
             Assert.Equal("追问", msgs[3].Content);
             Assert.DoesNotContain("【原文】", msgs[3].Content);
 
             session.Messages[0].Content = "自定义要求";
-            Assert.Equal("【原文】\n原文A\n\n【扩写要求】\n自定义要求", ChatPromptBuilder.BuildChatMessages(session, Array.Empty<ReferenceSnapshot>(), "SYS")[1].Content);
+            Assert.Equal(review
+                ? "【待审计原文】\n原文A\n\n【审计要求】\n自定义要求"
+                : "【原文】\n原文A\n\n【扩写要求】\n自定义要求", ChatPromptBuilder.BuildChatMessages(session, Array.Empty<ReferenceSnapshot>(), "SYS")[1].Content);
 
             session.Messages = new List<ChatMessageData> { new() { Role = ChatRoles.User, Sequence = 1, Content = "纯输入内容" } };
             Assert.Equal("纯输入内容", ChatPromptBuilder.BuildChatMessages(session, Array.Empty<ReferenceSnapshot>(), "SYS")[1].Content);
@@ -138,11 +130,11 @@ public sealed class ExpansionModeTests
         var session = new ChatSessionData
         {
             SessionId = ChatSessionIds.Expansion,
-            ExpansionMode = ExpansionModes.Argument,
+            ExpansionMode = ExpansionModes.Review,
             ExpansionWorkflow = new ExpansionWorkflowSnapshot { ExecutionMode = ExpansionExecutionModes.Lightweight, Spec = new ExpansionSpec { Purpose = "测试目的", Source = ExpansionSpecSources.Explicit } }
         };
         ChatSessionData clone = session.Clone();
-        Assert.Equal(ExpansionModes.Argument, clone.ExpansionMode);
+        Assert.Equal(ExpansionModes.Review, clone.ExpansionMode);
         Assert.Equal("测试目的", clone.ExpansionSpec!.Purpose);
 
         string root = Path.Combine(Path.GetTempPath(), "mynote-expmode-legacy-" + Guid.NewGuid().ToString("N"));
@@ -181,7 +173,10 @@ public sealed class ExpansionModeTests
                 Assert.Null(legacy.ExpansionSpec);
                 legacy.ExpansionMode = ExpansionModes.Practice;
                 await store.SaveSessionAsync(legacy);
-                Assert.Equal(ExpansionModes.Practice, (await store.LoadSessionAsync("legacy")).ExpansionMode);
+                Assert.Equal(ExpansionModes.Auto, (await store.LoadSessionAsync("legacy")).ExpansionMode);
+                legacy.ExpansionMode = ExpansionModes.Review;
+                await store.SaveSessionAsync(legacy);
+                Assert.Equal(ExpansionModes.Review, (await store.LoadSessionAsync("legacy")).ExpansionMode);
             }
 
             await using (var verify = new SqliteConnection($"Data Source={dbPath};Pooling=False"))
@@ -213,26 +208,26 @@ public sealed class ExpansionModeTests
             await vm.InitializeAsync();
             Assert.Equal(ExpansionModes.Auto, vm.CurrentModeKey);
 
-            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Concept);
-            Assert.Equal(ExpansionModes.Concept, vm.CurrentModeKey);
-            Assert.Equal(ExpansionModes.GetPromptSuggestions(ExpansionModes.Concept), vm.PromptSuggestions.Select(p => p.Text).ToArray());
+            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Review);
+            Assert.Equal(ExpansionModes.Review, vm.CurrentModeKey);
+            Assert.Equal(ExpansionModes.GetPromptSuggestions(ExpansionModes.Review), vm.PromptSuggestions.Select(p => p.Text).ToArray());
 
-            vm.InputPrompt = "这段摘录讲什么";
+            vm.InputPrompt = "检查这段文字的事实风险";
             await vm.SendAsync();
-            Assert.Contains("【本轮扩写方向：解释概念】", ctx.Chat.Requests[0].Messages[0].Content);
+            Assert.Contains(ChatPromptBuilder.ReviewRoleInstruction, ctx.Chat.Requests[0].Messages[0].Content);
 
-            vm.InputPrompt = "再举个例子";
+            vm.InputPrompt = "重点看事实断言";
             await vm.SendAsync();
-            Assert.Contains("【本轮扩写方向：解释概念】", ctx.Chat.Requests[^1].Messages[0].Content);
+            Assert.Contains(ChatPromptBuilder.ReviewRoleInstruction, ctx.Chat.Requests[^1].Messages[0].Content);
 
             using var store2 = new ChatDatabaseStore(ctx.Paths);
             ExpansionChatViewModel vm2 = ctx.NewExpansionVm(store2);
             await vm2.InitializeAsync();
-            Assert.Equal(ExpansionModes.Concept, vm2.CurrentModeKey);
-            Assert.Equal(ExpansionModes.GetIndex(ExpansionModes.Concept), vm2.SelectedModeIndex);
-            vm2.InputPrompt = "换角度再讲一次";
+            Assert.Equal(ExpansionModes.Review, vm2.CurrentModeKey);
+            Assert.Equal(ExpansionModes.GetIndex(ExpansionModes.Review), vm2.SelectedModeIndex);
+            vm2.InputPrompt = "继续看逻辑";
             await vm2.SendAsync();
-            Assert.Contains("【本轮扩写方向：解释概念】", ctx.Chat.Requests[^1].Messages[0].Content);
+            Assert.Contains(ChatPromptBuilder.ReviewRoleInstruction, ctx.Chat.Requests[^1].Messages[0].Content);
         }
         finally
         {
@@ -249,7 +244,7 @@ public sealed class ExpansionModeTests
             await ctx.AddProfileAsync();
             ExpansionChatViewModel vm = ctx.NewExpansionVm();
             await vm.InitializeAsync();
-            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Example);
+            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Review);
             vm.InputPrompt = "我觉得专注比时间长短重要";
             await vm.SendAsync();
 
@@ -261,11 +256,11 @@ public sealed class ExpansionModeTests
             await vm.RefreshHistoryAsync();
             Assert.Single(vm.HistoryItems);
             await vm.OpenHistoryItemAsync(vm.HistoryItems[0]);
-            Assert.Equal(ExpansionModes.Example, vm.CurrentModeKey);
-            Assert.Equal(ExpansionModes.GetIndex(ExpansionModes.Example), vm.SelectedModeIndex);
-            vm.InputPrompt = "补充一下反例";
+            Assert.Equal(ExpansionModes.Review, vm.CurrentModeKey);
+            Assert.Equal(ExpansionModes.GetIndex(ExpansionModes.Review), vm.SelectedModeIndex);
+            vm.InputPrompt = "再核对一下因果";
             await vm.SendAsync();
-            Assert.Contains("【本轮扩写方向：补充示例】", ctx.Chat.Requests[^1].Messages[0].Content);
+            Assert.Contains(ChatPromptBuilder.ReviewRoleInstruction, ctx.Chat.Requests[^1].Messages[0].Content);
         }
         finally
         {
@@ -293,19 +288,20 @@ public sealed class ExpansionModeTests
             Assert.Contains("【本轮扩写方向：自动判断】", ctx.Chat.Requests[0].Messages[0].Content);
             Assert.Contains(ChatPromptBuilder.DefaultExpansionInstruction, ctx.Chat.Requests[0].Messages[1].Content);
 
-            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Practice);
-            await vm.ReapplyModeToFirstTurnAsync();
-            Assert.Equal(2, vm.Messages.Count);
-            string lastUser = ctx.Chat.Requests[^1].Messages.Last(m => m.Role == "user").Content;
-            Assert.Contains("【本轮扩写方向：实践整理】", ctx.Chat.Requests[^1].Messages[0].Content);
-            Assert.Contains("请整理前置条件", lastUser);
-            Assert.Empty(vm.ErrorText);
+            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Review);
+            Assert.Equal(ExpansionModes.Auto, vm.CurrentModeKey);
+            Assert.Contains("新对话", vm.NoticeText);
 
-            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Concept);
-            vm.InputPrompt = "接着追问一句";
+            await vm.NewConversationAsync();
+            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Review);
+            vm.InputPrompt = "检查逻辑";
             await vm.SendAsync();
-            Assert.Contains("【本轮扩写方向：解释概念】", ctx.Chat.Requests[^1].Messages[0].Content);
-            Assert.Equal("接着追问一句", ctx.Chat.Requests[^1].Messages[^1].Content);
+            Assert.Contains(ChatPromptBuilder.ReviewRoleInstruction, ctx.Chat.Requests[^1].Messages[0].Content);
+            Assert.DoesNotContain("ExpansionSpec", ctx.Chat.Requests[^1].Messages[0].Content);
+
+            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Auto);
+            Assert.Equal(ExpansionModes.Review, vm.CurrentModeKey);
+            Assert.Contains("新对话", vm.NoticeText);
         }
         finally
         {
@@ -322,16 +318,16 @@ public sealed class ExpansionModeTests
             await ctx.AddProfileAsync();
             ExpansionChatViewModel vm = ctx.NewExpansionVm();
             await vm.InitializeAsync();
-            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Practice);
+            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Review);
 
             vm.PromptSuggestions[0].ApplyCommand.Execute(null);
-            string first = ExpansionModes.GetPromptSuggestions(ExpansionModes.Practice)[0];
+            string first = ExpansionModes.GetPromptSuggestions(ExpansionModes.Review)[0];
             Assert.Equal(first, vm.InputPrompt);
             Assert.Equal(0, ctx.Chat.CallCount);
 
             vm.ApplyPromptSuggestion(first);
             Assert.Equal(first, vm.InputPrompt);
-            string second = ExpansionModes.GetPromptSuggestions(ExpansionModes.Practice)[1];
+            string second = ExpansionModes.GetPromptSuggestions(ExpansionModes.Review)[1];
             vm.ApplyPromptSuggestion(second);
             Assert.Equal(first + "\n" + second, vm.InputPrompt);
 
@@ -361,17 +357,17 @@ public sealed class ExpansionModeTests
             await vm.SendAsync();
             Assert.Equal(4, vm.Messages.Count);
 
-            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Argument);
+            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Auto);
             await vm.ReapplyModeToFirstTurnAsync();
             Assert.Equal(2, vm.Messages.Count);
             Assert.True(vm.Messages[0].IsUser);
             Assert.True(vm.Messages[1].IsAssistant);
             Assert.Equal("假设每天冥想十分钟能提升效率", vm.Messages[0].Model.Content);
-            Assert.Contains("【本轮扩写方向：梳理论证】", ctx.Chat.Requests[^1].Messages[0].Content);
+            Assert.Contains("【本轮扩写方向：自动判断】", ctx.Chat.Requests[^1].Messages[0].Content);
 
             using var store2 = new ChatDatabaseStore(ctx.Paths);
             ChatSessionData persisted = await store2.LoadSessionAsync(ChatSessionIds.Expansion);
-            Assert.Equal(ExpansionModes.Argument, persisted.ExpansionMode);
+            Assert.Equal(ExpansionModes.Auto, persisted.ExpansionMode);
             Assert.Equal(2, persisted.Messages.Count);
         }
         finally
@@ -397,7 +393,7 @@ public sealed class ExpansionModeTests
             ExpansionChatViewModel vm = ctx.NewExpansionVm();
             await vm.InitializeAsync();
             vm.QuoteCurrentSelection();
-            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Concept);
+            vm.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Auto);
             string args = System.Text.Json.JsonSerializer.Serialize(new
             {
                 summary = "插入消化段落",
@@ -544,7 +540,8 @@ public sealed class ExpansionModeTests
                 Assert.True(modeCombo.IsEffectivelyVisible);
                 Assert.False(reapplyBtn.IsEffectivelyVisible);
 
-                modeCombo.SelectedIndex = ExpansionModes.GetIndex(ExpansionModes.Argument);
+                Assert.Equal(2, modeCombo.Items.Count);
+                modeCombo.SelectedIndex = ExpansionModes.GetIndex(ExpansionModes.Auto);
                 await TestVisualTreeExtensions.PumpUiAsync(30);
 
                 string sourceText = "引言\n\n未验证的方法论草稿句子\n\n备注";
@@ -564,7 +561,7 @@ public sealed class ExpansionModeTests
                 await WaitUntilAsync(() => tab.IsDirty && !vm.ExpansionChat.IsGenerating);
                 await TestVisualTreeExtensions.PumpUiAsync(30);
 
-                Assert.Contains("【本轮扩写方向：梳理论证】", ctx.Chat.Requests[0].Messages[0].Content);
+                Assert.Contains("【本轮扩写方向：自动判断】", ctx.Chat.Requests[0].Messages[0].Content);
                 Assert.True(reapplyBtn.IsEffectivelyVisible);
                 Assert.Equal(sourceText.Insert(start + quote.Length, "\n\nAI回复0"), tab.Document.Text);
                 Assert.DoesNotContain(window.GetVisualDescendants().OfType<Button>(), b => Equals(AutomationProperties.GetAutomationId(b), "ExpansionInsertAfterSourceButton"));

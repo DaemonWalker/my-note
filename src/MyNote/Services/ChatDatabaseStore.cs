@@ -88,6 +88,7 @@ public sealed class ChatDatabaseStore : IDisposable
             await EnsureExpansionModeColumnAsync(cancellationToken).ConfigureAwait(false);
             await EnsureToolMessageSchemaAsync(cancellationToken).ConfigureAwait(false);
             await EnsureExpansionWorkflowColumnAsync(cancellationToken).ConfigureAwait(false);
+            await EnsureReviewStateColumnAsync(cancellationToken).ConfigureAwait(false);
 
             await using (var version = _connection.CreateCommand())
             {
@@ -125,7 +126,8 @@ public sealed class ChatDatabaseStore : IDisposable
                 cmd.CommandText = """
                     SELECT reference_notes_enabled, initial_knowledge_text, initial_prompt,
                            source_note_relative_path, source_start_offset, source_end_offset, source_text_snapshot,
-                           original_references_json, accumulated_references_json, expansion_mode, expansion_workflow_json
+                           original_references_json, accumulated_references_json, expansion_mode, expansion_workflow_json,
+                           review_state_json
                     FROM chat_sessions WHERE id = @id;
                     """;
                 cmd.Parameters.AddWithValue("@id", sessionId);
@@ -145,6 +147,8 @@ public sealed class ChatDatabaseStore : IDisposable
                     string workflowJson = reader.IsDBNull(10) ? string.Empty : reader.GetString(10);
                     session.ExpansionWorkflow = DeserializeWorkflow(workflowJson);
                     session.ExpansionWorkflow.Normalize();
+                    string reviewJson = reader.IsDBNull(11) ? string.Empty : reader.GetString(11);
+                    session.ReviewState = DeserializeReviewState(reviewJson);
                 }
             }
 
@@ -214,11 +218,12 @@ public sealed class ChatDatabaseStore : IDisposable
                         INSERT INTO chat_sessions(
                             id, updated_at, reference_notes_enabled, initial_knowledge_text, initial_prompt,
                             source_note_relative_path, source_start_offset, source_end_offset, source_text_snapshot,
-                            original_references_json, accumulated_references_json, expansion_mode, expansion_workflow_json)
+                            original_references_json, accumulated_references_json, expansion_mode, expansion_workflow_json,
+                            review_state_json)
                         VALUES(
                             @id, @updated, @refEnabled, @knowledge, @initialPrompt,
                             @srcRel, @srcStart, @srcEnd, @srcSnap,
-                            @origRefs, @accRefs, @expMode, @workflow)
+                            @origRefs, @accRefs, @expMode, @workflow, @reviewState)
                         ON CONFLICT(id) DO UPDATE SET
                             updated_at = excluded.updated_at,
                             reference_notes_enabled = excluded.reference_notes_enabled,
@@ -231,7 +236,8 @@ public sealed class ChatDatabaseStore : IDisposable
                             original_references_json = excluded.original_references_json,
                             accumulated_references_json = excluded.accumulated_references_json,
                             expansion_mode = excluded.expansion_mode,
-                            expansion_workflow_json = excluded.expansion_workflow_json;
+                            expansion_workflow_json = excluded.expansion_workflow_json,
+                            review_state_json = excluded.review_state_json;
                         """;
                     up.Parameters.AddWithValue("@id", snapshot.SessionId);
                     up.Parameters.AddWithValue("@updated", DateTimeOffset.UtcNow.ToString("O"));
@@ -247,6 +253,9 @@ public sealed class ChatDatabaseStore : IDisposable
                     up.Parameters.AddWithValue("@expMode", ExpansionModes.Normalize(snapshot.ExpansionMode));
                     snapshot.ExpansionWorkflow.Normalize();
                     up.Parameters.AddWithValue("@workflow", JsonSerializer.Serialize(snapshot.ExpansionWorkflow, JsonOptions));
+                    snapshot.ReviewState ??= new AiReviewState();
+                    snapshot.ReviewState.Normalize();
+                    up.Parameters.AddWithValue("@reviewState", JsonSerializer.Serialize(snapshot.ReviewState, JsonOptions));
                     await up.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
                 }
 
@@ -442,6 +451,31 @@ public sealed class ChatDatabaseStore : IDisposable
         }
     }
 
+    private async Task EnsureReviewStateColumnAsync(CancellationToken cancellationToken)
+    {
+        bool exists = false;
+        await using (var check = _connection!.CreateCommand())
+        {
+            check.CommandText = "PRAGMA table_info(chat_sessions);";
+            await using var reader = await check.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                if (string.Equals(reader.GetString(1), "review_state_json", StringComparison.OrdinalIgnoreCase))
+                {
+                    exists = true;
+                    break;
+                }
+            }
+        }
+
+        if (!exists)
+        {
+            await using var alter = _connection.CreateCommand();
+            alter.CommandText = "ALTER TABLE chat_sessions ADD COLUMN review_state_json TEXT NOT NULL DEFAULT '';";
+            await alter.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private async Task EnsureToolMessageSchemaAsync(CancellationToken cancellationToken)
     {
         bool hasToolCallsColumn = false;
@@ -555,6 +589,21 @@ public sealed class ChatDatabaseStore : IDisposable
         }
     }
 
+    private static AiReviewState DeserializeReviewState(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new AiReviewState();
+        try
+        {
+            AiReviewState state = JsonSerializer.Deserialize<AiReviewState>(json, JsonOptions) ?? new AiReviewState();
+            state.Normalize();
+            return state;
+        }
+        catch (JsonException)
+        {
+            return new AiReviewState();
+        }
+    }
+
     private void EnsureConnectionOpen()
     {
         if (_connection != null)
@@ -605,7 +654,8 @@ public sealed class ChatDatabaseStore : IDisposable
             original_references_json TEXT NOT NULL DEFAULT '[]',
             accumulated_references_json TEXT NOT NULL DEFAULT '[]',
             expansion_mode TEXT NOT NULL DEFAULT 'auto',
-            expansion_workflow_json TEXT NOT NULL DEFAULT ''
+            expansion_workflow_json TEXT NOT NULL DEFAULT '',
+            review_state_json TEXT NOT NULL DEFAULT ''
         );
 
         CREATE TABLE IF NOT EXISTS chat_messages (

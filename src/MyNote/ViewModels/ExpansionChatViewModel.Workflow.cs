@@ -177,6 +177,12 @@ public partial class ExpansionChatViewModel
         bool isFollowUp,
         CancellationToken token)
     {
+        if (IsReviewMode)
+        {
+            await WorkspaceViewModel.RunOnUiAsync(() => NoticeText = "AI 审计模式不进入扩写执行路由。");
+            return;
+        }
+
         string requestedResume = userMessage.Content.Trim();
         if (isFollowUp
             && !string.IsNullOrWhiteSpace(Session.ExpansionWorkflow.ActiveStage)
@@ -384,6 +390,12 @@ public partial class ExpansionChatViewModel
 
     private async Task ContinueAfterAskUserAsync(ModelProfile profile, ChatMessageData answeredAssistant, CancellationToken token)
     {
+        if (IsReviewMode)
+        {
+            await WorkspaceViewModel.RunOnUiAsync(() => NoticeText = "当前已是 AI 审计模式，已阻止继续扩写工作流。");
+            return;
+        }
+
         string stage = Session.ExpansionWorkflow.ActiveStage;
         List<ChatMessageData> following = GetFollowingToolMessages(answeredAssistant);
         if (Session.ExpansionSpec != null)
@@ -1376,6 +1388,13 @@ public partial class ExpansionChatViewModel
         if (!ShouldLocalWriteBackSimplified(intentText))
         {
             await AppendAssistantTextAsync(chatOutput, effectiveRefs, token);
+            await PersistSessionAsync();
+            return;
+        }
+
+        if (IsReviewMode)
+        {
+            await AppendAssistantTextAsync("当前为 AI 审计模式，已阻止扩写自动替换。", effectiveRefs, token);
             await PersistSessionAsync();
             return;
         }

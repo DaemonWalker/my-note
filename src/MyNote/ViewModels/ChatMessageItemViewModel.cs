@@ -63,6 +63,22 @@ public partial class ChatMessageItemViewModel : ViewModelBase
         ApplyReceipts = new ObservableCollection<ApplyReceiptViewModel>();
     }
 
+    public ReviewRoundCardViewModel? ReviewRoundCard
+    {
+        get => _reviewRoundCard;
+        set
+        {
+            if (SetProperty(ref _reviewRoundCard, value))
+            {
+                OnPropertyChanged(nameof(HasReviewRoundCard));
+                NotifyActionState();
+            }
+        }
+    }
+
+    private ReviewRoundCardViewModel? _reviewRoundCard;
+    public bool HasReviewRoundCard => ReviewRoundCard != null;
+
     public ChatMessageData Model { get; }
 
     public ObservableCollection<ChatReferenceItemViewModel> References { get; }
@@ -126,7 +142,7 @@ public partial class ChatMessageItemViewModel : ViewModelBase
     public bool HasBodyText => IsAssistant || !string.IsNullOrEmpty(Content);
     public bool ShowNormalBody => HasBodyText && !IsEditing;
     public bool ShowEditor => IsEditing;
-    public bool ShowEditButton => IsUser && !IsEditing;
+    public bool ShowEditButton => IsUser && !IsEditing && _actions is not ExpansionChatViewModel { IsReviewMode: true };
     public bool HasReferences => IsAssistant && References.Count > 0;
     public string StoppedBadgeText => "已停止";
     public bool ShowAssistantTextBubble => IsAssistant && !string.IsNullOrEmpty(Content);
@@ -168,7 +184,9 @@ public partial class ChatMessageItemViewModel : ViewModelBase
         BeginEditCommand.NotifyCanExecuteChanged();
         ConfirmEditCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(ActionButtonsEnabled));
+        OnPropertyChanged(nameof(ShowEditButton));
         AskUserCard?.NotifyCanInteractChanged();
+        ReviewRoundCard?.NotifyCanInteractChanged();
     }
 
     private bool CanInteract() => _actions.CanInteract;

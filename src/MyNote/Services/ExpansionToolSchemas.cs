@@ -6,6 +6,36 @@ public static class ExpansionToolSchemas
 {
     public const string AskUserToolName = "ask_user";
     public const string ApplyEditToolName = "apply_edit";
+    public const string SubmitReviewToolName = "submit_review";
+
+    public const string SubmitReviewDescription =
+        "提交一轮笔记审计意见。首轮 issues 为全量问题（未发现问题时提交空数组）；后续协商轮只提交本轮要求重新协商的 negotiating 问题的新版本，不得提交已 accepted/rejected/skipped 的问题或重复提交同一 id。每轮只调用一次 submit_review，不要同时重写全文。";
+
+    public const string SubmitReviewSchema = """
+        {
+          "type": "object",
+          "required": ["issues"],
+          "properties": {
+            "issues": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "category", "severity", "certainty", "quote", "problem", "suggestion"],
+                "properties": {
+                  "id": { "type": "string", "minLength": 1 },
+                  "category": { "type": "string", "enum": ["logic", "fact", "structure"] },
+                  "severity": { "type": "string", "enum": ["high", "medium", "low"] },
+                  "certainty": { "type": "string", "enum": ["confirmed", "needs_verification"] },
+                  "section": { "type": "string" },
+                  "quote": { "type": "string" },
+                  "problem": { "type": "string" },
+                  "suggestion": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+        """;
 
     public const string AskUserDescription =
         "需要用户选择方向或补充只有用户知道的信息时调用，渲染为原生交互卡，不要在本工具之外的正文里重复列 A/B/C 选项。一次 1～4 问，options 最多 4 项；单选用 recommended=true 标唯一推荐项；options 为空数组且 allowCustomInput=true 时是纯开放文本提问。示例：{\"questions\":[{\"id\":\"tone\",\"question\":\"希望改写成哪种语气？\",\"selectionMode\":\"single\",\"options\":[{\"id\":\"concise\",\"label\":\"更精炼\",\"recommended\":true},{\"id\":\"plain\",\"label\":\"更通俗\"}],\"allowCustomInput\":true}]}";
@@ -93,6 +123,18 @@ public static class ExpansionToolSchemas
 
         return tools;
     }
+
+    public static IReadOnlyList<ChatToolDefinition> GetReviewTools()
+        => new List<ChatToolDefinition>
+        {
+            new(SubmitReviewToolName, SubmitReviewDescription, SubmitReviewSchema)
+        };
+
+    public static IReadOnlyList<ChatToolDefinition> GetReviewApplyTools()
+        => new List<ChatToolDefinition>
+        {
+            new(ApplyEditToolName, ApplyEditDescription, ApplyEditSchema)
+        };
 
     public static string BuildToolPromptInstruction(bool hasSourceSelection)
     {

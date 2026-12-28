@@ -17,7 +17,7 @@ public partial class ExpansionHistoryItemViewModel : ViewModelBase
             .Replace('\n', ' ')
             .Trim();
         PreviewTitle = string.IsNullOrWhiteSpace(flat)
-            ? "（选区扩写会话）"
+            ? "（选区会话）"
             : flat.Length <= 48 ? flat : flat[..48] + "…";
 
         string meta = $"{model.MessageCount} 条消息";

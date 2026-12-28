@@ -170,7 +170,7 @@ public sealed class ToolCallProtocolAndMigrationTests
                 Assert.Equal(2, qa.Messages.Count);
                 Assert.Equal(2, exp.Messages.Count);
                 Assert.Equal(2, hist.Messages.Count);
-                Assert.Equal(ExpansionModes.Concept, exp.ExpansionMode);
+                Assert.Equal(ExpansionModes.Auto, exp.ExpansionMode);
                 Assert.Equal(ExpansionModes.Auto, hist.ExpansionMode);
 
                 exp.Messages.Add(new ChatMessageData
@@ -210,7 +210,7 @@ public sealed class ToolCallProtocolAndMigrationTests
             {
                 ChatSessionData loaded = await store2.LoadSessionAsync("expansion");
                 Assert.Equal(4, loaded.Messages.Count);
-                Assert.Equal(ExpansionModes.Concept, loaded.ExpansionMode);
+                Assert.Equal(ExpansionModes.Auto, loaded.ExpansionMode);
                 ChatMessageData tool = loaded.Messages[3];
                 Assert.Equal(ChatRoles.Tool, tool.Role);
                 Assert.Equal("tc1", tool.ToolCallId);

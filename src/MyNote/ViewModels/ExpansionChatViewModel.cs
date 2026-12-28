@@ -124,7 +124,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 
     public bool HasHistory => Session.Messages.Count > 0;
     public bool CanQuoteSelection => Session.Messages.Count == 0 && !IsGenerating;
-    public bool ShowQuoteDisabledHint => Session.Messages.Count > 0;
+    public bool ShowQuoteDisabledHint => !IsReviewMode && Session.Messages.Count > 0;
     public bool SessionHasSourceSelection => Session.HasSourceSelection;
 
     public string SourceSummaryLabel => Session.HasSourceSelection
@@ -155,6 +155,11 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 
     partial void OnHasDraftQuoteCardChanged(bool value) => OnPropertyChanged(nameof(CanQuoteSelection));
 
+    public bool CanSwitchMode => !IsGenerating && !HasHistory;
+    public bool ShowSendExpansionButton => ShowExpansionMessagesList && IsNotGenerating;
+
+    protected override bool CanEditUserMessages => !IsReviewMode;
+
     partial void OnSelectedModeIndexChanged(int value)
     {
         if (value < 0 || value >= ExpansionModes.Keys.Count)
@@ -163,17 +168,43 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         }
 
         string mode = ExpansionModes.FromIndex(value);
+        string currentMode = ExpansionModes.Normalize(Session.ExpansionMode);
+        if (mode != currentMode && !LoadingState)
+        {
+            if (IsGenerating || PendingAskUserCard is { IsInteractive: true })
+            {
+                SelectedModeIndex = ExpansionModes.GetIndex(currentMode);
+                NoticeText = IsGenerating
+                    ? "正在生成回复，不能切换模式；请先停止生成。"
+                    : "当前有未提交的提问卡，请先作答或点击“新对话”后再切换模式。";
+                return;
+            }
+            if (HasHistory || Session.Messages.Count > 0)
+            {
+                SelectedModeIndex = ExpansionModes.GetIndex(currentMode);
+                NoticeText = "当前会话已有历史，切换 AI 扩写 / AI 审计请先点击“新对话”（或由编辑器右键发起新会话）。";
+                return;
+            }
+        }
+
         RefreshPromptSuggestions(mode);
         Session.ExpansionMode = mode;
         OnPropertyChanged(nameof(CurrentModeLabel));
         OnPropertyChanged(nameof(CurrentModeKey));
         RefreshWorkflowSummary();
+        ReviewState.IsActive = mode == ExpansionModes.Review;
+        ReviewState.Normalize();
+        RefreshReviewUiOnUi();
+        OnPropertyChanged(nameof(ShowQuoteDisabledHint));
+        OnPropertyChanged(nameof(CanSwitchMode));
         if (!LoadingState)
         {
             _ = PersistSessionAsync();
             if (HasHistory)
             {
-                NoticeText = $"已切换为「{ExpansionModes.GetDisplayName(mode)}」方向，后续追问生效；点击“重做首轮”可按此方向重新生成首轮。";
+                NoticeText = mode == ExpansionModes.Review
+                    ? "已切换为「AI 审计」，后续消息按审计规则处理。"
+                    : "已切换为「AI 扩写」，后续追问生效；点击“重做首轮”可重新生成首轮。";
             }
         }
     }
@@ -201,11 +232,15 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
     protected override void NotifyPanelSpecificState()
     {
         OnPropertyChanged(nameof(HasHistory));
+        OnPropertyChanged(nameof(CanSwitchMode));
+        OnPropertyChanged(nameof(ShowSendExpansionButton));
+
         OnPropertyChanged(nameof(CanQuoteSelection));
         OnPropertyChanged(nameof(ShowQuoteDisabledHint));
         OnPropertyChanged(nameof(SessionHasSourceSelection));
         OnPropertyChanged(nameof(SourceSummaryLabel));
         OnPropertyChanged(nameof(PendingAskUserCard));
+        RefreshReviewUiOnUi();
         RefreshWorkflowSummary();
         if (!LoadingState)
         {
@@ -236,6 +271,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             {
                 ReferenceNotesEnabled = Session.ReferenceNotesEnabled;
                 SyncModeFromSessionOnUi();
+                InitializeReviewModeOnUi();
             }
             finally
             {
@@ -286,6 +322,11 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
     {
         if (IsGenerating || !item.IsUser)
         {
+            return;
+        }
+        if (IsReviewMode)
+        {
+            NoticeText = "审计会话请使用问题卡片的决策/反馈操作或底部输入框继续。";
             return;
         }
 
@@ -420,22 +461,23 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             return;
         }
 
-        ErrorText = string.Empty;
-        NoticeText = string.Empty;
-        RerunNoticeText = string.Empty;
+        if (IsReviewMode)
+        {
+            await SendReviewAsync();
+            return;
+        }
 
-        bool hasHistory = Session.Messages.Count > 0;
+        bool initialHasHistory = Session.Messages.Count > 0;
         bool hasCard = HasDraftQuoteCard && !string.IsNullOrEmpty(DraftQuotedText);
         string promptText = InputPrompt ?? string.Empty;
         bool hasPrompt = !string.IsNullOrWhiteSpace(promptText);
 
-        if (!hasHistory && !hasCard && !hasPrompt)
+        if (!initialHasHistory && !hasCard && !hasPrompt)
         {
             NoticeText = "请先选中知识点或输入内容";
             return;
         }
-
-        if (hasHistory && !hasPrompt)
+        if (initialHasHistory && !hasPrompt)
         {
             NoticeText = "请输入追问内容后再发送。";
             return;
@@ -447,81 +489,93 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             return;
         }
 
-        if (!hasHistory)
+        string? draftQuotedText = DraftQuotedText;
+        string? draftSnapshot = DraftSourceTextSnapshot;
+        string? draftPath = DraftSourceNoteRelativePath;
+        int draftStart = DraftSourceStartOffset;
+        int draftEnd = DraftSourceEndOffset;
+
+        bool started = await StartExclusiveTurnAsync(async token =>
         {
-            var first = new ChatMessageData
+            ErrorText = string.Empty;
+            NoticeText = string.Empty;
+            RerunNoticeText = string.Empty;
+
+            if (Session.Messages.Count == 0)
+            {
+                var first = new ChatMessageData
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    SessionId = SessionId,
+                    Role = ChatRoles.User,
+                    Sequence = NextSequence(),
+                    CreatedAt = DateTimeOffset.UtcNow
+                };
+
+                if (hasCard)
+                {
+                    first.QuotedText = draftQuotedText;
+                    first.Content = hasPrompt ? promptText : string.Empty;
+                    first.HasSourceSelection = true;
+                    first.SourceNoteRelativePath = draftPath;
+                    first.SourceStartOffset = draftStart;
+                    first.SourceEndOffset = draftEnd;
+                    first.SourceTextSnapshot = draftSnapshot ?? draftQuotedText;
+                    Session.InitialKnowledgeText = draftQuotedText!;
+                    Session.InitialPrompt = first.Content;
+                    Session.SourceNoteRelativePath = first.SourceNoteRelativePath;
+                    Session.SourceStartOffset = first.SourceStartOffset;
+                    Session.SourceEndOffset = first.SourceEndOffset;
+                    Session.SourceTextSnapshot = first.SourceTextSnapshot;
+                }
+                else
+                {
+                    first.Content = promptText;
+                    first.QuotedText = null;
+                    first.HasSourceSelection = false;
+                    Session.InitialKnowledgeText = promptText;
+                    Session.InitialPrompt = string.Empty;
+                    Session.SourceNoteRelativePath = null;
+                    Session.SourceStartOffset = null;
+                    Session.SourceEndOffset = null;
+                    Session.SourceTextSnapshot = null;
+                }
+
+                InputPrompt = string.Empty;
+                ClearDraftQuoteState();
+                await AddUserMessageOnUiAsync(first);
+                await RunExpansionFirstTurnAsync(profile, first, token);
+                return;
+            }
+
+            var followUp = new ChatMessageData
             {
                 Id = Guid.NewGuid().ToString("N"),
                 SessionId = SessionId,
                 Role = ChatRoles.User,
+                Content = promptText,
+                QuotedText = null,
+                HasSourceSelection = false,
                 Sequence = NextSequence(),
-                CreatedAt = DateTimeOffset.UtcNow
+                CreatedAt = DateTimeOffset.UtcNow,
+                AddedReferenceIds = new List<string>()
             };
-
-            if (hasCard)
-            {
-                first.QuotedText = DraftQuotedText;
-                first.Content = hasPrompt ? promptText : string.Empty;
-                first.HasSourceSelection = true;
-                first.SourceNoteRelativePath = DraftSourceNoteRelativePath;
-                first.SourceStartOffset = DraftSourceStartOffset;
-                first.SourceEndOffset = DraftSourceEndOffset;
-                first.SourceTextSnapshot = DraftSourceTextSnapshot ?? DraftQuotedText;
-                Session.InitialKnowledgeText = DraftQuotedText!;
-                Session.InitialPrompt = first.Content;
-                Session.SourceNoteRelativePath = first.SourceNoteRelativePath;
-                Session.SourceStartOffset = first.SourceStartOffset;
-                Session.SourceEndOffset = first.SourceEndOffset;
-                Session.SourceTextSnapshot = first.SourceTextSnapshot;
-            }
-            else
-            {
-                first.Content = promptText;
-                first.QuotedText = null;
-                first.HasSourceSelection = false;
-                Session.InitialKnowledgeText = promptText;
-                Session.InitialPrompt = string.Empty;
-                Session.SourceNoteRelativePath = null;
-                Session.SourceStartOffset = null;
-                Session.SourceEndOffset = null;
-                Session.SourceTextSnapshot = null;
-            }
-
             InputPrompt = string.Empty;
-            ClearDraftQuoteState();
-            await AddUserMessageOnUiAsync(first);
-            await StartExclusiveTurnAsync(ct => RunExpansionFirstTurnAsync(profile, first, ct));
-            return;
-        }
+            if (PendingAskUserCard != null)
+            {
+                await SkipPendingAskUserCardOnUiAsync();
+                Session.ExpansionWorkflow.ActiveStage = string.Empty;
+                followUp.Sequence = NextSequence();
+            }
 
-        if (!hasPrompt)
-        {
-            NoticeText = "请输入追问内容后再发送。";
-            return;
-        }
+            await AddUserMessageOnUiAsync(followUp);
+            await RunExpansionFollowUpAsync(profile, followUp, token);
+        });
 
-        var followUp = new ChatMessageData
+        if (!started)
         {
-            Id = Guid.NewGuid().ToString("N"),
-            SessionId = SessionId,
-            Role = ChatRoles.User,
-            Content = promptText,
-            QuotedText = null,
-            HasSourceSelection = false,
-            Sequence = NextSequence(),
-            CreatedAt = DateTimeOffset.UtcNow,
-            AddedReferenceIds = new List<string>()
-        };
-        InputPrompt = string.Empty;
-        if (PendingAskUserCard != null)
-        {
-            await SkipPendingAskUserCardOnUiAsync();
-            Session.ExpansionWorkflow.ActiveStage = string.Empty;
-            followUp.Sequence = NextSequence();
+            NoticeText = "正在处理上一条消息，本次重复发送已忽略（输入草稿已保留）。";
         }
-
-        await AddUserMessageOnUiAsync(followUp);
-        await StartExclusiveTurnAsync(ct => RunExpansionFollowUpAsync(profile, followUp, ct));
     }
 
     [RelayCommand(CanExecute = nameof(CanInteract))]
@@ -759,58 +813,77 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             return;
         }
 
-        try
+        ChatDatabaseStore store = Store;
+        bool started = await StartExclusiveTurnAsync(async token =>
         {
-            if (!await ArchiveCurrentSessionAsync())
+            try
             {
-                return;
-            }
-
-            ChatSessionData loaded = await Store.LoadSessionAsync(item.SessionId).ConfigureAwait(false);
-            if (loaded.Messages.Count == 0)
-            {
-                NoticeText = "该历史记录已为空或不存在。";
-                await RefreshHistoryAsync();
-                return;
-            }
-
-            loaded.SessionId = ChatSessionIds.Expansion;
-            foreach (ChatMessageData msg in loaded.Messages)
-            {
-                msg.SessionId = ChatSessionIds.Expansion;
-                msg.Id = Guid.NewGuid().ToString("N");
-            }
-
-            _openedHistoryId = item.SessionId;
-            await WorkspaceViewModel.RunOnUiAsync(() =>
-            {
-                Session = loaded;
-                LoadingState = true;
-                try
+                if (!await ArchiveCurrentSessionAsync())
                 {
-                    ReferenceNotesEnabled = Session.ReferenceNotesEnabled;
-                    SyncModeFromSessionOnUi();
+                    return;
                 }
-                finally
+                token.ThrowIfCancellationRequested();
+
+                ChatSessionData loaded = await store.LoadSessionAsync(item.SessionId, token);
+                token.ThrowIfCancellationRequested();
+                if (loaded.Messages.Count == 0)
                 {
-                    LoadingState = false;
+                    await WorkspaceViewModel.RunOnUiAsync(() => NoticeText = "该历史记录已为空或不存在。");
+                    await RefreshHistoryAsync();
+                    return;
                 }
 
-                InputPrompt = string.Empty;
-                ClearDraftQuoteState();
-                ErrorText = string.Empty;
-                RerunNoticeText = string.Empty;
-                _deferredToolResultsByCallId.Clear();
-                NoticeText = "已打开历史扩写记录，可继续追问；修改笔记由模型通过工具完成。";
-                IsHistoryOpen = false;
-                RebuildMessageItemsOnUi();
-            });
-            await PersistSessionAsync();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+                loaded.SessionId = ChatSessionIds.Expansion;
+                foreach (ChatMessageData msg in loaded.Messages)
+                {
+                    msg.SessionId = ChatSessionIds.Expansion;
+                    msg.Id = Guid.NewGuid().ToString("N");
+                }
+
+                await WorkspaceViewModel.RunOnUiAsync(() =>
+                {
+                    LoadingState = true;
+                    try
+                    {
+                        Session = loaded;
+                        _openedHistoryId = item.SessionId;
+                        ResetReviewDraftBindingSilently();
+                        ReferenceNotesEnabled = Session.ReferenceNotesEnabled;
+                        SyncModeFromSessionOnUi();
+                        InitializeReviewModeOnUi();
+                    }
+                    finally
+                    {
+                        LoadingState = false;
+                    }
+
+                    InputPrompt = IsReviewMode ? ReviewState.InputDraft : string.Empty;
+                    ClearDraftQuoteState();
+                    ErrorText = string.Empty;
+                    RerunNoticeText = string.Empty;
+                    _deferredToolResultsByCallId.Clear();
+                    NoticeText = IsReviewMode
+                        ? "已打开历史 AI 审计会话，可继续协商或查看汇总。"
+                        : "已打开历史 AI 扩写记录，可继续追问；修改笔记由模型通过工具完成。";
+                    IsHistoryOpen = false;
+                    RebuildMessageItemsOnUi();
+                });
+                await PersistSessionAsync();
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                Logger?.Log(AppLogLevel.Error, "打开 AI 辅助历史记录失败", ex);
+                await WorkspaceViewModel.RunOnUiAsync(() => ErrorText = "打开历史记录失败：" + ex.Message);
+            }
+        });
+
+        if (!started)
         {
-            Logger?.Log(AppLogLevel.Error, "打开扩写历史记录失败", ex);
-            ErrorText = "打开历史记录失败：" + ex.Message;
+            NoticeText = "当前正在处理会话或生成任务，未切换历史。";
         }
     }
 
@@ -824,8 +897,8 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         }
 
         bool confirmed = await Dialogs.ConfirmAsync(
-            "删除扩写历史",
-            "确定删除这条历史扩写记录吗？当前正在进行的会话不受影响。");
+            "删除 AI 辅助历史",
+            "确定删除这条历史记录吗？当前正在进行的会话不受影响。");
         if (!confirmed)
         {
             return;
@@ -843,12 +916,12 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
         }
         catch (Exception ex)
         {
-            Logger?.Log(AppLogLevel.Error, "删除扩写历史记录失败", ex);
+            Logger?.Log(AppLogLevel.Error, "删除 AI 辅助历史记录失败", ex);
             ErrorText = "删除历史记录失败：" + ex.Message;
         }
     }
 
-    private async Task<bool> ArchiveCurrentSessionAsync()
+    protected virtual async Task<bool> ArchiveCurrentSessionAsync()
     {
         if (Store == null)
         {
@@ -878,7 +951,7 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
 
         try
         {
-            await Store.SaveSessionAsync(snapshot).ConfigureAwait(false);
+            await Store.SaveSessionAsync(snapshot);
             return true;
         }
         catch (Exception ex)
@@ -897,37 +970,42 @@ public partial class ExpansionChatViewModel : ChatPanelViewModelBase
             return;
         }
 
-        if (!await ArchiveCurrentSessionAsync())
+        bool started = await StartExclusiveTurnAsync(async token =>
         {
-            return;
-        }
-
-        await WorkspaceViewModel.RunOnUiAsync(() =>
-        {
-            _openedHistoryId = null;
-            IsHistoryOpen = false;
-            Session.ClearExpansionHistoryAndSource(resetReferenceSwitch: true);
-            LoadingState = true;
-            try
+            if (!await ArchiveCurrentSessionAsync())
             {
-                ReferenceNotesEnabled = true;
-                SyncModeFromSessionOnUi();
+                return;
             }
-            finally
-            {
-                LoadingState = false;
-            }
+            token.ThrowIfCancellationRequested();
 
-            InputPrompt = string.Empty;
-            ClearDraftQuoteState();
-            ErrorText = string.Empty;
-            RerunNoticeText = string.Empty;
-            _deferredToolResultsByCallId.Clear();
-            NoticeText = "已开始新的扩写会话。";
-            RebuildMessageItemsOnUi();
+            await WorkspaceViewModel.RunOnUiAsync(() =>
+            {
+                LoadingState = true;
+                try
+                {
+                    Session.ClearExpansionHistoryAndSource(resetReferenceSwitch: true);
+                    _openedHistoryId = null;
+                    IsHistoryOpen = false;
+                    ResetReviewDraftBindingSilently();
+                    ReferenceNotesEnabled = true;
+                    SyncModeFromSessionOnUi();
+                }
+                finally
+                {
+                    LoadingState = false;
+                }
+
+                InputPrompt = string.Empty;
+                ClearDraftQuoteState();
+                ErrorText = string.Empty;
+                RerunNoticeText = string.Empty;
+                _deferredToolResultsByCallId.Clear();
+                NoticeText = "已开始新的 AI 扩写会话。";
+                RebuildMessageItemsOnUi();
+            });
+            await PersistSessionAsync();
         });
-        await PersistSessionAsync();
-        NotifyPanelSpecificState();
+        _ = started;
     }
 
 }

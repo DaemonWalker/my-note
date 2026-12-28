@@ -256,6 +256,71 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void SelectExpansion() => SelectedActivityIndex = 2;
 
+    public async Task<bool> StartEditorAiAssistAsync(
+        string mode,
+        EditorTabViewModel? tab = null,
+        string? prompt = null)
+    {
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            return await Avalonia.Threading.Dispatcher.UIThread
+                .InvokeAsync(() => StartEditorAiAssistAsync(mode, tab, prompt));
+        }
+
+        tab ??= Workspace.GetActiveEditorTab() ?? Workspace.GetFormattingTargetTab();
+        if (tab == null || !Workspace.Tabs.Contains(tab))
+        {
+            StatusMessage = "当前没有激活的笔记编辑器，无法发起 AI 辅助。";
+            ExpansionChat.NoticeText = StatusMessage;
+            return false;
+        }
+
+        if (ExpansionChat.IsGenerating)
+        {
+            StatusMessage = "正在生成回复，请先点击“停止生成”再发起新的 AI 扩写或 AI 审计。";
+            ExpansionChat.NoticeText = StatusMessage;
+            return false;
+        }
+
+        tab.SyncSelectionFromView();
+        int start = tab.SelectionLength > 0 ? tab.SelectionStart : 0;
+        int length = tab.SelectionLength > 0 ? tab.SelectionLength : tab.Document.TextLength;
+        string text = length > 0 ? tab.Document.GetText(start, length) : string.Empty;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            StatusMessage = "当前笔记内容为空，无法发起 AI 扩写或 AI 审计。";
+            ExpansionChat.NoticeText = StatusMessage;
+            return false;
+        }
+
+        await EnsureChatPanelsInitializedAsync();
+        string? relativePath = tab.RelativePath;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(relativePath) && tab.FilePath != null && Workspace.Paths != null)
+            {
+                relativePath = NotePathUtility.ToNotesRelativePath(Workspace.Paths.NotesDirectory, tab.FilePath);
+            }
+        }
+        catch (Exception ex) when (ex is NoteOperationException or ArgumentException)
+        {
+            StatusMessage = "无法确定当前笔记在 notes/ 内的相对路径：" + ex.Message;
+            ExpansionChat.ErrorText = StatusMessage;
+            return false;
+        }
+
+        Workspace.SelectTab(tab);
+        SelectedActivityIndex = 2;
+        IsLeftPanelCollapsed = false;
+        return await ExpansionChat.StartFromEditorAsync(
+            mode,
+            text,
+            relativePath,
+            start,
+            start + length,
+            prompt);
+    }
+
     [RelayCommand]
     private void ToggleLeftPanel() => IsLeftPanelCollapsed = !IsLeftPanelCollapsed;
 
@@ -343,7 +408,7 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             0 => "笔记列表",
             1 => "AI 问答",
-            _ => "扩写"
+            _ => "AI 辅助"
         };
         OnPropertyChanged(nameof(IsNotesActive));
         OnPropertyChanged(nameof(IsChatActive));

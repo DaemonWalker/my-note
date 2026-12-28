@@ -21,10 +21,34 @@ public partial class ExpansionChatViewModel
     private void PopulatePersistedToolCards(ChatMessageItemViewModel item, ChatMessageData msg)
     {
         item.AskUserCard = null;
+        item.ReviewRoundCard = null;
         item.ApplyReceipts.Clear();
         if (!msg.IsAssistant || msg.ToolCalls.Count == 0)
         {
             return;
+        }
+
+        ToolCallInfo? reviewCall = msg.ToolCalls.FirstOrDefault(c => c.Function.Name == ExpansionToolSchemas.SubmitReviewToolName);
+        if (reviewCall != null && IsReviewMode)
+        {
+            ReviewRoundRecord? round = ReviewState.Rounds.FirstOrDefault(r =>
+                !string.IsNullOrEmpty(r.AssistantMessageId) && r.AssistantMessageId == msg.Id);
+            round ??= ReviewState.Rounds.LastOrDefault(r => r.ToolCallId == reviewCall.Id);
+            if (round != null)
+            {
+                var issueVms = new List<ReviewIssueItemViewModel>();
+                foreach (string issueId in round.IssueIds)
+                {
+                    ReviewIssueRecord? issue = ReviewState.Issues.FirstOrDefault(i => i.Id == issueId);
+                    if (issue == null) continue;
+                    ReviewIssueVersion version = issue.Versions.LastOrDefault(v => v.Round == round.Round)
+                        ?? issue.Versions.LastOrDefault(v => v.ToolCallId == round.ToolCallId)
+                        ?? issue.CurrentVersion;
+                    issueVms.Add(new ReviewIssueItemViewModel(issue, version, this, true, true));
+                }
+
+                item.ReviewRoundCard = new ReviewRoundCardViewModel(round.Round, issueVms, issueVms.Count == 0 && ReviewState.Issues.Count == 0);
+            }
         }
 
         Dictionary<string, ChatMessageData> answeredById = GetFollowingToolMessages(msg)
@@ -87,14 +111,19 @@ public partial class ExpansionChatViewModel
         string FinalText,
         bool PausedForAskUser = false,
         bool Aborted = false,
-        bool BudgetStopped = false);
+        bool BudgetStopped = false,
+        bool PausedForReview = false);
 
     private async Task<AgentLoopRunResult> RunAgentLoopAsync(
         ModelProfile profile,
         string systemPrompt,
         IReadOnlyList<ReferenceSnapshot> refsForBubble,
         CancellationToken token,
-        bool updateWorkflowDraft = true)
+        bool updateWorkflowDraft = true,
+        IReadOnlyList<ChatToolDefinition>? toolsOverride = null,
+        Func<ToolCallInfo, string, Task<ReviewSubmitHandleResult>>? reviewToolHandler = null,
+        bool reviewSessionTurn = false,
+        bool allowReviewApplyEdit = false)
     {
         if (ChatClient == null)
         {
@@ -109,7 +138,8 @@ public partial class ExpansionChatViewModel
         int retryLimit = settings.ExpansionToolFailureRetryLimit;
         int maxSteps = settings.ExpansionToolMaxSteps;
         int tokenBudget = settings.ExpansionTurnOutputTokenBudget;
-        IReadOnlyList<ChatToolDefinition> tools = ExpansionToolSchemas.GetTools(Session.HasSourceSelection);
+        IReadOnlyList<ChatToolDefinition> tools = toolsOverride ?? ExpansionToolSchemas.GetTools(Session.HasSourceSelection);
+        string initialExpansionMode = ExpansionModes.Normalize(Session.ExpansionMode);
 
         int steps = 0;
         int consecutiveFailures = 0;
@@ -119,6 +149,11 @@ public partial class ExpansionChatViewModel
         while (true)
         {
             token.ThrowIfCancellationRequested();
+            if (!reviewSessionTurn && ExpansionModes.IsReview(Session.ExpansionMode))
+            {
+                await WorkspaceViewModel.RunOnUiAsync(() => NoticeText = "会话已切换为 AI 审计，已停止原扩写工具循环。");
+                return new AgentLoopRunResult(lastAssistantText, Aborted: true);
+            }
             var assistant = new ChatMessageData
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -232,6 +267,10 @@ public partial class ExpansionChatViewModel
                         bubble.Content = finalText;
                         bubble.IsStopped = false;
                     }
+                    if (IsReviewMode)
+                    {
+                        NoticeText = "模型以纯文本回复，已原样展示；审计进度保持不变。";
+                    }
                     NotifyPanelSpecificState();
                 });
                 if (updateWorkflowDraft)
@@ -275,6 +314,8 @@ public partial class ExpansionChatViewModel
             bool budgetStopped = false;
             bool batchHadFailure = false;
             string? batchLastFailedSignature = null;
+            bool reviewRoundCompleted = false;
+            bool modeContextInvalidated = false;
 
             foreach (ToolCallInfo call in normalizedCalls)
             {
@@ -282,7 +323,9 @@ public partial class ExpansionChatViewModel
                 string arguments = call.Function.Arguments ?? string.Empty;
                 string signature = name + "\n" + arguments;
 
-                if (name == ExpansionToolSchemas.AskUserToolName && !budgetStopped)
+                if (name == ExpansionToolSchemas.AskUserToolName && !budgetStopped
+                    && reviewToolHandler == null && !reviewSessionTurn
+                    && !IsReviewMode && initialExpansionMode != ExpansionModes.Review)
                 {
                     pendingAskCalls.Add(call);
                     continue;
@@ -298,10 +341,36 @@ public partial class ExpansionChatViewModel
                     content = BuildLocalToolErrorJson("BUDGET_STOP", "已达本轮工具步数上限，该工具未继续执行。");
                     batchHadFailure = true;
                 }
+                else if (name == ExpansionToolSchemas.SubmitReviewToolName && reviewToolHandler != null)
+                {
+                    steps++;
+                    if (reviewRoundCompleted)
+                    {
+                        content = BuildLocalToolErrorJson("MULTIPLE_SUBMIT_REVIEW", "本轮已接收一次有效 submit_review，额外提交未执行。");
+                        batchHadFailure = true;
+                    }
+                    else
+                    {
+                        ReviewSubmitHandleResult reviewResult = await reviewToolHandler(call, assistant.Id).ConfigureAwait(false);
+                        content = reviewResult.Content;
+                        reviewRoundCompleted |= reviewResult.RoundAccepted;
+                    }
+                }
                 else if (name == ExpansionToolSchemas.ApplyEditToolName)
                 {
                     steps++;
-                    if (string.Equals(lastFailedSignature, signature, StringComparison.Ordinal))
+                    bool reviewWriteForbidden = reviewSessionTurn
+                        ? (!allowReviewApplyEdit || tools.All(t => t.Name != ExpansionToolSchemas.ApplyEditToolName))
+                        : (IsReviewMode || initialExpansionMode == ExpansionModes.Review);
+                    if (reviewWriteForbidden)
+                    {
+                        content = BuildLocalToolErrorJson("APPLY_EDIT_NOT_ALLOWED_IN_STAGE", "当前阶段禁止修改笔记，apply_edit 未执行。");
+                        if (!reviewSessionTurn)
+                        {
+                            modeContextInvalidated = true;
+                        }
+                    }
+                    else if (string.Equals(lastFailedSignature, signature, StringComparison.Ordinal))
                     {
                         content = BuildLocalToolErrorJson("DUPLICATE_FAILED_CALL", "与刚失败的调用 name 和 arguments 完全重复，本地已短路未重复执行。");
                     }
@@ -312,7 +381,7 @@ public partial class ExpansionChatViewModel
                             arguments,
                             call.Id,
                             Session.SourceNoteRelativePath,
-                            Session.HasSourceSelection,
+                            Session.HasSourceSelection && (!IsReviewMode || allowReviewApplyEdit),
                             token).ConfigureAwait(false);
                         content = outcome.ResultJson;
                         receiptJson = outcome.Receipt != null
@@ -411,6 +480,27 @@ public partial class ExpansionChatViewModel
             _deferredToolResultsByCallId.Clear();
             await PersistSessionAsync();
 
+            if (reviewRoundCompleted)
+            {
+                await WorkspaceViewModel.RunOnUiAsync(() =>
+                {
+                    RebuildMessageItemsOnUi();
+                    NoticeText = ReviewState.Issues.Count == 0 && ReviewState.CurrentView == ReviewViewKinds.Summary
+                        ? ReviewFirstRoundNoIssuesNotice
+                        : "本轮审计意见已生成，请逐项选择同意、不同意或填写自定义回复。";
+                    RefreshReviewUiOnUi();
+                });
+                await PersistSessionAsync();
+                return new AgentLoopRunResult(lastAssistantText, PausedForReview: true);
+            }
+
+            if (modeContextInvalidated || (!reviewSessionTurn && ExpansionModes.IsReview(Session.ExpansionMode)))
+            {
+                await WorkspaceViewModel.RunOnUiAsync(() => NoticeText = "会话模式上下文已变化，已阻止跨模式写回并停止本次工具循环。");
+                await PersistSessionAsync();
+                return new AgentLoopRunResult(lastAssistantText, Aborted: true);
+            }
+
             if (budgetStopped || steps >= maxSteps || outputTokens >= tokenBudget || consecutiveFailures > retryLimit)
             {
                 await WorkspaceViewModel.RunOnUiAsync(() => NoticeText = BudgetStopNotice);
@@ -424,6 +514,11 @@ public partial class ExpansionChatViewModel
     public async Task SubmitAskUserCardAsync(AskUserCardViewModel card)
     {
         ArgumentNullException.ThrowIfNull(card);
+        if (IsReviewMode)
+        {
+            NoticeText = "AI 审计会话不使用扩写提问卡，请在审计问题卡片上操作。";
+            return;
+        }
         if (IsGenerating || card.IsCollapsed || !card.CanSubmit)
         {
             if (!card.CanSubmit && !card.IsCollapsed)
@@ -458,18 +553,24 @@ public partial class ExpansionChatViewModel
             };
         }
 
-        await WorkspaceViewModel.RunOnUiAsync(() =>
+        bool started = await StartExclusiveTurnAsync(async token =>
         {
-            InsertToolMessagesAfterAssistantOnUi(assistant, assistant.ToolCalls, answerMessages, fillMissingWithSkipped: false, extraFallback: _deferredToolResultsByCallId);
-            card.MarkSubmitted();
-            ErrorText = string.Empty;
-            NoticeText = string.Empty;
-            NotifyPanelSpecificState();
+            await WorkspaceViewModel.RunOnUiAsync(() =>
+            {
+                InsertToolMessagesAfterAssistantOnUi(assistant, assistant.ToolCalls, answerMessages, fillMissingWithSkipped: false, extraFallback: _deferredToolResultsByCallId);
+                card.MarkSubmitted();
+                ErrorText = string.Empty;
+                NoticeText = string.Empty;
+                NotifyPanelSpecificState();
+            });
+            _deferredToolResultsByCallId.Clear();
+            await PersistSessionAsync();
+            await ContinueAfterAskUserAsync(profile, assistant, token);
         });
-        _deferredToolResultsByCallId.Clear();
-        await PersistSessionAsync();
-
-        await StartExclusiveTurnAsync(token => ContinueAfterAskUserAsync(profile, assistant, token));
+        if (!started && !IsReviewMode)
+        {
+            NoticeText = "当前已有正在执行的生成任务，未重复提交提问卡。";
+        }
     }
 
     private async Task SkipPendingAskUserCardOnUiAsync()

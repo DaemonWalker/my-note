@@ -604,7 +604,7 @@ public sealed class ExpansionWorkflowTests
 
         ExpansionChatViewModel vm1 = ctx.NewExpansionVm();
         await vm1.InitializeAsync();
-        vm1.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Argument);
+        vm1.SelectedModeIndex = ExpansionModes.GetIndex(ExpansionModes.Auto);
         vm1.InputPrompt = "请用完整工作流逐任务执行梳理论证这个机制的因果与适用条件";
         await vm1.SendAsync();
 
@@ -635,7 +635,7 @@ public sealed class ExpansionWorkflowTests
         Assert.Single(vm2.HistoryItems);
         await vm2.OpenHistoryItemAsync(vm2.HistoryItems[0]);
 
-        Assert.Equal(ExpansionModes.Argument, vm2.CurrentModeKey);
+        Assert.Equal(ExpansionModes.Auto, vm2.CurrentModeKey);
         Assert.Equal(ExpansionExecutionModes.Full, vm2.CurrentSessionData.ExecutionMode);
         Assert.Equal(purposeBefore, vm2.CurrentSessionData.ExpansionSpec!.Purpose);
         Assert.Equal(ExpansionSpecSources.Confirmed, vm2.CurrentSessionData.ExpansionSpec.Source);
@@ -841,7 +841,7 @@ public sealed class ExpansionWorkflowMigrationTests
                 await store1.InitializeAsync();
                 ChatSessionData loaded = await store1.LoadSessionAsync("expansion");
                 Assert.Equal(3, loaded.Messages.Count);
-                Assert.Equal(ExpansionModes.Concept, loaded.ExpansionMode); // 旧 excerpt 方向映射
+                Assert.Equal(ExpansionModes.Auto, loaded.ExpansionMode); // 旧方向归一为 AI 扩写
                 Assert.Null(loaded.ExpansionSpec);
                 Assert.Equal("tc1", loaded.Messages[2].ToolCallId);
                 Assert.Contains("旧回执", loaded.Messages[2].ToolReceiptJson!);
@@ -873,7 +873,7 @@ public sealed class ExpansionWorkflowMigrationTests
                 using var reopened = new ChatDatabaseStore(dbPath);
                 await reopened.InitializeAsync(); // 多次初始化幂等
                 ChatSessionData state = await reopened.LoadSessionAsync("expansion");
-                Assert.Equal(ExpansionModes.Concept, state.ExpansionMode);
+                Assert.Equal(ExpansionModes.Auto, state.ExpansionMode);
                 Assert.Equal("迁移后持久化目的", state.ExpansionSpec!.Purpose);
                 Assert.Equal(ExpansionSpecSources.Confirmed, state.ExpansionSpec.Source);
                 Assert.Equal("todo", state.ExpansionPlan!.Tasks[1].Id);

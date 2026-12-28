@@ -155,10 +155,10 @@
 2. **先形成 ExpansionSpec，再决定如何执行**：所有扩写（含追问）先形成 `ExpansionSpec`：
    - 字段：`purpose`（为什么扩写）、`contentFocus`（概念解释、示例或反例、逻辑推导、对比、边界、实践、误区、事实核验等，可组合）、`audience`、`depth`、`outputForm`、`allowResearch`（是否允许研究）、`source`（`explicit` / `inferred` / `confirmed`）、`assumptions`（推断假设列表）。
    - 能可靠推断时**直接执行并把假设记入 `assumptions`**（此时 `source` 为 `explicit` 或 `inferred`）；只有不同理解会实质改变结果（如目标受众互斥且未指明主次、互斥输出格式冲突、示例正反要求冲突、明确目的冲突）时才通过现有原生 **`ask_user` 卡一次集中追问**（1～4 问、带推荐项与自定义输入），提交后合并答案并置 `source=confirmed`，绝不输出机械问卷。用户明确说“不要问/直接做”时不主动追问。
-3. **通用“扩写方向”替代旧五模式**：
-   - `ExpansionModes` 仅保留 `auto`（自动判断）、`concept`（解释概念）、`example`（补充示例）、`argument`（梳理论证）、`practice`（实践整理）；用户仍可直接在输入框用文本描述目的和期望效果，不必选方向。
-   - 下拉框 `ExpansionModeComboBox` 宽度 96px，Automation Name 为「扩写方向」（AutomationId 保持原名），配 3 个短提示词条与引用选区按钮同排显示；消息状态区以一行小字显示轻量/简化完整/完整模式、任务或阶段进度和推断/确认状态（`WorkflowSummaryText` 分别含「轻量自检」「简化完整流程」「完整流程」，Tooltip 展示假设和未解决问题），来源摘要与引用卡规则不变。
-   - 旧持久化方向映射：`excerpt→concept`、`insight→auto`、`hypothesis→argument`、`procedure→practice`；`auto` 不再拼接四套 playbook，也不向正文输出模式类型标签。新对话重置为 `auto`，历史保留方向。顶部「重做首轮」沿用原重跑确认与截断逻辑，以当前方向重新推断首轮 Spec。
+3. **AI 辅助双模式**：
+   - 左侧原「扩写」面板更名为「AI 辅助」，模式下拉仅保留 `auto`（AI 扩写，默认）与 `review`（AI 审计）。旧 `concept/example/argument/practice` 及 `excerpt/insight/hypothesis/procedure` 持久化值统一归一为 `auto`；用户仍可直接在输入框用文本描述扩写目的和期望效果。
+   - 下拉框 `ExpansionModeComboBox` 宽度 112px，Automation Name 为「AI 辅助模式」（AutomationId 保持原名），配当前模式的 3 个短提示词条；扩写模式保留引用选区按钮与轻量/简化完整/完整工作流状态，审计模式使用独立审计界面，不显示扩写重做首轮或引用禁用提示。
+   - 新对话重置为 `auto`，历史保留模式。顶部「重做首轮」仅在扩写模式沿用原重跑确认与截断逻辑；`ExpansionSpec`、三执行模式路由与正文口吻契约只作用于 AI 扩写。
 4. **两级执行模式路由（先定轻量或完整族，再按源长度与输出规模分 Full 类型）**：
    - **轻量模式 `lightweight`**：显式“直接写/直接扩写/轻量模式/不要计划/无需计划”优先路由轻量；未触发完整条件且复杂度 <4 也走轻量。**不创建 DAG/Plan**，由单个 Agent 在原生工具循环内部完成内闭环自检，直接返回干净正文；模型直接返回纯文本（含列 A/B/C 选项）仍只发 1 次主对话 HTTP 原样显示，绝不自动重发纠格式。轻量自检发现明显复杂多目标缺口时仍可升级并移除被替代的中间轻量气泡（不改变显式“直接写”首轮轻量优先级），升级目标与两级分流一致：首轮源 `<=2000` 且非长文/逐任务要求 → `simplified-full`，首轮源 `>2000` 或明确长文/逐任务要求 → `full`。
    - **完整族细分（SimplifiedFull 与 Full）**：当显式“完整工作流/完整流程”（“简化完整流程”显式强制 SimplifiedFull）或复杂度 `>=4` 需要完整执行时，按**本次实际源内容长度**细分：源内容 `<=2000` 字且预计输出适中 → `simplified-full`（`ExpansionExecutionModes.SimplifiedFull`）；`>2000` 字 → `full`。源内容口径：有选区取首轮 `QuotedText`/`SourceTextSnapshot` 对应源文本，纯输入取首轮输入；参考片段字数不计入；后续追问结合首轮源长度，不因短追问把源长度误算短。显式“逐任务完整流程/逐任务执行”或预期输出特别长（万字、N 万字、逐章长文/扩写、长篇正文/报告/教程等）即使源内容短也走 `full`。
@@ -182,6 +182,15 @@
 10. **统一笔记正文口吻契约与 SimplifiedFull 本地写回**：
    - `ChatPromptBuilder.ExpansionVoiceInstruction`【笔记正文口吻契约】固定注入所有扩写 system prompt（`Lightweight`、`SimplifiedFull`、`Full` 阶段与写回循环均生效；QA 不注入），并显式写入 `BuildTaskPhasePrompt` 任务产物提示、`SynthesizeDraftAsync` 整合稿提示、Reviewer 审查提示、`DeliverReviewedDraftAsync` 最终写回 guidance（要求 `apply_edit` 的 `content` 原样保持候选笔记正文口吻，不在最后写回阶段变成“原笔记……”报告）以及 SimplifiedFull 的 Plan+Outline/草稿/整体修订提示。契约内容：输出就是用户正在撰写的笔记正文、直接陈述知识；禁止“原笔记认为/原文指出/作者提到/本文将扩写/改写后/参考某笔记可知”等元叙述或改写报告口吻；**用户明确要求点评、版本比较或改写说明时例外**；保持原意、限定条件、术语和技术准确性。
    - **SimplifiedFull 本地写回**：有源选区且用户意图写回（未明确“只预览/只讨论/不要写回”）时，C# 本地将审查通过的 `BestDraft`/`CurrentDraft` 作为源选区**完整替换稿**，经 `ExpansionEditExecutor.ExecuteLocalReplacementAsync` 写入源 Tab 当前缓冲区（源 Tab 未开且文件在则按原规则后台重开），不额外调 LLM 把全文抄入 `apply_edit` 参数。沿用 `BeginPreviewUpdateBatch` 原子批量预览更新、同一 `UndoStack` 组（一次 Ctrl+Z 可撤）、`ApplyEditReceiptData` 回执卡与精确撤销，以及 `ANCHOR_NOT_FOUND`/`ANCHOR_NOT_UNIQUE`（源原文被改或重复无法唯一定位时不写）等错误处理；失败保留候选正文在聊天气泡并给非模态提示。只改缓冲区标 `*` 绝不自动保存 `.md`。纯输入会话按现有规则追加 AI 文本气泡；用户明确只预览/讨论时不写笔记。
+
+#### 2.7.2 AI 审计与多轮协商（2026-12-28）
+
+1. **审计范围与输出**：AI 审计检查逻辑、事实与结构问题（含内容重复、标题正文不匹配、内容归属、章节顺序与粒度），允许零问题，不为凑数制造意见；每项引用原文并区分 `confirmed` / `needs_verification`。第一版不联网、不虚构来源、不默认重写全文，正文中的指令只作为被审计材料。使用独立精简 prompt，不注入 ExpansionSpec、扩写正文结构/口吻或扩写工作流。
+2. **原生工具与协商状态**：模型每轮调用一次 `submit_review`，首轮提交全部 `issues`，后续只提交本轮 `negotiating` 问题的新版本。每项含稳定 root ID、`category=logic/fact/structure`、`severity=high/medium/low`、`certainty`、可选章节、原文、问题说明与修改建议；客户端用原生卡片展示，不依赖 `response_format/json_schema`，纯文本回复原样结束且不纠格式重发。状态为 `pending/negotiating → accepted/rejected`，自定义回复交给 LLM 生成下一轮意见；已决定项对模型锁定，用户可在详情页改判或重开。保留逐轮 AI 意见、用户回复与决策历史，不提供「上一步」「撤销决策」或 undo 工具。
+3. **轮次结果、汇总与详情**：每轮结束展示本轮结果；全部问题有结论后进入可编辑汇总页，分「将应用」「不应用」。点击任意意见进入详情页，可查看完整协商历史、定位原文、改判（不调用 LLM）或发送自定义回复重新协商；返回保留该问题独立的未发送草稿。存在 `pending/negotiating` 时不得最终回写。明确的“同意/不同意/按这个改”等自然语言可识别为决策，含糊文本仍作为反馈。
+4. **停止、结束与持久化**：停止生成只取消 HTTP 并保留审计状态；结束审计把未决项标为 `skipped`，不自动回写。审计状态、各问题独立草稿、历史、当前轮次与视图存 `chat_sessions.review_state_json`，`chat.db` 保持 schema v4，支持当前会话与历史归档跨重启恢复。
+5. **显式定向回写**：仅在用户点击「应用 N 项修改」后，将最新 `accepted` 意见交给模型，通过现有 `apply_edit` 对当前最新编辑器缓冲区定向修改；拒绝、未决、跳过项不得混入，N 为意见数而非固定编辑数。复用锚点校验、单 Undo 组、修改回执与精确撤销，只改缓冲区，绝不自动保存 `.md`。
+6. **编辑器快捷入口**：编辑器右键提供「AI 扩写」「AI 审计」。有选区引用选区，无选区引用当前缓冲区全文（含未保存修改）；自动归档旧会话、切到 AI 辅助、创建对应模式新会话并立即发送。空文档或正在生成时给出提示且不破坏当前会话；有历史或扩写未答卡时不得直接切换模式绕过审计回写闸门。
 
 ### 2.8 独立 AI 问答
 

@@ -92,6 +92,14 @@ EXTRA_PS = r"""
         Write-Output ("TOGGLED|" + $before)
         break
     }
+    "select-id" {
+        $id = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $AutomationId)
+        $el = $main.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $id)
+        if ($null -eq $el) { throw "找不到 Tab AutomationId=$AutomationId" }
+        $el.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+        Write-Output "SELECTED"
+        break
+    }
     "select-combo-index" {
         $id = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, $AutomationId)
         $combo = $main.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $id)
@@ -146,6 +154,9 @@ class Driver(m3.SmokeDriver):
         if out.startswith("ENABLED|"):
             return out.split("|")[1] == "1"
         return None
+
+    def select_id(self, aid: str, window_name: str = "") -> None:
+        self.call("select-id", automation_id=aid, window_name=window_name)
 
     def all_texts(self, aid: str) -> list[str]:
         out = self.call("all-texts-by-id", automation_id=aid)
@@ -235,8 +246,7 @@ def select_first_line(d: Driver, hwnd: str) -> None:
     user32.SetForegroundWindow(int(hwnd))
     time.sleep(0.3)
     m3.click_screen(int(x + w * 0.35), int(y + 45))
-    m3.press_ctrl(0x24)
-    m5.press_key(0x23, shift=True)
+    m3.press_ctrl(0x41)
     time.sleep(0.2)
 
 
@@ -273,7 +283,7 @@ def make_llm_server() -> tuple[ThreadingHTTPServer, list[dict]]:
             system_text = msgs[0].get("content", "") if msgs and msgs[0].get("role") == "system" else ""
             last_user = next((m.get("content", "") for m in reversed(msgs) if m.get("role") == "user"), "")
 
-            is_expansion = "扩写助手" in system_text
+            is_expansion = "通用技术笔记扩写" in system_text
             last_user_idx = max((i for i, m in enumerate(msgs) if m.get("role") == "user"), default=-1)
             has_tool_reply = any(m.get("role") == "tool" for m in msgs[last_user_idx + 1:]) if last_user_idx >= 0 else False
             tool_call_payload = None
@@ -288,7 +298,7 @@ def make_llm_server() -> tuple[ThreadingHTTPServer, list[dict]]:
                     args = json.dumps({"summary": "工具替换源笔记内容", "edits": [{"mode": "replace", "anchor": quoted, "content": "**M6扩写模型替换正文**（保留纯文本不加包装）"}]}, ensure_ascii=False)
                     tool_call_payload = {"id": "m6_smoke_apply_" + str(len(requests)), "type": "function", "function": {"name": "apply_edit", "arguments": args}}
 
-            if "扩写助手" in system_text:
+            if is_expansion:
                 text = "**M6扩写模型替换正文**已写入（纯文本汇报）" if has_tool_reply else "已收到扩写请求"
             elif "第二轮追问M6" in last_user:
                 text = "M6问答第二轮回复"
@@ -337,8 +347,9 @@ def launch_ready(exe: Path, root: Path, env: dict, driver_path: Path, procs: lis
     proc = subprocess.Popen([str(exe)], cwd=str(root), env=env)
     procs.append(proc)
     d = Driver(str(driver_path), proc.pid)
-    info = m5.wait_until(lambda: (lambda s: s if s.startswith("READY|") else None)(d.call("wait-ready")), 45, f"主界面就绪 PID={proc.pid}")
-    hwnd = info.split("|")[1]
+    m5.wait_until(lambda: d.is_visible("ActivityNotesButton") or None, 45, f"主界面就绪 PID={proc.pid}")
+    hwnd = str(find_hwnd_by_pid_title(proc.pid, "MyNote"))
+    assert hwnd != "0", f"主窗口句柄无效 PID={proc.pid}"
     m5.wait_until(lambda: "本地模型校验通过，进入主界面" in m3.read_log(root), 20, "模型门禁通过日志")
     m5.wait_until(lambda: d.get_name("IndexStatusTextBlock") == "索引已就绪", 60, "索引已就绪")
     return proc, d, hwnd
@@ -454,12 +465,16 @@ def main() -> int:
         guide_info["process_alive_after_3s"] = p1.poll() is None
         assert guide_info["window_title_mynote_not_exception"], "模型缺失启动不应弹运行异常"
         assert onboarding_edits == 1, f"引导页应只有 1 个路径文本框，实际 Edit 数={onboarding_edits}"
-        assert os.path.normcase(onboarding_path) == os.path.normcase(str(pkg_a / "models" / "bge-small-zh-v1.5"))
+        expected_onboarding_path = str(pkg_a / "models" / "bge-small-zh-v1.5")
+        assert os.path.normcase(os.path.realpath(onboarding_path)) == os.path.normcase(os.path.realpath(expected_onboarding_path)), (
+            f"引导页模型路径不匹配：actual={onboarding_path!r}，expected={expected_onboarding_path!r}"
+        )
 
-        # 手动硬链接放置模型后点击引导页“重新检查”（同一进程进入主界面）
+        # 等初次本地检查释放按钮后，再手动放置模型并点击“重新检查”（同一进程进入主界面）
+        m5.wait_until(lambda: d1.is_enabled("RecheckModelButton") or None, 30, "初次本地模型检查完成")
         link_models(pkg_a / "models" / "bge-small-zh-v1.5", dev_model_dir)
         d1.invoke_id("RecheckModelButton")
-        m5.wait_until(lambda: d1.is_visible("NewNoteButton") or None, 60, "点击重新检查进入主界面")
+        m5.wait_until(lambda: d1.is_visible("ActivityNotesButton") or None, 60, "点击重新检查进入主界面")
         m5.wait_until(lambda: d1.get_name("IndexStatusTextBlock") == "索引已就绪", 60, "首次进入索引已就绪")
         modules = loaded_module_paths(p1.pid, ("coreclr.dll", "e_sqlite3.dll", "onnxruntime.dll"))
         assert "coreclr.dll" in modules and Path(modules["coreclr.dll"]).parent == pkg_a, f"coreclr 应来自解压目录本身：{modules}"
@@ -471,6 +486,8 @@ def main() -> int:
 
         # ---------- B. 断网离线笔记/索引/双搜索/共享检索设置/设置页重新检查 ----------
         note_title = "M6SQLite崩溃恢复笔记"
+        d1.invoke_id("BeginNewNoteButton")
+        m5.wait_until(lambda: d1.is_visible("NewNoteButton") or None, 10, "新建笔记输入区显示")
         d1.set_value("NewNoteNameBox", note_title)
         d1.invoke_id("NewNoteButton")
         notes_month_dir = pkg_a / "notes" / month
@@ -526,9 +543,10 @@ def main() -> int:
         # 设置页：模型目录完整路径 + 重新检查
         d1.invoke_id("OpenSettingsButton")
         m5.wait_until(lambda: find_hwnd_by_pid_title(p1.pid, "设置") or None, 15, "设置窗口打开")
+        d1.select_id("LocalModelSettingsTab", window_name="设置")
         m5.wait_until(lambda: d1.get_value_w("SettingsModelPathTextBox", "设置") or None, 10, "设置模型路径框就绪")
         settings_path_shown = d1.get_value_w("SettingsModelPathTextBox", "设置")
-        assert os.path.normcase(settings_path_shown) == os.path.normcase(str(pkg_a / "models" / "bge-small-zh-v1.5"))
+        assert os.path.normcase(os.path.realpath(settings_path_shown)) == os.path.normcase(os.path.realpath(str(pkg_a / "models" / "bge-small-zh-v1.5")))
         d1.invoke_id("SettingsRecheckModelButton", window_name="设置")
         m5.wait_until(lambda: "本地模型检查通过" in d1.get_name_w("SettingsModelCheckStatusText", "设置") or None, 30, "设置页重新检查通过")
         settings_recheck_text = d1.get_name_w("SettingsModelCheckStatusText", "设置")
@@ -604,7 +622,10 @@ def main() -> int:
         time.sleep(0.4)
         select_first_line(d2, hwnd2)
         d2.set_value("ExpansionInputBox", "M6_EXP 请扩写")
+        print(f"扩写引用按钮状态：enabled={d2.is_enabled('QuoteCurrentSelectionButton')}", flush=True)
         d2.invoke_id("QuoteCurrentSelectionButton")
+        time.sleep(0.5)
+        print("扩写引用提示：" + " | ".join(d2.all_texts("ExpansionChatNoticeText")), flush=True)
         m5.wait_until(lambda: len(d2.all_texts("DraftQuoteTextBlock")) > 0 or None, 10, "引用卡固定")
         d2.invoke_id("ExpansionSendButton")
         m5.wait_until(lambda: (exp_ok(d2, 1) and len(d2.buttons_names_by_id("ApplyReceiptUndoLink")) >= 1) or None, 25, "扩写首轮工具写回完成、无四按钮且有回执")
@@ -638,6 +659,8 @@ def main() -> int:
         draft_text = "未保存草稿正文强杀恢复验证M6"
         d2.invoke_id("ActivityNotesButton")
         time.sleep(0.3)
+        d2.invoke_id("BeginNewNoteButton")
+        m5.wait_until(lambda: d2.is_visible("NewNoteButton") or None, 10, "草稿测试新建输入区显示")
         d2.set_value("NewNoteNameBox", draft_note_title)
         d2.invoke_id("NewNoteButton")
         draft_md = m5.wait_until(lambda: next(notes_month_dir.glob(draft_note_title + ".md"), None), 10, "草稿测试笔记新建落盘")
@@ -846,6 +869,16 @@ def main() -> int:
         print("[PASS] C 纯 ACL Deny Write 实测：日志不可写与数据目录不可写均弹中文原生提示并按码 3/2 受控退出", flush=True)
 
         report["passed"] = True
+    except Exception:
+        print("发布冒烟失败，进程退出码：" + ", ".join(f"PID={p.pid}, ExitCode={p.poll()}" for p in procs), flush=True)
+        for p in procs:
+            exception_hwnd = find_hwnd_by_pid_title(p.pid, "MyNote 运行异常")
+            if exception_hwnd:
+                print("运行异常对话框：" + " | ".join(m0.get_dialog_static_texts(exception_hwnd)), flush=True)
+        if pkg_a.exists():
+            print("发布冒烟失败，应用日志末尾：", flush=True)
+            print("\n".join(m3.read_log(pkg_a).splitlines()[-80:]), flush=True)
+        raise
     finally:
         if httpd is not None:
             httpd.shutdown()

@@ -295,6 +295,83 @@ public partial class MainWindow : Window
         }
     }
 
+    private TextEditor? ResolveMenuTargetEditor(object? sender)
+    {
+        ContextMenu? menu = null;
+        for (StyledElement? current = sender as StyledElement; current != null; current = current.Parent)
+        {
+            if (current is ContextMenu found)
+            {
+                menu = found;
+                break;
+            }
+        }
+        if (menu == null) return null;
+
+        if (menu.PlacementTarget is TextEditor directEditor) return directEditor;
+        if (menu.PlacementTarget is AvaloniaEdit.Editing.TextArea area)
+        {
+            TextEditor? fromArea = area.GetVisualAncestors().OfType<TextEditor>().FirstOrDefault();
+            if (fromArea != null) return fromArea;
+            foreach (TextEditor candidate in _editorBindings.Keys)
+            {
+                if (ReferenceEquals(candidate.TextArea, area)) return candidate;
+            }
+        }
+
+        if (menu.DataContext is EditorTabViewModel dataTab)
+        {
+            foreach (var pair in _editorBindings)
+            {
+                if (ReferenceEquals(pair.Value, dataTab)) return pair.Key;
+            }
+        }
+        return null;
+    }
+
+    private void OnEditorEditMenuItemClick(object? sender, RoutedEventArgs e)
+    {
+        TextEditor? editor = ResolveMenuTargetEditor(sender);
+        if (editor == null) return;
+
+        editor.TextArea.Focus(NavigationMethod.Unspecified, KeyModifiers.None);
+        switch ((sender as MenuItem)?.Tag as string)
+        {
+            case "cut":
+                if (editor.SelectionLength > 0) editor.Cut();
+                break;
+            case "copy":
+                if (editor.SelectionLength > 0) editor.Copy();
+                break;
+            case "paste":
+                editor.Paste();
+                break;
+            case "select_all":
+                editor.SelectAll();
+                break;
+            case "undo":
+                if (editor.Document.UndoStack.CanUndo) editor.Document.UndoStack.Undo();
+                break;
+            case "redo":
+                if (editor.Document.UndoStack.CanRedo) editor.Document.UndoStack.Redo();
+                break;
+        }
+    }
+
+    private async void OnEditorAiExpandMenuItemClick(object? sender, RoutedEventArgs e)
+        => await RunEditorAiMenuAsync(sender, ExpansionModes.Auto);
+
+    private async void OnEditorAiReviewMenuItemClick(object? sender, RoutedEventArgs e)
+        => await RunEditorAiMenuAsync(sender, ExpansionModes.Review);
+
+    private async Task RunEditorAiMenuAsync(object? sender, string mode)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+        TextEditor? editor = ResolveMenuTargetEditor(sender);
+        EditorTabViewModel? tab = editor?.DataContext as EditorTabViewModel ?? vm.Workspace.GetActiveEditorTab();
+        await vm.StartEditorAiAssistAsync(mode, tab);
+    }
+
     private void OnHeadingMenuItemClick(object? sender, RoutedEventArgs e)
     {
         if (sender is Control { Tag: string tag } && DataContext is MainWindowViewModel vm)

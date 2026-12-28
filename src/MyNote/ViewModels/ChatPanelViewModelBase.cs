@@ -38,6 +38,8 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
     private Task _persistChain = Task.CompletedTask;
     private CancellationTokenSource? _activeCts;
     private Task? _activeTask;
+    private readonly object _turnGateSync = new();
+    private bool _turnGateActive;
     private Task? _initializeTask;
     protected bool LoadingState;
 
@@ -83,6 +85,12 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
 
     [ObservableProperty]
     private string _inputPrompt = string.Empty;
+
+    partial void OnInputPromptChanged(string value) => OnInputPromptChangedCore(value);
+
+    protected virtual void OnInputPromptChangedCore(string value)
+    {
+    }
 
     [ObservableProperty]
     private string _errorText = string.Empty;
@@ -304,19 +312,35 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
         return selected.Select(ReferenceSnapshot.FromSearchItem).ToList();
     }
 
-    protected Task StartExclusiveTurnAsync(Func<CancellationToken, Task> bodyAsync)
+    protected Task<bool> StartExclusiveTurnAsync(Func<CancellationToken, Task> bodyAsync)
     {
-        if (IsGenerating)
+        ArgumentNullException.ThrowIfNull(bodyAsync);
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
         {
-            return Task.CompletedTask;
+            return Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => StartExclusiveTurnAsync(bodyAsync));
         }
 
-        IsGenerating = true;
-        _activeCts = new CancellationTokenSource();
-        CancellationToken token = _activeCts.Token;
-        Task task = RunExclusiveScopeAsync(token, bodyAsync);
-        _activeTask = task;
-        return task;
+        lock (_turnGateSync)
+        {
+            if (_turnGateActive || IsGenerating)
+            {
+                return Task.FromResult(false);
+            }
+
+            _turnGateActive = true;
+            _activeCts = new CancellationTokenSource();
+            IsGenerating = true;
+            CancellationToken token = _activeCts.Token;
+            Task<bool> task = RunExclusiveScopeWithResultAsync(token, bodyAsync);
+            _activeTask = task;
+            return task;
+        }
+    }
+
+    private async Task<bool> RunExclusiveScopeWithResultAsync(CancellationToken token, Func<CancellationToken, Task> bodyAsync)
+    {
+        await RunExclusiveScopeAsync(token, bodyAsync);
+        return true;
     }
 
     private async Task RunExclusiveScopeAsync(CancellationToken token, Func<CancellationToken, Task> bodyAsync)
@@ -347,8 +371,12 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
                 StreamBuffer.Clear();
             }
 
-            _activeCts?.Dispose();
-            _activeCts = null;
+            lock (_turnGateSync)
+            {
+                _activeCts?.Dispose();
+                _activeCts = null;
+                _turnGateActive = false;
+            }
         }
     }
 
@@ -568,9 +596,11 @@ public abstract partial class ChatPanelViewModelBase : ViewModelBase, IChatPanel
     public virtual Task RegenerateAsync(ChatMessageItemViewModel item)
         => Task.CompletedTask;
 
+    protected virtual bool CanEditUserMessages => true;
+
     public void BeginEdit(ChatMessageItemViewModel item)
     {
-        if (IsGenerating || !item.IsUser)
+        if (IsGenerating || !item.IsUser || !CanEditUserMessages)
         {
             return;
         }

@@ -1,11 +1,11 @@
 # MyNote
 
-Windows x64 本地优先个人学习笔记工具：Markdown 文件存正文、本地离线 BGE 向量检索（关键词 + 语义搜索），以及基于本地 RAG 的 AI 问答与上下文扩写。笔记编辑区支持单栏切换只读 Markdown 预览（工具栏「预览 / 返回编辑」或 `Ctrl+E`）。发布为 .NET 10 自包含便携目录，目标机器免装 .NET。
+Windows x64 本地优先个人学习笔记工具：Markdown 文件存正文、本地离线 BGE 向量检索（关键词 + 语义搜索），以及基于本地 RAG 的 AI 问答、上下文扩写与多轮协商式 AI 审计。笔记编辑区支持单栏切换只读 Markdown 预览（工具栏「预览 / 返回编辑」或 `Ctrl+E`），右键可快速发起 AI 扩写或 AI 审计。发布为 .NET 10 自包含便携目录，目标机器免装 .NET。
 
 ## Markdown 预览与 WebView2 说明
 
 - 编辑/预览在笔记 Tab 内单栏切换（非分栏），预览当前编辑器缓冲区（含未保存 `*` 修改）且严格只读；正文仍只通过 `Ctrl+S` 手动保存。
-- 预览支持 GFM 表格、任务列表、删除线、脚注、离线 `highlight.js` 代码高亮（11.13.0，BSD-3-Clause）与「复制代码」、跨段落划选 `Ctrl+C` 复制、`notes/` 内白名单本地图片、`.md` 互链与 `http/https` 外链；网络图片与原始 HTML 默认不加载/不执行，数学公式与 Mermaid 按普通文本/代码原样展示。AI 问答与扩写气泡仍用 `SelectableTextBlock` 纯文本原样显示。
+- 预览支持 GFM 表格、任务列表、删除线、脚注、离线 `highlight.js` 代码高亮（11.13.0，BSD-3-Clause）与「复制代码」、跨段落划选 `Ctrl+C` 复制、`notes/` 内白名单本地图片、`.md` 互链与 `http/https` 外链；网络图片与原始 HTML 默认不加载/不执行，数学公式与 Mermaid 按普通文本/代码原样展示。AI 问答与扩写文本气泡仍用 `SelectableTextBlock` 纯文本原样显示，AI 审计意见使用原生交互卡片。
 - 快捷键：编辑器或预览焦点下 `Ctrl+E` 双向切换、`Ctrl+S` 保存、`Ctrl+B` 收起/展开侧栏；`Ctrl+Shift+V` 在编辑器内绑定为纯文本粘贴（预览不占用）。
 - 预览底层使用 `Avalonia.Controls.WebView 12.1.2`（`NativeWebView` + WebView2）与 `Markdig 1.3.2`，依赖系统已安装 **Microsoft Edge WebView2 Runtime**（本应用不捆绑/自动安装 WebView2 Runtime）。若缺运行时或初始化失败，预览区给出中文非模态提示与「返回编辑」按钮，纯文本编辑、`Ctrl+S` 保存、检索等主功能不受影响。
 - WebView2 用户数据目录固定在 `data/webview2/`；静态预览资源内嵌于 `MyNote.dll`，通过仅监听 `127.0.0.1`、带随机 token 与严格 CSP 的回环服务提供，不访问外网。详细契约见 [docs/ENGINEERING.md 第 8 节](docs/ENGINEERING.md)。
@@ -47,7 +47,7 @@ py tools/smoke_m6_publish.py
 | 文档 | 内容与适用读者 |
 |---|---|
 | [AGENTS.md](AGENTS.md) | 给 AI Coding 工具的协作入口：硬约束摘要、易错边界、命令与链接 |
-| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | 产品需求与技术方案定案（笔记/草稿、切片规则 A、检索、模型档案、问答与扩写） |
+| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | 产品需求与技术方案定案（笔记/草稿、切片规则 A、检索、模型档案、问答、扩写与 AI 审计） |
 | [docs/ENGINEERING.md](docs/ENGINEERING.md) | 现行工程结构、跨模块契约、最新 UI 规范、Markdown 单栏预览完整契约（第 8 节）、范围外清单与测试/发布验收规范 |
 | [docs/ACCEPTANCE_REPORT.md](docs/ACCEPTANCE_REPORT.md) | 跨版本累计验收报告（§1～§18 为 V1 tag `v1.0.0` 基线）：自动化与冒烟结果、打包核对、未验证/待人工手测清单（§19 附单栏预览验收证据） |
 

@@ -81,7 +81,7 @@ public sealed class MainWindowShellTests
 
             ClickButtonCenter(window, expansionBtn);
             await TestVisualTreeExtensions.PumpUiAsync();
-            Assert.Equal("扩写", vm.LeftPanelTitle);
+            Assert.Equal("AI 辅助", vm.LeftPanelTitle);
             Assert.True(vm.IsExpansionActive);
             Assert.True(window.FindByName<StackPanel>("ExpansionPanel").IsVisible);
 
