@@ -278,6 +278,8 @@ M6 全流程真实冒烟与压力复跑发现并及时修复了 4 个真实/稳�
 
 12. **AI 审计真人/真实模型手测：未验证（待用户手测）**。包括编辑器右键菜单实际弹出与选区/全文触发、审计卡片/汇总/详情页视觉与滚动、连续多轮中文自定义回复与 IME 输入、跨重启手动恢复后继续协商、停止与部分回执撤销手感，以及真实 DeepSeek/Kimi 对 `submit_review` 指令、锁定问题 ID 和仅回写已同意意见的遵循质量。第①层自动化与第②层发布回归不能替代上述手测。
 
+> 2027-01-02 macOS 本地自用适配补充：上文第 11 条提及的 macOS `WKWebView` 移植已在当前未提交工作区实现，并在本机 macOS `27.3.1`（Apple Silicon）完成第①②层验证；macOS `15.x` 环境、真人手测与其余跨环境未验证项统一列入下文 **第 21 节（尤其第 21.4 节）**。
+
 ## 16. 真实 DeepSeek/Kimi 联调状态
 
 **未验证**（见第 15 节第 2 条）。发布包内不含任何真实 API Key，干净 zip 内无任何 `settings.json`。
@@ -361,3 +363,149 @@ M6 全流程真实冒烟与压力复跑发现并及时修复了 4 个真实/稳�
 ### 20.4 第③层：未验证（待用户手测）
 
 真人视觉与操作手感、中文输入法、编辑器右键真实弹出、长报告滚动、跨机器恢复、真实 DeepSeek/Kimi 的审计工具与定向回写质量均**未验证（待用户手测）**，明细见第 15 节第 12 条及第 2 条。
+
+---
+
+## 21. macOS 15 arm64 本地自用适配验收（2027-01-02，工作区验证）
+
+> **标题口径说明**：本节标题中的 “macOS 15” 指本次定案并实现的**最低支持目标系统版本**（`LSMinimumSystemVersion = 15.0`）。所有已执行的构建、自动化测试和 `.app` 进程/WK 冒烟实际都在 **macOS `27.3.1`**（Apple Silicon）上完成；**macOS `15.x` 真机/VM 尚未验证**。本节不改写上文 §1～§20 的历史 Windows 与 Post-V1 验收记录。
+
+### 21.1 范围、基线与环境
+
+- **适配范围（用户当前明确批准）**：仅支持 macOS Apple Silicon（RID `osx-arm64`），最低 macOS `15.0`，产物为本地 ad-hoc 签名 `.app`（自用不分发）。Windows `win-x64` 便携 exe/zip、WebView2、`Ctrl` 快捷键、exe 同级数据目录与 `app.manifest` 契约（csproj 仅 `win-x64` 嵌入，GUID `{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}` 源文件保留不可删）全部保留。本期不做旧 Windows 数据导入，后续同步功能由用户自行添加。macOS 侧范围外仍包括：Developer ID 签名、Apple 公证、DMG、Hardened Runtime 与对外分发、Keychain（API Key 仍按 K1 明文存于 `settings.json` 的 `ApiKey` 字段）、运行期外部文件 `FileSystemWatcher` 监听与同步协议。
+- **最低 macOS `15.0` 的依据**：打包 `Info.plist` 写入 `LSMinimumSystemVersion = "15.0"`。`Microsoft.ML.OnnxRuntime 1.32.0` 自带 `libonnxruntime.dylib` 的构建最低系统 `minos=14.0`，`libAvaloniaNative.dylib`（arm64）`minos=12.0`；选择 `15.0` 是因为 .NET 10 官方支持矩阵当前列出 macOS `15` / `26` / `27`（macOS `14` 已不在矩阵内），而 `12`/`13` 需要重编或降级 ONNX 等额外兼容工作，故明确不支持 `14` 及以下版本。
+- **签名与 Gatekeeper 定位**：macOS 本地包仅使用 `codesign --force --sign -`（ad-hoc），不开 Hardened Runtime、不做 Apple 公证、不打 DMG、不做 Developer ID。本地直接构建产物没有浏览器 quarantine 属性，本机可直接双击运行；**不能**把该 local 包发给别人并声称可通过 Gatekeeper。对外分发需另行加 Developer ID + 公证流程（后续工作）。
+- **Git 基线与提交状态**：
+  - 基线 commit：`d1b941ae1b7cca9ed957713cf4db081f08dde3b1`（短哈希 `d1b941a`）。该提交位于既有发布 tag `v1.0.0`（基线 `32e30bb`）之后，**`d1b941a` 本身没有 tag**。
+  - 本次 macOS 适配代码位于**未提交工作区**：`基线 d1b941a + 工作区 macOS 适配改动`。**没有 `git commit`，也没有打新 tag**；本节不记录任何伪造的新提交哈希。
+- **实测环境**：
+
+| 项目 | 实测值 |
+|---|---|
+| 操作系统与硬件 | macOS `27.3.1`（Build `26C91`），Apple Silicon `arm64` |
+| App 运行时日志记录 | 运行时标识 `osx-arm64`、系统 `macOS 27.3.1`（自包含 CoreCLR 随 `.app` 包提供） |
+| .NET SDK 与框架 | SDK `11.0.101`（`global.json` 指定 `11.0.100` + `rollForward: latestPatch`），目标框架 `net10.0` |
+| Python 环境 | macOS 自带 `/usr/bin/python3`（Python `3.9.6`）；两个新脚本只用标准库且兼容 3.9 |
+| dotnet 路径与脚本查找 | `/usr/local/share/dotnet/dotnet`；PATH 不含 `dotnet` 时两个 Python 脚本自行补齐 |
+| 开发基准模型 | 仓库根 `models/bge-small-zh-v1.5/` 下 5 个文件（Git 忽略）。`model.onnx` 大小 `94,851,877` B，SHA-256 `69a0b846f4f116b5e6aabf9546ea6754d02264f3211a13a1bd69b31b8040749a` 等全部与代码 `ModelManifest` 一致 |
+
+### 21.2 构建与第①层自动化测试（已执行）
+
+- **Release 构建（已执行）**：`dotnet build MyNote.sln -c Release`（不带 `-r`）结果为 **0 警告、0 错误**。
+- **测试命令选择说明**：`MyNote.csproj` 只在命令行未传 RID 时按 `$(OS)` 给默认值（`Windows_NT -> win-x64`、`Unix -> osx-arm64`），项目级 `-r` 可覆盖。SDK 11 对解决方案级 `dotnet test MyNote.sln -r osx-arm64` 报 `NETSDK1134`，因此本次所有测试均指定项目文件 `tests/MyNote.Tests/MyNote.Tests.csproj`。xUnit 测试本身全程零 Python，未调用任何 `tools/*.py` 脚本。
+
+| 测试层级/命令 | 实测结果 | 覆盖与说明 |
+|---|---|---|
+| 全量非在线：`dotnet test tests/MyNote.Tests/MyNote.Tests.csproj -c Release --filter "Category!=OnlineModelDownload"` | **434 通过 / 0 失败 / 0 跳过**（约 1 分 23 秒） | 包含 `RequiresModel` 的 BGE 基准（token 完全一致、余弦 `>0.999`）、向量与检索校准断言（现有固定校准基线全部通过，不编造新余弦小数），并包含新增的权限、`NotePathPolicy`/文件策略、预览加载状态机、窗口生命周期与原生菜单、冒烟基础设施测试。 |
+| 真实在线模型下载（单独执行）：`dotnet test tests/MyNote.Tests/MyNote.Tests.csproj -c Release --filter "Category=OnlineModelDownload"` | **1 通过 / 0 失败**（约 32 秒） | 访问真实 ModelScope 下载 `model.onnx`、校验 SHA-256、验证二次零网络复用，并在结束后恢复开发基准目录。该用例与全量非在线合起来覆盖项目全部 **435** 个测试用例，均已实际执行并通过。 |
+| 无模型快测子集（C1 隔离验证）：`dotnet test tests/MyNote.Tests/MyNote.Tests.csproj -c Release --filter "Category!=OnlineModelDownload&Category!=RequiresModel"` | **411 通过 / 0 失败 / 0 跳过**（最终复跑） | 跳过 `RequiresModel` 与 `OnlineModelDownload` 的子集。中间单次运行曾出现 **1 个侧栏分隔条命中测试偶发失败**，单独重跑该用例 **1/1 通过**，随后全集重跑 **411/411** 通过；此处如实记录为偶发观察项，不隐瞒中间失败，也未放宽断言。 |
+
+- **测试跨平台纪律与真实数据根保护**：跨平台共享测试通过 `TestPlatform` 选择平台修饰键（Windows `Control` / macOS `Meta`）、硬链接方式（Windows `kernel32` `CreateHardLink` / macOS `libSystem.B.dylib` `link(2)`）和写权限拒绝方式（POSIX 目录权限变更 + `geteuid()` 非 root 守卫 `CanSimulateSaveFailure`），未为 Mac 放宽 Windows 断言。网络测试均走本机 IPv4 `127.0.0.1` 回环服务且回环客户端 `UseProxy=false`（防宿主代理污染）。已核实整个测试与冒烟过程**未创建** `~/Library/Application Support/MyNote` 目录（所有测试和 App 冒烟数据均落在隔离的临时根下）。
+
+### 21.3 第②层：本地 ad-hoc `.app` 与进程/WK 冒烟（已执行通过）
+
+#### 21.3.1 本地打包结果
+
+执行打包命令 `python3 tools/package_macos_local.py`，生成 `publish/macos-arm64-local/MyNote.app`，并在同目录**外部**写入 `MyNote.app.summary.json`（摘要文件不进入签名包）。`.app` 内无数据目录，入口为原生 Mach-O apphost，具体核对如下：
+
+| 核对项 | 实测值/结果 |
+|---|---|
+| 包大小与文件数 | `size_bytes = 163,263,580`，`file_count = 240` |
+| 目录树哈希 | `tree_sha256 = 89a0f43ad00f465d50bab8c2a997f949eb840a69d3c59aecb481e635f008380a` |
+| 版本与 Bundle ID | `version = 1.0.0`（`CFBundleShortVersionString`/`CFBundleVersion` 均为 `1.0.0`），`CFBundleIdentifier = com.mynote.desktop` |
+| 最低系统版本 | `LSMinimumSystemVersion = 15.0` |
+| ATS 本地网络例外 | `NSAppTransportSecurity.NSAllowsLocalNetworking = true`（未设置 `NSAllowsArbitraryLoads`） |
+| 可执行入口 | `Contents/MacOS/MyNote` 为 arm64 Mach-O 原生 apphost（不是 shell 包装脚本），`CFBundleExecutable = MyNote`，publish 产物平铺在 `Contents/MacOS/` |
+| 原生与图标处理 | universal 动态库（Skia/HarfBuzz/AvaloniaNative 等）签名前经 `lipo -thin arm64` 瘦身并逐个断言仅 `arm64`；用 `sips` + `iconutil` 由 512×512 `AppIcon.png` 生成 `AppIcon.icns`（1024 槽为放大生成，功能合规） |
+| 代码签名方式 | 内层 18 个 dylib + `createdump` 先用 `codesign --force --sign - -i <唯一 identifier>` 逐个签名，再签主 apphost，最后签外层 `.app`；不使用 `--deep` 签名、不加 `--timestamp`、不开 Hardened Runtime。`Signature = adhoc` |
+
+- **验签通过**：打包脚本最终执行 `codesign --verify --deep --strict` 通过，确认为 ad-hoc 签名。
+- **清洁内容断言通过**：包内没有 `notes/`、`trash/`、`data/`、`logs/`、`config/`、`models/` 目录，没有 `model.onnx`、`.part`、`settings.json`，也没有 `onnxruntime.dll`、`msvcp*.dll`、`vcruntime*.dll`、`concrt140.dll` 或 `MyNote.exe`。包内含正常的跨平台托管程序集 `Microsoft.ML.OnnxRuntime.dll`、`Avalonia.Win32.dll` 等，不违反清洁规则。脚本未触碰旧 `publish/MyNote.app` 或 `publish/MyNote-osx-arm64` 中的试验数据。
+
+#### 21.3.2 进程级与真实 WKWebView 冒烟
+
+实际执行的冒烟命令：
+
+```bash
+python3 tools/smoke_macos_local.py --app publish/macos-arm64-local/MyNote.app --timeout 240 --keep-work
+```
+
+核验完结果后，已手动清理 `--keep-work` 保留的临时工作目录（脚本平时不传 `--keep-work` 时会自动清理）。本次运行方式与覆盖内容：
+
+- **隔离运行方式**：脚本把原始 `.app` 复制为临时运行副本 `run.app` 进行测试，原干净 `.app` 和运行副本在运行前后均执行签名校验。基准模型 5 个文件用硬链接放入隔离临时 `MYNOTE_DATA_DIR`（`.../models/bge-small-zh-v1.5/`）。子进程启动时清掉 `DOTNET_ROOT`、从 `PATH` 中去掉 dotnet 目录，并把 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY` 指向黑洞代理 `http://127.0.0.1:9`，直接执行 `.../Contents/MacOS/MyNote`。
+- **`SmokeRunner` 门禁**：仅在环境变量 `MYNOTE_SMOKE_SCENARIO` 非空时运行（普通用户双击 App 时完全不运行、无感知）。运行前强制校验 `MYNOTE_DATA_DIR` 与 `AppPaths.Root` 一致，且 5 个模型文件已存在，防止误写真实默认数据根或误触发联网下载；完成后原子写出 JSON 报告并退出。
+- **LLM 回环桩**：外部脚本在本机 IPv4 `127.0.0.1` 起回环 SSE / 非流式桩，只接受 `/chat/completions` 聊天请求，并记录非聊天路径请求数。API Key 由测试在**运行时随机生成**一个假值，仅用于验证 `Authorization: Bearer` 头发送与脱敏（该值不写入任何文档或仓库）。
+
+**主场景 `all` 结果**：退出码 **0**，以下 **17/17** 项断言全部为 `true`：
+
+1. `isolation.data-root-override`
+2. `runtime.self-contained-coreclr`
+3. `runtime.bundled-onnx-loaded`
+4. `app.model-files-present-and-gate`
+5. `permissions.managed-directories-0700`
+6. `llm.custom-profile-saved`
+7. `llm.loopback-sse-conversation`
+8. `llm.logs-redact-api-key`
+9. `notes.create-open-dirty-save`
+10. `notes.keyword-search-finds-a`
+11. `notes.delete-c-to-trash`
+12. `notes.bge-semantic-search-a`
+13. `preview.enter-wk-preview`
+14. `preview.shell-bridge-and-dom`
+15. `preview.loopback-image-loaded`
+16. `preview.bridge-meta-e-roundtrip`
+17. `preview.native-selection-copy-and-restore`
+
+**过程与专项指标核对**：
+
+- 汇总布尔字段 `previewImageLoaded`、`previewBridgeRoundTrip`、`llmCompleted` 均为 `true`。
+- LLM 桩精确收到 **1 次** `/chat/completions` POST，`Authorization: Bearer <运行时假Key>` 头部匹配校验通过；非聊天路径（`/models` 等）请求数为 **0**。
+- 自包含运行证明：`LoadedOnnxRuntimePath` 与运行中加载的 `libonnxruntime.dylib`（realpath）以及 CoreCLR 运行时目录均位于运行副本 `run.app/Contents/MacOS` 内，无系统 dotnet 或全局 Python 参与 App 运行与推理（`runtime.self-contained-coreclr` 与 `runtime.bundled-onnx-loaded` 均通过）。
+- 真实 WK 能力验证：在真实 WKWebView 中，预览页通过 `http://127.0.0.1` 带随机 token 的回环服务加载本地 1×1 PNG 图片，`naturalWidth > 0`（证明打包 `Info.plist` 的 ATS 本地网络例外与 WK 图片加载链路可用）；页面骨架与 DOM 更新、JS 桥通信正常。
+- 预览快捷键桥验证：在 JS 桥测试中模拟 `Control+E` 在 Mac 上**不触发**切换；模拟 `Meta+E` 经 `invokeCSharpAction` 到达 C# `WebMessageReceived` 并分发到 ViewModel，成功关闭预览回到编辑态（对应断言 `preview.bridge-meta-e-roundtrip`）。
+- 原生复制验证：原生选择复制接口返回 `true` 且恢复调用前剪贴板内容（`preview.native-selection-copy-and-restore`）。
+- POSIX 权限实测：`settings.json` 实测权限为 `0600`，受管数据子目录权限为 `0700`。
+- 脱敏与日志洁净度：运行时生成的假 Key 在 JSON 报告、stdout、stderr 以及全部 `.log` 日志文件中完整值出现次数均为 **0**；App 运行日志中 `[Warn]`、`[Error]`、`[Fatal]` 记录数为 **0 条**；正常退出后无残留 App 进程或异常监听服务残留。
+
+**签名密封前后核验**：原始干净 `.app` 与实际运行过的副本 `run.app` 在运行前、运行后执行 `codesign --verify --deep --strict --verbose=2` **四次均通过**，证明数据与缓存移至 Bundle 外部后，运行不会破坏 `.app` 的签名密封。
+
+#### 21.3.3 三项负向退出测试（已执行通过）
+
+三项负向测试均设置 `MYNOTE_SMOKE_SILENT_ERRORS=1`，因此不弹出 `osascript` 原生错误框（弹窗外观列入 §21.4 手测项）：
+
+| 负向场景 | 构造方式 | 预期/实测退出码 | 实测表现 |
+|---|---|---|---|
+| 数据目录锁冲突 | 外部 Python 通过 `fcntl.flock` 持有隔离根 `data/mynote.lock`，App 内部以 .NET `FileStream` `FileShare.None` 争用同一锁文件 | **4** | 退出码 **4**（约 1 秒内退出，在 15 秒上限之内）；锁文件保留未被删除；验证跨语言 flock 争用语义一致 |
+| 日志目录不可用 | 在隔离数据根下用普通文件占用 `logs` 路径名 | **3** | 退出码 **3**，保持原有日志失败退出码不变，未进入主窗口 |
+| 配置目录不可写/被占用 | 在隔离数据根下用普通文件占用 `config` 路径名 | **2** | 退出码 **2**，保持原有 `VerifyWritable`/根检查退出码不变，未进入主窗口 |
+
+### 21.4 未验证手测项与用户明确不测范围
+
+以下两项环境测试**按用户明确决定（2027-01-02）不做、不列入验收待办，也不作为交付阻塞项**：
+
+- **macOS 15.0 / macOS 15.x 真机或 Apple Silicon VM 启动与冒烟**：未在 macOS 15 环境执行（本机实测系统为 macOS `27.3.1`）。最低 `15.0` 的依据是随包原生库部署版本下限与 .NET 10 官方支持矩阵；本文件不把 macOS 27 的实测结果表述为已在 macOS 15 实测通过。
+- **另一台无开发环境的干净物理 Mac 测试**：未在另一台干净 Mac 上执行。本机进程冒烟已在子进程中清除 `PATH` 内 dotnet 和 `DOTNET_ROOT`，证明自包含运行时不依赖系统安装的 .NET，但未跨机验证。
+
+以下项目仍为**未验证（待用户按需手测）**，不得以第①层或第②层自动化/进程冒烟结果替代：
+
+1. **真人视觉与桌面交互手感**：**未验证（待用户手测）**。包括：
+   - 原生左侧交通灯位置、悬停与点击（黄钮最小化、绿钮 zoom 缩放或进入全屏 Space、红钮隐藏关闭），标题栏拖拽与双击缩放，以及品牌区左侧 76px 边距的视觉效果；本机把 `MyNote.app` 放到 `/Applications` 后首次在默认位置创建数据目录与权限也可顺手确认。
+   - 左上角 Apple 菜单在真实 AppKit 菜单栏中的位置、快捷键符号显示与点击响应（关于 MyNote、设置… `Cmd+,`、隐藏 `Cmd+H`、退出 `Cmd+Q`）。菜单对象构建与 `Click` 回调已有单元测试、App 启动挂载已跑过，但真人点击尚未测试。
+   - 点击红钮隐藏后点击 **Dock 图标**恢复窗口的真实 AppKit `Reopen` 事件链（单元测试已测恢复函数，真实 Dock 点击回调未手测）。
+   - 设置窗口存在未保存档案修改时按 `Cmd+Q`，在真实运行主循环中聚焦设置窗并取消退出的端到端流程（状态机已单测，未真人按键测试）。
+   - `Cmd+W`、`Cmd+H` 的实际手感与快捷键冲突体验。
+2. **中文输入法（拼音/双拼等）组合输入**：**未验证（待用户手测）**。正文编辑器、新建/重命名/搜索框、AI 聊天输入与设置输入框在候选窗有 marked text 时按 Enter/Esc/Space 是否不误触发保存、新建或重命名；`Key.ImeProcessed` 早退是否不影响输入法正常收字；中英文混排与苹方/Menlo 字体渲染、光标位置与 Retina 多显示器缩放表现。
+3. **WKWebView 预览人工交互细节**：**未验证（待用户手测）**。包括真实鼠标划选后按 `Cmd+C` 的剪贴板文本与跨段换行、滚动手感、`.md` 互链/页内链接点击、外部 `http/https` 链接用默认浏览器打开、代码块「复制代码」按钮、右键菜单与弹层不被 WK 原生视图遮挡、侧栏拖宽与缩放窗口无残影；手动结束 WebContent 进程后的真实重进恢复；`TryGetCommandManager` 复制在真实点击下的剪贴板精确度。
+4. **睡眠/唤醒、合盖/开盖与系统代理软件场景**：**未验证（待用户手测）**。Mac 睡眠或合盖重开后预览与索引状态；开启 Clash、Surge 等系统代理软件（含 PAC 与绕过规则改动）时 WKWebView 是否绕过 `127.0.0.1` 系统代理（本次只测了进程环境变量黑洞代理，macOS 图形系统代理走 WK 独立网络栈未实测）；断网恢复后的预览回环服务与模型下载恢复。
+5. **首次模型引导页真人点击与原生弹窗外观**：**未验证（待用户手测）**。
+   - 本次冒烟预置了 5 个硬链接模型跳过门禁，首次模型引导页的「立即下载/重试/重新检查」按钮点击、进度条与速度展示尚未真人操作（底层 `ModelDownloadService` 真实 ModelScope 下载已在第①层在线测试验证通过）。
+   - 双实例锁冲突、`logs`/`config` 不可写时真实 `osascript` 中文弹窗的外观与按钮点击（进程冒烟在 `MYNOTE_SMOKE_SILENT_ERRORS=1` 下抑制了弹窗，退出码 4/3/2 均已验证）。
+6. **真实收费 DeepSeek / Kimi API 联调**：**未验证（未使用真实 API Key 联调）**。本次 LLM 只使用本机 `127.0.0.1` 回环 SSE 桩，Key 脱敏已验证，但不能替代真实收费 API 网络与账户联调。
+7. **Windows 回归验证**：**未验证（本机为 macOS，待 Windows 环境验证）**。Windows 分支代码与原测试断言保留，但当前机器为 macOS，无法执行 `win-x64` 测试、Windows exe/zip 打包冒烟或 Windows 原生窗口/WebView2 真机测试。
+
+### 21.5 打包清洁与安全确认
+
+- **包内清洁与签名密封**：`publish/macos-arm64-local/MyNote.app` 及其 `.summary.json` 核对通过——`.app` 内无个人笔记 `notes/`、`trash/`、`data/`、`logs/`、`config/settings.json`、模型权重 `model.onnx`、`.part` 文件、VC++ CRT DLL 或 `MyNote.exe`；`codesign` 验签在构建后以及冒烟运行前后全部通过，运行数据全部外置到隔离临时根，证明未来放到 `/Applications` 日常使用不会写坏包内签名。
+- **密钥与报告安全**：冒烟使用的 API Key 是运行时随机生成的假值，且在报告、stdout、stderr 和全部日志中完整出现次数为 0；本节与各文档只记录测试脱敏事实，**未记录任何真实或测试用的假 Key/Token 具体值**。`FileLogger` 脱敏与预览日志只记 `scheme://authority`（不带首段 32 位 token）的规则经测试和代码审查确认。
+- **仓库基线与开发环境未被污染**：仓库根 `models/bge-small-zh-v1.5/` 仍保留唯一一份 5 文件基准模型，在线下载测试后已恢复原文件（大小与 SHA-256 与 `ModelManifest` 一致）；验证后已清理 `--keep-work` 临时目录；测试与冒烟没有创建真实默认目录 `~/Library/Application Support/MyNote`。新增 `.gitattributes` 固定 Fixture/Markdown 换行 LF、`*.cmd`/`*.bat` CRLF、`*.command`/`*.sh` LF，避免跨平台 Git 检出换行漂移改变基准字节或片段哈希。未改动任何源代码文件以通过验收（本节只记录已发生的工作区事实）。
+- **验收结论**：本次 macOS 本地自用适配的**第①层（自动化测试）与第②层（本地 ad-hoc `.app` 进程级与真实 WK 冒烟）已在 macOS 27.3.1 本机验证通过**。macOS 15 真机/VM 与另一台干净无开发环境 Mac 两项按你的决定**不做、不列入待办**。剩余未验证项仅为按需进行的真人交互/输入法手测、真实收费 API 联调与 Windows 环境回归；代码状态保持基线 `d1b941a` 之上的未提交工作区改动，未打新 tag。

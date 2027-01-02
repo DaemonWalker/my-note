@@ -368,8 +368,8 @@ public sealed class KeywordAndSearchUiTests
             Assert.Equal(selectedText, editor.SelectedText);
 
             IClipboard clipboard = TopLevel.GetTopLevel(c.Window)!.Clipboard!;
-            c.Window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
-            c.Window.KeyRelease(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
+            c.Window.KeyPress(Key.C, TestPlatform.PrimaryRawModifier, PhysicalKey.C, "c");
+            c.Window.KeyRelease(Key.C, TestPlatform.PrimaryRawModifier, PhysicalKey.C, "c");
             await TestVisualTreeExtensions.PumpUiAsync(50);
             Assert.Equal(selectedText, await clipboard.TryGetTextAsync());
 

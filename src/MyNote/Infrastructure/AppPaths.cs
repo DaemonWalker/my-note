@@ -3,19 +3,28 @@ namespace MyNote.Infrastructure;
 public sealed class AppPaths
 {
     public const string ModelFolderName = "bge-small-zh-v1.5";
+    public const string DataDirectoryEnvironmentVariable = "MYNOTE_DATA_DIR";
 
     public AppPaths()
-        : this(ResolveProductionRoot())
+        : this(
+            ResolveProductionRoot(Environment.GetEnvironmentVariable(DataDirectoryEnvironmentVariable)),
+            isDefaultProductionRoot: string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DataDirectoryEnvironmentVariable)))
     {
     }
 
     internal AppPaths(string rootDirectory)
+        : this(rootDirectory, isDefaultProductionRoot: false)
+    {
+    }
+
+    internal AppPaths(string rootDirectory, bool isDefaultProductionRoot)
     {
         if (string.IsNullOrWhiteSpace(rootDirectory))
         {
             throw new ArgumentException("根目录不能为空。", nameof(rootDirectory));
         }
 
+        IsDefaultProductionRoot = isDefaultProductionRoot;
         Root = Path.GetFullPath(rootDirectory);
         NotesDirectory = Path.Combine(Root, "notes");
         TrashDirectory = Path.Combine(Root, "trash");
@@ -29,6 +38,7 @@ public sealed class AppPaths
         ChatDatabaseFile = Path.Combine(DataDirectory, "chat.db");
     }
 
+    public bool IsDefaultProductionRoot { get; }
     public string Root { get; }
     public string NotesDirectory { get; }
     public string TrashDirectory { get; }
@@ -52,8 +62,22 @@ public sealed class AppPaths
         LogsDirectory
     ];
 
-    public static string ResolveProductionRoot()
+    public static string ResolveProductionRoot(string? overrideDirectory = null)
     {
+        if (!string.IsNullOrWhiteSpace(overrideDirectory))
+        {
+            return Path.GetFullPath(overrideDirectory.Trim());
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return Path.GetFullPath(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "Library",
+                "Application Support",
+                "MyNote"));
+        }
+
         string? exePath = Environment.ProcessPath;
         string? exeDir = string.IsNullOrWhiteSpace(exePath) ? null : Path.GetDirectoryName(exePath);
         return string.IsNullOrWhiteSpace(exeDir) ? AppContext.BaseDirectory : exeDir;
@@ -76,6 +100,13 @@ public sealed class AppPaths
             {
                 throw new AppPathsException($"目录“{dir}”创建后仍不存在（可能被同名文件占用）。", null, dir);
             }
+
+            PosixFilePermissions.SetDirectoryOwnerOnly(dir);
+        }
+
+        if (!OperatingSystem.IsWindows() && IsDefaultProductionRoot)
+        {
+            PosixFilePermissions.SetDirectoryOwnerOnly(Root);
         }
     }
 
@@ -95,9 +126,11 @@ public sealed class AppPaths
         }
 
         string full = Path.GetFullPath(path);
-        string rootWithSeparator = Root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        return full.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase);
+        string relative = Path.GetRelativePath(Root, full);
+        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return relative != ".."
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, comparison)
+            && !Path.IsPathRooted(relative);
     }
 
     private static void ProbeWritable(string directory)

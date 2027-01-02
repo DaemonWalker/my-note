@@ -10,6 +10,7 @@ using Markdig.Renderers.Html;
 using Markdig.Renderers.Html.Inlines;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using MyNote.Infrastructure;
 
 namespace MyNote.Services;
 
@@ -76,16 +77,14 @@ public sealed class MarkdownPreviewHtmlRenderer : IMarkdownPreviewHtmlRenderer
         try
         {
             string notesFull = Path.GetFullPath(notesDirectory);
-            string prefix = notesFull.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
             string full = Path.GetFullPath(candidateFullPath);
-            if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            if (!NotePathPolicy.IsUnderDirectory(notesFull, full, allowEqual: false))
             {
                 return false;
             }
 
-            notesRelativePath = Path.GetRelativePath(notesFull, full).Replace('\\', '/');
-            return notesRelativePath.Length > 0 && notesRelativePath != ".."
-                && !notesRelativePath.StartsWith("../", StringComparison.Ordinal);
+            notesRelativePath = NotePathPolicy.NormalizeRelativePath(Path.GetRelativePath(notesFull, full));
+            return notesRelativePath.Length > 0;
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or IOException)
         {
@@ -126,7 +125,8 @@ public sealed class MarkdownPreviewHtmlRenderer : IMarkdownPreviewHtmlRenderer
                 try { decoded = Uri.UnescapeDataString(encodedPath); }
                 catch (UriFormatException) { continue; }
                 string fullPath = Path.GetFullPath(Path.Combine(notesDirectory, decoded.Replace('/', Path.DirectorySeparatorChar)));
-                if (IsPathInsideNotes(notesDirectory, fullPath, out string rel))
+                if (IsPathInsideNotes(notesDirectory, fullPath, out string rel)
+                    && !NotePathPolicy.HasLinkSegments(notesDirectory, fullPath))
                 {
                     try
                     {
@@ -296,6 +296,7 @@ public sealed class MarkdownPreviewHtmlRenderer : IMarkdownPreviewHtmlRenderer
             }
 
             if (!IsPathInsideNotes(_notesDirectory, candidate, out string notesRelative)
+                || NotePathPolicy.HasLinkSegments(_notesDirectory, candidate)
                 || !AllowedImageExtensions.Contains(Path.GetExtension(candidate)))
             {
                 return false;

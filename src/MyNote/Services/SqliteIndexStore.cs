@@ -154,7 +154,7 @@ public sealed class SqliteIndexStore : IDisposable
     }
 
     public static string ComputePathKey(string relativePath)
-        => relativePath.Replace('\\', '/').Trim().ToUpperInvariant();
+        => NotePathPolicy.ComputePathKey(relativePath);
 
     public static bool IsIndexableRelativePath(string? relativePath)
     {
@@ -165,7 +165,7 @@ public sealed class SqliteIndexStore : IDisposable
 
         try
         {
-            string normalized = relativePath.Replace('\\', '/');
+            string normalized = NotePathPolicy.NormalizeRelativePath(relativePath);
             NotePathUtility.ValidateRelativePath(normalized);
             return true;
         }
@@ -269,7 +269,7 @@ public sealed class SqliteIndexStore : IDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(chunks);
-        string normalizedRel = relativePath.Replace('\\', '/');
+        string normalizedRel = NotePathPolicy.NormalizeRelativePath(relativePath);
         if (!IsIndexableRelativePath(normalizedRel))
         {
             throw new NoteOperationException($"拒绝索引 notes 之外或非 YYYY-MM/*.md 的路径：{relativePath}");

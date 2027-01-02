@@ -12,50 +12,88 @@ namespace MyNote;
 
 public static class Program
 {
+    public const int ExitCodeDataDirectoryLocked = 4;
+
     [STAThread]
     public static int Main(string[] args)
     {
-        var paths = new AppPaths();
-        var nativeDialog = new Win32NativeErrorDialog();
-        StartupEnvironmentResult startup = StartupInitializer.Initialize(paths, nativeDialog);
+        var nativeDialog = new Win32NativeErrorDialog(
+            suppressOsDialog: Environment.GetEnvironmentVariable("MYNOTE_SMOKE_SILENT_ERRORS") == "1");
 
-        if (!startup.Success || startup.Logger == null)
-        {
-            startup.DisposeLogger();
-            return startup.ExitCode;
-        }
-
-        IAppLogger logger = startup.Logger;
-        StartupInitializer.RegisterUnhandledExceptionHandlers(logger);
-
+        AppPaths paths;
         try
         {
-            using ServiceProvider services = BuildServiceProvider(paths, logger);
-            App.Services = services;
-            int exitCode = BuildAvaloniaApp()
-                .StartWithClassicDesktopLifetime(args);
-            logger.Log(AppLogLevel.Info, $"应用正常退出，退出码={exitCode}");
-            return exitCode;
+            paths = new AppPaths();
+            Directory.CreateDirectory(paths.DataDirectory);
         }
         catch (Exception ex)
         {
-            logger.Log(AppLogLevel.Fatal, "应用启动或运行发生未处理异常", ex);
             nativeDialog.ShowError(
-                "MyNote 运行异常",
-                $"程序发生未处理错误，已尝试写入日志：\n{paths.LogsDirectory}\n\n{ex.Message}");
-            return 1;
+                "MyNote 数据目录不可用",
+                $"程序无法创建数据目录：\n{ex.Message}");
+            return StartupInitializer.ExitCodeDataDirectoryUnavailable;
         }
-        finally
+
+        if (!DataDirectoryLock.TryAcquire(paths.DataDirectory, out DataDirectoryLock? dataLock) || dataLock == null)
         {
-            (logger as IDisposable)?.Dispose();
+            nativeDialog.ShowError(
+                "MyNote 已在运行",
+                $"MyNote 已在运行或数据目录正被其他进程占用：\n{paths.DataDirectory}\n\n请关闭已运行的 MyNote 后重试。");
+            return ExitCodeDataDirectoryLocked;
+        }
+
+        using (dataLock)
+        {
+            StartupEnvironmentResult startup = StartupInitializer.Initialize(paths, nativeDialog);
+            if (!startup.Success || startup.Logger == null)
+            {
+                startup.DisposeLogger();
+                return startup.ExitCode;
+            }
+
+            IAppLogger logger = startup.Logger;
+            StartupInitializer.RegisterUnhandledExceptionHandlers(logger);
+
+            try
+            {
+                using ServiceProvider services = BuildServiceProvider(paths, logger);
+                App.Services = services;
+                int exitCode = BuildAvaloniaApp()
+                    .StartWithClassicDesktopLifetime(args);
+                logger.Log(AppLogLevel.Info, $"应用正常退出，退出码={exitCode}");
+                return exitCode;
+            }
+            catch (Exception ex)
+            {
+                logger.Log(AppLogLevel.Fatal, "应用启动或运行发生未处理异常", ex);
+                nativeDialog.ShowError(
+                    "MyNote 运行异常",
+                    $"程序发生未处理错误，已尝试写入日志：\n{paths.LogsDirectory}\n\n{ex.Message}");
+                return 1;
+            }
+            finally
+            {
+                (logger as IDisposable)?.Dispose();
+            }
         }
     }
 
     public static AppBuilder BuildAvaloniaApp()
-        => AppBuilder.Configure<App>()
+    {
+        var builder = AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
             .LogToTrace();
+        if (OperatingSystem.IsMacOS())
+        {
+            builder = builder.With(new MacOSPlatformOptions
+            {
+                DisableDefaultApplicationMenuItems = true
+            });
+        }
+
+        return builder;
+    }
 
     public static ServiceProvider BuildServiceProvider(AppPaths paths, IAppLogger logger)
     {
@@ -63,6 +101,7 @@ public static class Program
         services.AddSingleton(paths);
         services.AddSingleton(logger);
         services.AddSingleton<INativeErrorDialog, Win32NativeErrorDialog>();
+        services.AddSingleton<IPlatformShell, PlatformShell>();
         services.AddSingleton<ISettingsStore>(sp => new SettingsStore(paths, sp.GetService<IAppLogger>()));
         services.AddSingleton<ModelProfileManager>(sp => new ModelProfileManager(sp.GetRequiredService<ISettingsStore>()));
         services.AddSingleton<IChatClient>(sp => new ChatClient(sp.GetService<IAppLogger>()));
@@ -94,7 +133,8 @@ public static class Program
             sp.GetRequiredService<ISettingsStore>(),
             sp.GetRequiredService<ModelProfileManager>(),
             sp.GetRequiredService<IChatClient>(),
-            sp.GetRequiredService<AppPaths>()));
+            sp.GetRequiredService<AppPaths>(),
+            sp.GetRequiredService<IPlatformShell>()));
         services.AddSingleton<IModelDownloadService>(sp => new ModelDownloadService(
             sp.GetRequiredService<ISettingsStore>(), logger, ModelManifest.BgeSmallZhV15));
         services.AddSingleton(sp => new BgeTextEncoder(paths.EmbeddingModelDirectory));
@@ -136,7 +176,7 @@ public static class Program
                 {
                     if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
                     {
-                        desktop.Shutdown(0);
+                        desktop.TryShutdown(0);
                     }
                 });
             }));

@@ -256,6 +256,7 @@ public sealed class MarkdownPreviewLoopbackServer : IMarkdownPreviewLoopbackServ
 
         string extension = Path.GetExtension(candidate);
         if (!MarkdownPreviewHtmlRenderer.IsPathInsideNotes(_notesDirectory, candidate, out _)
+            || NotePathPolicy.HasLinkSegments(_notesDirectory, candidate)
             || !MarkdownPreviewHtmlRenderer.AllowedImageExtensions.Contains(extension)
             || !File.Exists(candidate))
         {

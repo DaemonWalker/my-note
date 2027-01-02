@@ -30,8 +30,9 @@ public sealed class SettingsWindowService : ISettingsWindowService
 
         if (_instance != null)
         {
-            _instance.Close();
-            _instance = null;
+            _instance.Show();
+            _instance.Activate();
+            return;
         }
 
         var window = _windowFactory();

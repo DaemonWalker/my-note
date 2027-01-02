@@ -1456,7 +1456,7 @@ public partial class ExpansionChatViewModel
             ? $"{failedItem.ErrorCode}：{failedItem.Message}"
             : (!outcome.AllSucceeded ? "本地编辑参数或目标校验未通过" : null);
         assistant.Content = outcome.AllSucceeded
-            ? "已将审查后的扩写正文整体替换到源选区（仅改缓冲区、未自动保存，可 Ctrl+Z 或点击回执撤销）。" + unresolvedBlock
+            ? $"已将审查后的扩写正文整体替换到源选区（仅改缓冲区、未自动保存，可 {ShortcutText.Undo} 或点击回执撤销）。" + unresolvedBlock
             : $"本地选区替换未写入（{firstError}），候选正文保留在下方。";
 
         ChatMessageData? fallbackBubble = outcome.AllSucceeded

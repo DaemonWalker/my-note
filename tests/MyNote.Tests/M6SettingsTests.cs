@@ -83,6 +83,7 @@ public sealed class M6SettingsTests : IDisposable
     }
 
     [Fact]
+    [Trait("Category", "RequiresModel")]
     public async Task RecheckModel_RealIntegrityCheck_OnlyReadsLocalFiles_ReportsFailureWithoutDeletingGoodFiles()
     {
         string baseline = Path.GetFullPath(TestModelPaths.ResolveModelDirectory());
@@ -102,7 +103,7 @@ public sealed class M6SettingsTests : IDisposable
             {
                 string src = Path.Combine(baseline, spec.LocalFileName);
                 string dst = Path.Combine(modelDir, spec.LocalFileName);
-                Assert.True(CreateHardLink(dst, src, IntPtr.Zero), $"创建硬链接失败：{src}");
+                TestPlatform.CreateHardLinkOrThrow(dst, src);
             }
 
             var store = new SettingsStore(paths.SettingsFile);
@@ -160,9 +161,6 @@ public sealed class M6SettingsTests : IDisposable
             window.Close();
         }
     }
-
-    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern bool CreateHardLink(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
 
     [Fact]
     public async Task RecheckModel_UnreadableDirectory_ShowsReadableChineseError()

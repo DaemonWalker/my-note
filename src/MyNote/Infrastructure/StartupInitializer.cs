@@ -58,11 +58,14 @@ public static class StartupInitializer
             string detail = ex.Message;
             logger.Log(AppLogLevel.Error, "数据目录初始化/可写检查失败：" + detail, ex);
             logger.DisposeLoggerIfPossible();
+            string locationHint = OperatingSystem.IsMacOS()
+                ? "MyNote 的默认数据目录位于用户 Library/Application Support/MyNote（也可通过环境变量指定数据目录）。\n" +
+                  "请确保该数据目录位于当前用户有写入权限的位置，并检查目录权限后重新启动。"
+                : "MyNote 的全部笔记、配置与日志都保存在程序所在目录下。\n" +
+                  "请将整个 MyNote 文件夹移动到当前用户有写入权限的位置（例如桌面或文档目录，不要放在 Program Files 等受保护目录中），然后重新启动。";
             nativeDialog.ShowError(
                 "MyNote 数据目录不可用",
-                $"程序无法创建或写入数据目录：\n{paths.Root}\n\n原因：{detail}\n\n" +
-                "MyNote 的全部笔记、配置与日志都保存在程序所在目录下。\n" +
-                "请将整个 MyNote 文件夹移动到当前用户有写入权限的位置（例如桌面或文档目录，不要放在 Program Files 等受保护目录中），然后重新启动。");
+                $"程序无法创建或写入数据目录：\n{paths.Root}\n\n原因：{detail}\n\n" + locationHint);
             return new StartupEnvironmentResult(false, ExitCodeDataDirectoryUnavailable, paths, null, detail);
         }
 

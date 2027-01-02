@@ -91,7 +91,19 @@ public sealed class FileLogger : IAppLogger, IDisposable
                     _writer?.Dispose();
                     _writer = null;
                     string filePath = Path.Combine(_logDirectory, $"mynote-{today}.log");
-                    var stream = new FileStream(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+                    var options = new FileStreamOptions
+                    {
+                        Mode = FileMode.Append,
+                        Access = FileAccess.Write,
+                        Share = FileShare.ReadWrite | FileShare.Delete
+                    };
+                    if (!OperatingSystem.IsWindows())
+                    {
+                        options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+                    }
+
+                    var stream = new FileStream(filePath, options);
+                    PosixFilePermissions.SetFileOwnerOnly(filePath);
                     _writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
                     _currentDate = today;
                 }

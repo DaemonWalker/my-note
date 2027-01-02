@@ -96,6 +96,8 @@ public sealed class ChatDatabaseStore : IDisposable
                 version.CommandText = $"PRAGMA user_version = {CurrentSchemaVersion};";
                 await version.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
+
+            PosixFilePermissions.SetFileOwnerOnly(_databasePath);
         }
         catch
         {
@@ -666,6 +668,7 @@ public sealed class ChatDatabaseStore : IDisposable
 
         _connection = new SqliteConnection(_connectionString);
         _connection.Open();
+        PosixFilePermissions.SetFileOwnerOnly(_databasePath);
         using var pragma = _connection.CreateCommand();
         pragma.CommandText = "PRAGMA foreign_keys=ON; PRAGMA busy_timeout=10000;";
         pragma.ExecuteNonQuery();

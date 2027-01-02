@@ -237,18 +237,21 @@ public sealed class NoteFileServiceTests
             Assert.True(saved[1].SaveSequence > saved[0].SaveSequence);
             Assert.Equal(1, saved[0].SaveSequence);
 
-            using (var exclusiveLock = new FileStream(note.FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            if (TestPlatform.CanSimulateSaveFailure)
             {
-                await Assert.ThrowsAnyAsync<Exception>(() => service.SaveContentAsync(note.FilePath, "写不进去的新内容"))
-                    .ContinueWith(t =>
-                    {
-                        Assert.True(t.Result is IOException or UnauthorizedAccessException, "应抛出 IO 或访问拒绝异常");
-                    });
-            }
+                using (TestPlatform.AcquireSaveFailureScope(note.FilePath))
+                {
+                    await Assert.ThrowsAnyAsync<Exception>(() => service.SaveContentAsync(note.FilePath, "写不进去的新内容"))
+                        .ContinueWith(t =>
+                        {
+                            Assert.True(t.Result is IOException or UnauthorizedAccessException, "应抛出 IO 或访问拒绝异常");
+                        });
+                }
 
-            Assert.Equal("第二版内容", await File.ReadAllTextAsync(note.FilePath, Encoding.UTF8));
-            Assert.Equal(2, saved.Count);
-            Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(note.FilePath)!, "*.tmp"));
+                Assert.Equal("第二版内容", await File.ReadAllTextAsync(note.FilePath, Encoding.UTF8));
+                Assert.Equal(2, saved.Count);
+                Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(note.FilePath)!, "*.tmp"));
+            }
         }
         finally
         {

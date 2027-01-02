@@ -60,8 +60,11 @@
         }
     }, true);
 
+    var isMac = /Mac|iPhone|iPad/.test((navigator.platform || '') + ' ' + (navigator.userAgent || ''));
+
     document.addEventListener('keydown', function (e) {
-        if (!e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+        var primaryDown = isMac ? (e.metaKey && !e.ctrlKey) : (e.ctrlKey && !e.metaKey);
+        if (!primaryDown || e.altKey || e.shiftKey) return;
         var key = (e.key || '').toLowerCase();
         var action = null;
         if (key === 'e') action = 'togglePreview';

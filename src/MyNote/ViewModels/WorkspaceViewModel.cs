@@ -87,7 +87,7 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
                 Path.Combine(smokeSaveDirectory, "smoke-note-1.md")),
             new(
                 "冒烟笔记 2",
-                "# 冒烟笔记 2\n\n这是第二个编辑器 Tab，Document、撤销栈与选择区相互独立。\n第二段用于写回与 Ctrl+Z 单步撤销验证。\n",
+                $"# 冒烟笔记 2\n\n这是第二个编辑器 Tab，Document、撤销栈与选择区相互独立。\n第二段用于写回与 {ShortcutText.Undo} 单步撤销验证。\n",
                 Path.Combine(smokeSaveDirectory, "smoke-note-2.md"))
         };
 
@@ -175,8 +175,8 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
     public string PreviewToggleButtonText => SelectedTab?.IsPreviewMode == true ? "返回编辑" : "预览";
 
     public string PreviewToggleButtonToolTip => SelectedTab?.IsPreviewMode == true
-        ? "返回 Markdown 编辑 (Ctrl+E)"
-        : "预览 Markdown 渲染效果 (Ctrl+E)";
+        ? $"返回 Markdown 编辑 ({ShortcutText.Preview})"
+        : $"预览 Markdown 渲染效果 ({ShortcutText.Preview})";
 
     public IMarkdownPreviewPresenter? PreviewPresenter { get; set; }
 
@@ -790,7 +790,7 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         }
 
         _formatter.Apply(tab, kind, headingLevel);
-        ReportStatus("已应用格式化（纯 Markdown 原文，可一次 Ctrl+Z 撤销，正文尚未保存）");
+        ReportStatus($"已应用格式化（纯 Markdown 原文，可一次 {ShortcutText.Undo} 撤销，正文尚未保存）");
     }
 
     [RelayCommand]
@@ -1114,7 +1114,7 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         }
 
         tab.WrapSelection("**", "**");
-        ReportStatus("已包裹 **...**（单 Undo 组，可一次 Ctrl+Z 撤销）");
+        ReportStatus($"已包裹 **...**（单 Undo 组，可一次 {ShortcutText.Undo} 撤销）");
     }
 
     [RelayCommand]
@@ -1140,7 +1140,7 @@ public partial class WorkspaceViewModel : ViewModelBase, IDisposable
         }
 
         bool undone = tab.UndoOnce();
-        ReportStatus(undone ? "已执行一次撤销（Ctrl+Z）" : "当前没有可撤销的操作");
+        ReportStatus(undone ? $"已执行一次撤销（{ShortcutText.Undo}）" : "当前没有可撤销的操作");
     }
 
     [RelayCommand]

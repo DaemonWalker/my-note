@@ -19,15 +19,47 @@ public partial class SettingsWindow : Window
     private bool _allowClose;
     private bool _closePromptInProgress;
     private bool _isApiKeyVisible;
+    private bool _isClosed;
 
     internal Func<string, Task<UnsavedProfileChangesDecision>>? UnsavedChangesPromptOverride { get; set; }
 
     internal Func<string, bool, Task<bool>>? DeleteProfilePromptOverride { get; set; }
 
+    internal bool HasUnsavedProfileChanges => DataContext is SettingsViewModel vm && vm.ProfileEditor?.IsDirty == true;
+
     public SettingsWindow()
     {
         InitializeComponent();
         ProfileListBox.SelectionChanged += OnProfileListSelectionChanged;
+        if (OperatingSystem.IsMacOS())
+        {
+            WindowDecorations = WindowDecorations.Full;
+            ExtendClientAreaToDecorationsHint = true;
+            ExtendClientAreaTitleBarHeightHint = 36;
+            SettingsTitleBarBrandPanel.Margin = new Thickness(76, 0, 0, 0);
+            SettingsTitleBarMinimizeButton.IsVisible = false;
+            SettingsTitleBarCloseButton.IsVisible = false;
+        }
+    }
+
+    internal void FocusForUnresolvedChanges()
+    {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        Activate();
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -38,6 +70,7 @@ public partial class SettingsWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _isClosed = true;
         AttachViewModel(null);
         base.OnClosed(e);
     }

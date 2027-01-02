@@ -315,6 +315,38 @@ internal static class OnnxRuntimeNativeLoader
                     LoadedHandles.Add(provHandle);
                 }
             }
+            else
+            {
+                string[] baseDirs =
+                [
+                    AppContext.BaseDirectory,
+                    Path.GetDirectoryName(typeof(OnnxRuntimeNativeLoader).Assembly.Location) ?? AppContext.BaseDirectory
+                ];
+
+                string? dylibPath = baseDirs
+                    .SelectMany(dir => new[]
+                    {
+                        Path.Combine(dir, "libonnxruntime.dylib"),
+                        Path.Combine(dir, "runtimes", "osx-arm64", "native", "libonnxruntime.dylib")
+                    })
+                    .FirstOrDefault(File.Exists);
+
+                if (dylibPath == null)
+                {
+                    throw new DllNotFoundException("未找到随包分发的 libonnxruntime.dylib。请确认应用目录或 runtimes/osx-arm64/native 中包含该原生库。");
+                }
+
+                try
+                {
+                    IntPtr handle = NativeLibrary.Load(dylibPath);
+                    LoadedHandles.Add(handle);
+                    LoadedOnnxRuntimePath = Path.GetFullPath(dylibPath);
+                }
+                catch (Exception ex)
+                {
+                    throw new DllNotFoundException($"加载随包 libonnxruntime.dylib 失败（路径：{dylibPath}）：{ex.Message}", ex);
+                }
+            }
 
             _loaded = true;
         }

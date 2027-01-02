@@ -41,15 +41,16 @@ public sealed class KeywordSearchService : IKeywordSearchService
         {
             cancellationToken.ThrowIfCancellationRequested();
             string month = Path.GetFileName(dir);
-            if (!NotePathUtility.IsValidMonthName(month))
+            if (!NotePathUtility.IsValidMonthName(month) || NotePathPolicy.HasLinkSegments(notesRoot, dir))
             {
                 continue;
             }
 
-            foreach (string file in Directory.EnumerateFiles(dir, "*.md", SearchOption.TopDirectoryOnly))
+            foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                if (!file.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                    || NotePathPolicy.HasLinkSegments(notesRoot, file))
                 {
                     continue;
                 }

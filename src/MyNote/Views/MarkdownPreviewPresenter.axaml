@@ -12,7 +12,7 @@
                            Foreground="{StaticResource TextPrimaryBrush}"
                            HorizontalAlignment="Center" />
                 <TextBlock x:Name="FallbackMessageText"
-                           Text="Markdown 预览不可用：未检测到可用的 WebView2 运行时或初始化失败，可继续使用纯文本编辑与 Ctrl+S 保存。"
+                           Text="Markdown 预览正在初始化…"
                            TextWrapping="Wrap" TextAlignment="Center"
                            FontSize="13" LineHeight="22"
                            Foreground="{StaticResource TextBodyBrush}" />

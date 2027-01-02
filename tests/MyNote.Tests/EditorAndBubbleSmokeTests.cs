@@ -221,8 +221,8 @@ public sealed class EditorAndBubbleSmokeTests
 
             ClickEditor(window, editor);
             await TestVisualTreeExtensions.PumpUiAsync();
-            window.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
-            window.KeyRelease(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
+            window.KeyPress(Key.Z, TestPlatform.PrimaryRawModifier, PhysicalKey.Z, "z");
+            window.KeyRelease(Key.Z, TestPlatform.PrimaryRawModifier, PhysicalKey.Z, "z");
             await TestVisualTreeExtensions.PumpUiAsync();
 
             Assert.Equal(original, tab.Document.Text);
@@ -253,8 +253,8 @@ public sealed class EditorAndBubbleSmokeTests
 
             ClickEditor(window, editor);
             await TestVisualTreeExtensions.PumpUiAsync();
-            window.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
-            window.KeyRelease(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
+            window.KeyPress(Key.Z, TestPlatform.PrimaryRawModifier, PhysicalKey.Z, "z");
+            window.KeyRelease(Key.Z, TestPlatform.PrimaryRawModifier, PhysicalKey.Z, "z");
             await TestVisualTreeExtensions.PumpUiAsync();
 
             Assert.Equal(original, tab.Document.Text);
@@ -321,8 +321,8 @@ public sealed class EditorAndBubbleSmokeTests
 
     private static void PressCtrlS(Window window)
     {
-        window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.S, "s");
-        window.KeyRelease(Key.S, RawInputModifiers.Control, PhysicalKey.S, "s");
+        window.KeyPress(Key.S, TestPlatform.PrimaryRawModifier, PhysicalKey.S, "s");
+        window.KeyRelease(Key.S, TestPlatform.PrimaryRawModifier, PhysicalKey.S, "s");
     }
 
     private static async Task WaitForAsync(Func<bool> condition)

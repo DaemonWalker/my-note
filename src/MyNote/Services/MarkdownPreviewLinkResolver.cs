@@ -1,3 +1,5 @@
+using MyNote.Infrastructure;
+
 namespace MyNote.Services;
 
 public enum MarkdownPreviewLinkKind
@@ -101,6 +103,7 @@ public static class MarkdownPreviewLinkResolver
         }
 
         if (!MarkdownPreviewHtmlRenderer.IsPathInsideNotes(notesFull, candidate, out _)
+            || NotePathPolicy.HasLinkSegments(notesFull, candidate)
             || !string.Equals(Path.GetExtension(candidate), ".md", StringComparison.OrdinalIgnoreCase)
             || !File.Exists(candidate))
         {

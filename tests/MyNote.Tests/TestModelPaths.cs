@@ -4,20 +4,59 @@ namespace MyNote.Tests;
 
 public static class TestModelPaths
 {
-    public static string FindRepoRoot()
+    public static string FindRepoRoot([System.Runtime.CompilerServices.CallerFilePath] string sourceFilePath = "")
     {
-        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        foreach (string start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        {
+            if (TryFindRepoRootUpwards(start, out string? found))
+            {
+                return found!;
+            }
+        }
+
+        string? overrideRoot = Environment.GetEnvironmentVariable("MYNOTE_TEST_REPO_ROOT");
+        if (!string.IsNullOrWhiteSpace(overrideRoot))
+        {
+            return Path.GetFullPath(overrideRoot.Trim());
+        }
+
+        if (!string.IsNullOrEmpty(sourceFilePath))
+        {
+            string? sourceDir = Path.GetDirectoryName(sourceFilePath);
+            if (sourceDir != null)
+            {
+                if (TryFindRepoRootUpwards(sourceDir, out string? found))
+                {
+                    return found!;
+                }
+
+                string fallback = Path.GetFullPath(Path.Combine(sourceDir, "..", ".."));
+                if (File.Exists(Path.Combine(fallback, "MyNote.sln")))
+                {
+                    return fallback;
+                }
+            }
+        }
+
+        throw new DirectoryNotFoundException("向上未找到 MyNote.sln 所在仓库根目录，也未设置 MYNOTE_TEST_REPO_ROOT。");
+    }
+
+    private static bool TryFindRepoRootUpwards(string startDirectory, out string? repoRoot)
+    {
+        DirectoryInfo? dir = new(startDirectory);
         while (dir != null)
         {
             if (File.Exists(Path.Combine(dir.FullName, "MyNote.sln")))
             {
-                return dir.FullName;
+                repoRoot = dir.FullName;
+                return true;
             }
 
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException("向上未找到 MyNote.sln 所在仓库根目录。");
+        repoRoot = null;
+        return false;
     }
 
     public static string ResolveModelDirectory()

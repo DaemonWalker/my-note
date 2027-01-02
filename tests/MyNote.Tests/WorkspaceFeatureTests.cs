@@ -92,24 +92,27 @@ public sealed class WorkspaceFeatureTests
             Assert.True(pb.IsDirty);
             Assert.Equal(tabB.GetText(), pb.DraftContent);
 
-            using (var lockA = new FileStream(a.FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            if (TestPlatform.CanSimulateSaveFailure)
             {
-                tabA.Document.Insert(tabA.Document.TextLength, "+写不进去");
-                await ctx.Workspace.FlushDebounceNowAsync();
-                bool ok = await ctx.Workspace.SaveTabAsync(tabA);
-                Assert.False(ok);
-                Assert.True(tabA.IsDirty);
-                Assert.EndsWith("*", tabA.Title);
-                Assert.Single(ctx.SavedEvents);
+                using (TestPlatform.AcquireSaveFailureScope(a.FilePath))
+                {
+                    tabA.Document.Insert(tabA.Document.TextLength, "+写不进去");
+                    await ctx.Workspace.FlushDebounceNowAsync();
+                    bool ok = await ctx.Workspace.SaveTabAsync(tabA);
+                    Assert.False(ok);
+                    Assert.True(tabA.IsDirty);
+                    Assert.EndsWith("*", tabA.Title);
+                    Assert.Single(ctx.SavedEvents);
 
-                WorkspaceDraftState afterFail = await ctx.DraftStore.LoadAsync();
-                var failedEntry = Assert.Single(afterFail.Tabs, t => t.RelativePath.EndsWith("A.md"));
-                Assert.True(failedEntry.IsDirty);
-                Assert.Contains("+写不进去", failedEntry.DraftContent);
+                    WorkspaceDraftState afterFail = await ctx.DraftStore.LoadAsync();
+                    var failedEntry = Assert.Single(afterFail.Tabs, t => t.RelativePath.EndsWith("A.md"));
+                    Assert.True(failedEntry.IsDirty);
+                    Assert.Contains("+写不进去", failedEntry.DraftContent);
+                }
+
+                Assert.Equal("原始A+修改A", await File.ReadAllTextAsync(a.FilePath, Encoding.UTF8));
+                Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(a.FilePath)!, "*.tmp"));
             }
-
-            Assert.Equal("原始A+修改A", await File.ReadAllTextAsync(a.FilePath, Encoding.UTF8));
-            Assert.Empty(Directory.EnumerateFiles(Path.GetDirectoryName(a.FilePath)!, "*.tmp"));
 
             await ctx.Workspace.SaveTabAsync(tabB);
             Assert.Equal(2, ctx.SavedEvents.Count);
@@ -338,14 +341,17 @@ public sealed class WorkspaceFeatureTests
             Assert.Contains(persisted.Tabs, t => t.RelativePath.EndsWith("E.md") && t.IsDirty);
             Assert.DoesNotContain(persisted.Tabs, t => t.RelativePath.EndsWith("B.md") || t.RelativePath.EndsWith("C.md"));
 
-            using (var lockE = new FileStream(e.FilePath!, FileMode.Open, FileAccess.Read, FileShare.None))
+            if (TestPlatform.CanSimulateSaveFailure)
             {
-                ctx.Dialogs.DirtyCloseAnswers.Enqueue(DirtyTabCloseDecision.SaveAndClose);
-                Assert.False(await ctx.Workspace.CloseTabAsync(e));
-                Assert.True(TabsContains(ctx.Workspace, e.FilePath));
-                Assert.True(e.IsDirty);
-                WorkspaceDraftState stillDirty = await ctx.DraftStore.LoadAsync();
-                Assert.Contains(stillDirty.Tabs, t => t.RelativePath.EndsWith("E.md") && t.IsDirty);
+                using (TestPlatform.AcquireSaveFailureScope(e.FilePath!))
+                {
+                    ctx.Dialogs.DirtyCloseAnswers.Enqueue(DirtyTabCloseDecision.SaveAndClose);
+                    Assert.False(await ctx.Workspace.CloseTabAsync(e));
+                    Assert.True(TabsContains(ctx.Workspace, e.FilePath));
+                    Assert.True(e.IsDirty);
+                    WorkspaceDraftState stillDirty = await ctx.DraftStore.LoadAsync();
+                    Assert.Contains(stillDirty.Tabs, t => t.RelativePath.EndsWith("E.md") && t.IsDirty);
+                }
             }
 
             int closeCallsBeforeClean = ctx.Dialogs.DirtyCloseDialogCalls;

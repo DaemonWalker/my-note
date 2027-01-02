@@ -49,12 +49,25 @@ public sealed class AppPathsAndLoggingTests : IDisposable
     public void AppPaths_ProductionConstructor_UsesExeDirectory()
     {
         var productionPaths = new AppPaths();
-        string expectedExeDir = Path.GetFullPath(Path.GetDirectoryName(Environment.ProcessPath)!);
-        string fallbackBaseDir = Path.GetFullPath(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
-        string actualRoot = Path.GetFullPath(productionPaths.Root).TrimEnd(Path.DirectorySeparatorChar);
+        if (TestPlatform.IsMacOs)
+        {
+            string? overrideDir = Environment.GetEnvironmentVariable(AppPaths.DataDirectoryEnvironmentVariable);
+            string expectedRoot = !string.IsNullOrWhiteSpace(overrideDir)
+                ? Path.GetFullPath(overrideDir.Trim())
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                    "Library", "Application Support", "MyNote");
+            Assert.Equal(expectedRoot, Path.GetFullPath(productionPaths.Root));
+        }
+        else
+        {
+            string expectedExeDir = Path.GetFullPath(Path.GetDirectoryName(Environment.ProcessPath)!);
+            string fallbackBaseDir = Path.GetFullPath(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+            string actualRoot = Path.GetFullPath(productionPaths.Root).TrimEnd(Path.DirectorySeparatorChar);
 
-        Assert.True(actualRoot == expectedExeDir.TrimEnd(Path.DirectorySeparatorChar)
-            || actualRoot == fallbackBaseDir);
+            Assert.True(actualRoot == expectedExeDir.TrimEnd(Path.DirectorySeparatorChar)
+                || actualRoot == fallbackBaseDir);
+        }
         Assert.Equal(Path.Combine(productionPaths.Root, "models", "bge-small-zh-v1.5"), productionPaths.EmbeddingModelDirectory);
     }
 
@@ -139,6 +152,11 @@ public sealed class AppPathsAndLoggingTests : IDisposable
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public void StartupInitializer_WhenAclDeniesWrite_ShowsNativeChineseDialog_AndControlledExitCodes()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         var currentSid = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
         Directory.CreateDirectory(_tempRoot);
 
@@ -210,6 +228,62 @@ public sealed class AppPathsAndLoggingTests : IDisposable
                 restore.RemoveAccessRuleSpecific(rule2);
                 info.SetAccessControl(restore);
             }
+        }
+    }
+
+    [Fact]
+    public void StartupInitializer_WhenPosixPermissionsDenyWrite_ShowsChineseDialog_AndControlledExitCodes()
+    {
+        if (OperatingSystem.IsWindows() || TestPlatform.GetEffectiveUserId() == 0)
+        {
+            return;
+        }
+
+        string logsRoot = Path.Combine(_tempRoot, "posix-logs-deny");
+        string logsDir = Path.Combine(logsRoot, "logs");
+        Directory.CreateDirectory(logsDir);
+        UnixFileMode originalLogsMode = File.GetUnixFileMode(logsDir);
+        File.SetUnixFileMode(logsDir, UnixFileMode.UserRead | UnixFileMode.UserExecute |
+            UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => File.WriteAllText(Path.Combine(logsDir, "probe.txt"), "x"));
+            var dialog1 = new RecordingNativeDialog();
+            StartupEnvironmentResult res1 = StartupInitializer.Initialize(new AppPaths(logsRoot), dialog1);
+            Assert.False(res1.Success);
+            Assert.Equal(StartupInitializer.ExitCodeLogUnavailable, res1.ExitCode);
+            Assert.Null(res1.Logger);
+            Assert.Equal(1, dialog1.CallCount);
+            Assert.Contains("日志目录不可写", dialog1.LastTitle);
+            Assert.Contains("无法写入日志目录", dialog1.LastMessage);
+        }
+        finally
+        {
+            File.SetUnixFileMode(logsDir, originalLogsMode);
+        }
+
+        string dataRoot = Path.Combine(_tempRoot, "posix-data-deny");
+        var dataPaths = new AppPaths(dataRoot);
+        dataPaths.EnsureDirectories();
+        UnixFileMode originalRootMode = File.GetUnixFileMode(dataRoot);
+        File.SetUnixFileMode(dataRoot, UnixFileMode.UserRead | UnixFileMode.UserExecute |
+            UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        try
+        {
+            Assert.Throws<UnauthorizedAccessException>(() => File.WriteAllText(Path.Combine(dataRoot, "probe.txt"), "x"));
+            var dialog2 = new RecordingNativeDialog();
+            StartupEnvironmentResult res2 = StartupInitializer.Initialize(dataPaths, dialog2);
+            Assert.False(res2.Success);
+            Assert.Equal(StartupInitializer.ExitCodeDataDirectoryUnavailable, res2.ExitCode);
+            Assert.Null(res2.Logger);
+            Assert.Equal(1, dialog2.CallCount);
+            Assert.Contains("数据目录不可用", dialog2.LastTitle);
+            Assert.Contains("写入数据目录", dialog2.LastMessage);
+            Assert.Contains("不可写", dialog2.LastMessage);
+        }
+        finally
+        {
+            File.SetUnixFileMode(dataRoot, originalRootMode);
         }
     }
 

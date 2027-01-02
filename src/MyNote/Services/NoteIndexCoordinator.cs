@@ -203,7 +203,7 @@ public sealed class NoteIndexCoordinator : IIndexCoordinator, IDisposable
             return false;
         }
 
-        string normalized = candidate.Replace('\\', '/').Trim();
+        string normalized = NotePathPolicy.NormalizeRelativePath(candidate);
         if (!SqliteIndexStore.IsIndexableRelativePath(normalized))
         {
             return false;
@@ -644,6 +644,8 @@ public sealed class NoteIndexCoordinator : IIndexCoordinator, IDisposable
         {
             throw new NoteOperationException("非法索引目标路径。");
         }
+
+        NotePathUtility.EnsureNoSymlink(_paths.NotesDirectory, fullPath);
         string title = Path.GetFileNameWithoutExtension(relativePath);
         string month = relativePath.Split('/')[0];
 
@@ -752,9 +754,19 @@ public sealed class NoteIndexCoordinator : IIndexCoordinator, IDisposable
         {
             List<(string FullPath, string RelativePath)> diskFiles = await Task.Run(() => ScanDiskNotes(), ct).ConfigureAwait(false);
             var diskMap = new Dictionary<string, (string FullPath, string RelativePath)>(StringComparer.Ordinal);
-            foreach (var df in diskFiles)
+            foreach (var df in diskFiles
+                .OrderBy(d => d.RelativePath, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(d => d.RelativePath, StringComparer.Ordinal)
+                .ThenBy(d => d.FullPath, StringComparer.Ordinal))
             {
-                diskMap[ComputeKey(df.RelativePath)] = df;
+                string key = ComputeKey(df.RelativePath);
+                if (diskMap.TryGetValue(key, out (string FullPath, string RelativePath) existing))
+                {
+                    _logger?.Log(AppLogLevel.Warn, $"磁盘笔记规范化后路径键冲突，保留 {existing.RelativePath} 并跳过 {df.RelativePath}");
+                    continue;
+                }
+
+                diskMap[key] = df;
             }
 
             IReadOnlyList<IndexedFileRecord> dbFiles = await _store.GetAllFilesAsync(ct).ConfigureAwait(false);
@@ -778,7 +790,9 @@ public sealed class NoteIndexCoordinator : IIndexCoordinator, IDisposable
             }
 
             var toIndex = new List<(string RelativePath, string? Text, string? Hash)>();
-            foreach (var df in diskFiles.OrderBy(d => d.RelativePath, StringComparer.OrdinalIgnoreCase))
+            foreach (var df in diskMap.Values
+                .OrderBy(d => d.RelativePath, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(d => d.RelativePath, StringComparer.Ordinal))
             {
                 ct.ThrowIfCancellationRequested();
                 string key = ComputeKey(df.RelativePath);
@@ -883,20 +897,21 @@ public sealed class NoteIndexCoordinator : IIndexCoordinator, IDisposable
         foreach (string monthDir in Directory.EnumerateDirectories(notesRoot, "*", SearchOption.TopDirectoryOnly))
         {
             string month = Path.GetFileName(monthDir);
-            if (!NotePathUtility.IsValidMonthName(month))
+            if (!NotePathUtility.IsValidMonthName(month) || NotePathPolicy.HasLinkSegments(notesRoot, monthDir))
             {
                 continue;
             }
 
-            foreach (string file in Directory.EnumerateFiles(monthDir, "*.md", SearchOption.TopDirectoryOnly))
+            foreach (string file in Directory.EnumerateFiles(monthDir, "*", SearchOption.TopDirectoryOnly))
             {
-                if (!file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                if (!file.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                    || NotePathPolicy.HasLinkSegments(notesRoot, file))
                 {
                     continue;
                 }
 
                 string full = Path.GetFullPath(file);
-                string rel = Path.GetRelativePath(notesRoot, full).Replace('\\', '/');
+                string rel = NotePathPolicy.NormalizeRelativePath(Path.GetRelativePath(notesRoot, full));
                 if (SqliteIndexStore.IsIndexableRelativePath(rel))
                 {
                     result.Add((full, rel));

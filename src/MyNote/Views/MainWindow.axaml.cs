@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
@@ -16,11 +17,21 @@ using System.Windows.Input;
 
 namespace MyNote.Views;
 
+internal enum MacCloseBehavior
+{
+    PersistAndClose,
+    HideAndKeepRunning,
+    AllowImmediateClose
+}
+
 public partial class MainWindow : Window
 {
     private readonly Dictionary<TextEditor, EditorTabViewModel> _editorBindings = new();
+    private readonly object _draftPersistenceSync = new();
+    private Task? _draftPersistenceTask;
     private bool _closingInProgress;
     private bool _allowCloseAfterDraftWrite;
+    private bool _forceExitAfterPersisted;
     private MainWindowViewModel? _observedViewModel;
     private WorkspaceViewModel? _previewWorkspace;
     private IMarkdownPreviewPresenter? _boundPreviewPresenter;
@@ -41,9 +52,33 @@ public partial class MainWindow : Window
         };
         PropertyChanged += OnWindowPropertyChanged;
         Closed += OnMainWindowClosed;
+        if (OperatingSystem.IsMacOS())
+        {
+            WindowDecorations = WindowDecorations.Full;
+            ExtendClientAreaToDecorationsHint = true;
+            ExtendClientAreaTitleBarHeightHint = 36;
+            TitleBarBrandPanel.Margin = new Thickness(76, 0, 0, 0);
+            TitleBarMinimizeButton.IsVisible = false;
+            TitleBarMaximizeButton.IsVisible = false;
+            TitleBarCloseButton.IsVisible = false;
+        }
+
+        ApplyShortcutHintText();
         ConfigurePreviewPresenter();
         UpdateTitleBarMaximizeIcon();
     }
+
+    private void ApplyShortcutHintText()
+    {
+        ToolTip.SetTip(ExpandLeftPanelButton, $"展开侧边栏 ({ShortcutText.Sidebar})");
+        ToolTip.SetTip(CollapseLeftPanelButton, $"收起侧边栏 ({ShortcutText.Sidebar})");
+        ToolTip.SetTip(ToggleLeftPanelButton, $"显示/隐藏侧边栏 ({ShortcutText.Sidebar})");
+        ToolTip.SetTip(SaveActiveButton, $"保存当前笔记 ({ShortcutText.Save})");
+        EmptyEditorPlaceholder.Text =
+            $"尚未打开笔记\n\n在左侧输入文件名新建笔记，或点击已有笔记开始写作。\n正文通过 {ShortcutText.Save} 手动保存。";
+    }
+
+    internal TextBlock EmptyStateHintText => EmptyEditorPlaceholder;
 
     private void OnMainWindowClosed(object? sender, EventArgs e)
     {
@@ -254,15 +289,99 @@ public partial class MainWindow : Window
         }
     }
 
+    internal static MacCloseBehavior EvaluateCloseBehavior(
+        bool isMacOs,
+        WindowCloseReason reason,
+        bool isProgrammaticClose,
+        bool forceExitInProgress)
+    {
+        if (!isMacOs)
+        {
+            return MacCloseBehavior.PersistAndClose;
+        }
+
+        if (forceExitInProgress
+            || reason == WindowCloseReason.ApplicationShutdown
+            || reason == WindowCloseReason.OSShutdown)
+        {
+            return MacCloseBehavior.AllowImmediateClose;
+        }
+
+        if (!isProgrammaticClose && reason == WindowCloseReason.WindowClosing)
+        {
+            return MacCloseBehavior.HideAndKeepRunning;
+        }
+
+        return MacCloseBehavior.PersistAndClose;
+    }
+
+    internal void PrepareForImmediateShutdown()
+    {
+        _forceExitAfterPersisted = true;
+        _allowCloseAfterDraftWrite = true;
+    }
+
+    internal void HideMainWindowForMacLifecycle()
+    {
+        Hide();
+        if (App.Services?.GetService(typeof(ISettingsWindowService)) is SettingsWindowService settingsService
+            && settingsService.CurrentInstance is { IsVisible: true } settingsWindow)
+        {
+            settingsWindow.Hide();
+        }
+    }
+
+    internal Task PersistForExitAsync()
+    {
+        return DataContext is MainWindowViewModel vm
+            ? EnsureDraftsPersistedAsync(vm)
+            : Task.CompletedTask;
+    }
+
+    private Task EnsureDraftsPersistedAsync(MainWindowViewModel vm)
+    {
+        lock (_draftPersistenceSync)
+        {
+            return _draftPersistenceTask ??= PersistDraftsCoreAsync(vm);
+        }
+    }
+
+    private async Task PersistDraftsCoreAsync(MainWindowViewModel vm)
+    {
+        try
+        {
+            vm.ModelSetup?.CancelActiveDownload();
+            await vm.ShutdownChatAsync().ConfigureAwait(false);
+            if (vm.Workspace.IsDraftCacheEnabled)
+            {
+                await vm.Workspace.PersistOnExitAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            (App.Services?.GetService(typeof(IAppLogger)) as IAppLogger)
+                ?.Log(AppLogLevel.Error, "退出时写入草稿/会话缓存失败", ex);
+        }
+    }
+
     private async void OnMainWindowClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (DataContext is not MainWindowViewModel vm)
+        if (_allowCloseAfterDraftWrite || _forceExitAfterPersisted || DataContext is not MainWindowViewModel vm)
         {
             return;
         }
 
-        if (_allowCloseAfterDraftWrite)
+        MacCloseBehavior behavior = EvaluateCloseBehavior(
+            OperatingSystem.IsMacOS(), e.CloseReason, e.IsProgrammatic, _forceExitAfterPersisted);
+        if (behavior == MacCloseBehavior.AllowImmediateClose)
         {
+            return;
+        }
+
+        if (behavior == MacCloseBehavior.HideAndKeepRunning)
+        {
+            e.Cancel = true;
+            HideMainWindowForMacLifecycle();
             return;
         }
 
@@ -276,16 +395,7 @@ public partial class MainWindow : Window
         _closingInProgress = true;
         try
         {
-            await vm.ShutdownChatAsync().ConfigureAwait(false);
-            if (vm.Workspace.IsDraftCacheEnabled)
-            {
-                await vm.Workspace.PersistOnExitAsync().ConfigureAwait(false);
-            }
-        }
-        catch (Exception ex)
-        {
-            (App.Services?.GetService(typeof(IAppLogger)) as IAppLogger)
-                ?.Log(AppLogLevel.Error, "退出时写入草稿/会话缓存失败", ex);
+            await EnsureDraftsPersistedAsync(vm).ConfigureAwait(false);
         }
         finally
         {
@@ -353,7 +463,7 @@ public partial class MainWindow : Window
                 if (editor.Document.UndoStack.CanUndo) editor.Document.UndoStack.Undo();
                 break;
             case "redo":
-                if (editor.Document.UndoStack.CanRedo) editor.Document.UndoStack.Redo();
+                RedoEditorUndoStack(editor);
                 break;
         }
     }
@@ -397,17 +507,39 @@ public partial class MainWindow : Window
 
         for (int i = editor.KeyBindings.Count - 1; i >= 0; i--)
         {
-            if (editor.KeyBindings[i].Command is PlainTextPasteKeyCommand)
+            if (editor.KeyBindings[i].Command is PlainTextPasteKeyCommand or MacEditorRedoKeyCommand)
             {
                 editor.KeyBindings.RemoveAt(i);
             }
         }
 
-        editor.KeyBindings.Add(new KeyBinding
+        if (OperatingSystem.IsMacOS())
         {
-            Gesture = new KeyGesture(Key.V, KeyModifiers.Control | KeyModifiers.Shift),
-            Command = new PlainTextPasteKeyCommand(() => PastePlainTextIntoEditorAsync(editor))
-        });
+            editor.FontFamily = new FontFamily("Menlo, PingFang SC");
+            editor.KeyBindings.Add(new KeyBinding
+            {
+                Gesture = new KeyGesture(Key.V, KeyModifiers.Meta | KeyModifiers.Shift),
+                Command = new PlainTextPasteKeyCommand(() => PastePlainTextIntoEditorAsync(editor))
+            });
+            editor.KeyBindings.Add(new KeyBinding
+            {
+                Gesture = new KeyGesture(Key.V, KeyModifiers.Meta | KeyModifiers.Shift | KeyModifiers.Alt),
+                Command = new PlainTextPasteKeyCommand(() => PastePlainTextIntoEditorAsync(editor))
+            });
+            editor.KeyBindings.Add(new KeyBinding
+            {
+                Gesture = new KeyGesture(Key.Z, KeyModifiers.Meta | KeyModifiers.Shift),
+                Command = new MacEditorRedoKeyCommand(() => RedoEditorUndoStack(editor))
+            });
+        }
+        else
+        {
+            editor.KeyBindings.Add(new KeyBinding
+            {
+                Gesture = new KeyGesture(Key.V, KeyModifiers.Control | KeyModifiers.Shift),
+                Command = new PlainTextPasteKeyCommand(() => PastePlainTextIntoEditorAsync(editor))
+            });
+        }
 
         if (editor.DataContext is EditorTabViewModel tab)
         {
@@ -514,6 +646,7 @@ public partial class MainWindow : Window
 
     private void OnNewNoteNameBoxKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.ImeProcessed) return;
         if (DataContext is not MainWindowViewModel vm)
         {
             return;
@@ -569,6 +702,7 @@ public partial class MainWindow : Window
 
     private async void OnRenameNoteNameBoxKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.ImeProcessed) return;
         if (DataContext is not MainWindowViewModel vm)
         {
             return;
@@ -588,6 +722,7 @@ public partial class MainWindow : Window
 
     private void OnNotesSearchBoxKeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.ImeProcessed) return;
         if (e.Key != Key.Enter || DataContext is not MainWindowViewModel vm)
         {
             return;
@@ -641,6 +776,29 @@ public partial class MainWindow : Window
         public Task ExecuteAsync() => _execute();
     }
 
+    private static void RedoEditorUndoStack(TextEditor editor)
+    {
+        editor.TextArea.Focus(NavigationMethod.Unspecified, KeyModifiers.None);
+        if (editor.Document != null && editor.Document.UndoStack.CanRedo)
+        {
+            editor.Document.UndoStack.Redo();
+        }
+    }
+
+    private sealed class MacEditorRedoKeyCommand : ICommand
+    {
+        private readonly Action _execute;
+
+        public MacEditorRedoKeyCommand(Action execute)
+        {
+            _execute = execute;
+        }
+
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => _execute();
+    }
+
     private static bool IsPreviewWebViewKeySource(object? source)
     {
         if (source is NativeWebView or global::MyNote.Views.MarkdownPreviewPresenter) return true;
@@ -650,8 +808,57 @@ public partial class MainWindow : Window
 
     private void OnWindowKeyDownTunnel(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.ImeProcessed) return;
+
         if (IsPreviewWebViewKeySource(e.Source))
         {
+            return;
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            if ((e.KeyModifiers & KeyModifiers.Meta) != 0
+                && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Shift)) == 0)
+            {
+                if (e.Key == Key.E)
+                {
+                    e.Handled = true;
+                    if (DataContext is MainWindowViewModel vm)
+                    {
+                        _ = vm.Workspace.TogglePreviewModeAsync();
+                    }
+                }
+                else if (e.Key == Key.S)
+                {
+                    e.Handled = true;
+                    if (DataContext is MainWindowViewModel vm)
+                    {
+                        _ = vm.Workspace.SaveActiveTabAsync();
+                    }
+                }
+                else if (e.Key == Key.B)
+                {
+                    e.Handled = true;
+                    if (DataContext is MainWindowViewModel vm && vm.ToggleLeftPanelCommand.CanExecute(null))
+                    {
+                        vm.ToggleLeftPanelCommand.Execute(null);
+                    }
+                }
+                else if (e.Key == Key.OemComma || string.Equals(e.KeySymbol, ",", StringComparison.Ordinal))
+                {
+                    e.Handled = true;
+                    if (DataContext is MainWindowViewModel vm && vm.OpenSettingsCommand.CanExecute(null))
+                    {
+                        vm.OpenSettingsCommand.Execute(null);
+                    }
+                }
+                else if (e.Key == Key.W)
+                {
+                    e.Handled = true;
+                    HideMainWindowForMacLifecycle();
+                }
+            }
+
             return;
         }
 

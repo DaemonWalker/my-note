@@ -1,0 +1,11 @@
+* text=auto
+tests/**/Fixtures/** text eol=lf
+tests/**/*.md text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.command text eol=lf
+*.sh text eol=lf
+*.png binary
+*.onnx binary
+*.ico binary
+*.icns binary

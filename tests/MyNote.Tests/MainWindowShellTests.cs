@@ -274,15 +274,22 @@ public sealed class MainWindowShellTests
             Assert.False(vm.IsLeftPanelCollapsed);
             Assert.Equal(320, columnsGrid.ColumnDefinitions[1].Width.Value);
 
-            // Ctrl+B 隧道快捷键往返
-            window.KeyPress(Key.B, RawInputModifiers.Control, PhysicalKey.B, "b");
+            // 主修饰键（Windows Ctrl / Mac Cmd）+B 隧道快捷键往返
+            window.KeyPress(Key.B, TestPlatform.PrimaryRawModifier, PhysicalKey.B, "b");
             await TestVisualTreeExtensions.PumpUiAsync();
             Assert.True(vm.IsLeftPanelCollapsed);
             Assert.Equal(0, columnsGrid.ColumnDefinitions[1].Width.Value);
-            window.KeyPress(Key.B, RawInputModifiers.Control, PhysicalKey.B, "b");
+            window.KeyPress(Key.B, TestPlatform.PrimaryRawModifier, PhysicalKey.B, "b");
             await TestVisualTreeExtensions.PumpUiAsync();
             Assert.False(vm.IsLeftPanelCollapsed);
             Assert.Equal(320, columnsGrid.ColumnDefinitions[1].Width.Value);
+
+            if (TestPlatform.IsMacOs)
+            {
+                window.KeyPress(Key.B, RawInputModifiers.Control, PhysicalKey.B, "b");
+                await TestVisualTreeExtensions.PumpUiAsync();
+                Assert.False(vm.IsLeftPanelCollapsed);
+            }
 
             Assert.Equal("侧栏收起前输入", notesSearch.Text);
             List<TextEditor> editorsAfter = editorsControl.GetVisualDescendants().OfType<TextEditor>().ToList();
@@ -379,15 +386,38 @@ public sealed class MainWindowShellTests
 
             Assert.Contains(profileBtn.GetVisualAncestors(), a => ReferenceEquals(a, titleBar));
             Assert.Contains(settingsBtn.GetVisualAncestors(), a => ReferenceEquals(a, titleBar));
-            Assert.True(profileBtn.TranslatePoint(new Point(0, 0), window)!.Value.Y < 36);
-            Assert.True(settingsBtn.TranslatePoint(new Point(0, 0), window)!.Value.Y < 36);
-            Assert.True(settingsBtn.TranslatePoint(new Point(settingsBtn.Bounds.Width, 0), window)!.Value.X
-                        <= minBtn.TranslatePoint(new Point(0, 0), window)!.Value.X + 0.5);
+            if (TestPlatform.IsMacOs)
+            {
+                Assert.Equal(WindowDecorations.Full, window.WindowDecorations);
+                Assert.True(window.ExtendClientAreaToDecorationsHint);
+                Assert.False(minBtn.IsVisible);
+                Assert.False(window.FindByName<Button>("TitleBarMaximizeButton").IsVisible);
+                Assert.False(window.FindByName<Button>("TitleBarCloseButton").IsVisible);
+                Control brandPanel = window.FindByName<Control>("TitleBarBrandPanel");
+                Assert.Equal(76, brandPanel.Margin.Left, 1);
+                Assert.True(profileBtn.TranslatePoint(new Point(0, 0), window)!.Value.Y < titleBar.Bounds.Height);
+                Assert.True(settingsBtn.TranslatePoint(new Point(0, 0), window)!.Value.Y < titleBar.Bounds.Height);
+            }
+            else
+            {
+                Assert.True(profileBtn.TranslatePoint(new Point(0, 0), window)!.Value.Y < 36);
+                Assert.True(settingsBtn.TranslatePoint(new Point(0, 0), window)!.Value.Y < 36);
+                Assert.True(settingsBtn.TranslatePoint(new Point(settingsBtn.Bounds.Width, 0), window)!.Value.X
+                            <= minBtn.TranslatePoint(new Point(0, 0), window)!.Value.X + 0.5);
+            }
+
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "笔记工作区");
 
             double toggleTop = toggleBtn.TranslatePoint(new Point(0, 0), window)!.Value.Y;
             double toolbarTop = toolbar.TranslatePoint(new Point(0, 0), window)!.Value.Y;
-            Assert.True(toggleTop >= 36 - 0.5 && toggleTop < toolbarTop);
+            if (TestPlatform.IsMacOs)
+            {
+                Assert.True(toggleTop < toolbarTop);
+            }
+            else
+            {
+                Assert.True(toggleTop >= 36 - 0.5 && toggleTop < toolbarTop);
+            }
         }
         finally
         {
@@ -405,30 +435,54 @@ public sealed class MainWindowShellTests
         {
             await TestVisualTreeExtensions.PumpUiAsync();
 
-            Assert.Equal(WindowDecorations.BorderOnly, window.WindowDecorations);
             Button minBtn = window.FindByName<Button>("TitleBarMinimizeButton");
             Button maxBtn = window.FindByName<Button>("TitleBarMaximizeButton");
             Button closeBtn = window.FindByName<Button>("TitleBarCloseButton");
             Assert.Equal("最小化", Avalonia.Automation.AutomationProperties.GetName(minBtn));
             Assert.Equal("关闭", Avalonia.Automation.AutomationProperties.GetName(closeBtn));
 
-            ClickButtonCenter(window, maxBtn);
-            await TestVisualTreeExtensions.PumpUiAsync();
-            Assert.Equal(WindowState.Maximized, window.WindowState);
-            Assert.True(window.FindByName<Avalonia.Controls.Shapes.Path>("RestoreIcon").IsVisible);
-            Assert.False(window.FindByName<Avalonia.Controls.Shapes.Path>("MaximizeIcon").IsVisible);
+            if (TestPlatform.IsMacOs)
+            {
+                Assert.Equal(WindowDecorations.Full, window.WindowDecorations);
+                Assert.True(window.ExtendClientAreaToDecorationsHint);
+                Assert.False(minBtn.IsVisible);
+                Assert.False(maxBtn.IsVisible);
+                Assert.False(closeBtn.IsVisible);
+                Assert.Equal(76, window.FindByName<Control>("TitleBarBrandPanel").Margin.Left, 1);
 
-            ClickButtonCenter(window, maxBtn);
-            await TestVisualTreeExtensions.PumpUiAsync();
-            Assert.Equal(WindowState.Normal, window.WindowState);
-            Assert.True(window.FindByName<Avalonia.Controls.Shapes.Path>("MaximizeIcon").IsVisible);
+                settingsWindow = new SettingsWindow { DataContext = window.DataContext is MainWindowViewModel vm ? vm.Settings : null };
+                settingsWindow.Show();
+                await TestVisualTreeExtensions.PumpUiAsync();
+                Assert.Equal(WindowDecorations.Full, settingsWindow.WindowDecorations);
+                Assert.True(settingsWindow.ExtendClientAreaToDecorationsHint);
+                Button settingsMin = settingsWindow.FindByName<Button>("SettingsTitleBarMinimizeButton");
+                Button settingsClose = settingsWindow.FindByName<Button>("SettingsTitleBarCloseButton");
+                Assert.False(settingsMin.IsVisible);
+                Assert.False(settingsClose.IsVisible);
+                Assert.Equal(76, settingsWindow.FindByName<Control>("SettingsTitleBarBrandPanel").Margin.Left, 1);
+            }
+            else
+            {
+                Assert.Equal(WindowDecorations.BorderOnly, window.WindowDecorations);
+                Assert.True(minBtn.IsVisible && maxBtn.IsVisible && closeBtn.IsVisible);
+                ClickButtonCenter(window, maxBtn);
+                await TestVisualTreeExtensions.PumpUiAsync();
+                Assert.Equal(WindowState.Maximized, window.WindowState);
+                Assert.True(window.FindByName<Avalonia.Controls.Shapes.Path>("RestoreIcon").IsVisible);
+                Assert.False(window.FindByName<Avalonia.Controls.Shapes.Path>("MaximizeIcon").IsVisible);
 
-            settingsWindow = new SettingsWindow { DataContext = window.DataContext is MainWindowViewModel vm ? vm.Settings : null };
-            settingsWindow.Show();
-            await TestVisualTreeExtensions.PumpUiAsync();
-            Assert.Equal(WindowDecorations.BorderOnly, settingsWindow.WindowDecorations);
-            Assert.NotNull(settingsWindow.FindByName<Button>("SettingsTitleBarMinimizeButton"));
-            Assert.NotNull(settingsWindow.FindByName<Button>("SettingsTitleBarCloseButton"));
+                ClickButtonCenter(window, maxBtn);
+                await TestVisualTreeExtensions.PumpUiAsync();
+                Assert.Equal(WindowState.Normal, window.WindowState);
+                Assert.True(window.FindByName<Avalonia.Controls.Shapes.Path>("MaximizeIcon").IsVisible);
+
+                settingsWindow = new SettingsWindow { DataContext = window.DataContext is MainWindowViewModel vm ? vm.Settings : null };
+                settingsWindow.Show();
+                await TestVisualTreeExtensions.PumpUiAsync();
+                Assert.Equal(WindowDecorations.BorderOnly, settingsWindow.WindowDecorations);
+                Assert.NotNull(settingsWindow.FindByName<Button>("SettingsTitleBarMinimizeButton"));
+                Assert.NotNull(settingsWindow.FindByName<Button>("SettingsTitleBarCloseButton"));
+            }
         }
         finally
         {

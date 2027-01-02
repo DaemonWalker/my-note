@@ -206,7 +206,7 @@ public sealed class MarkdownPreviewUiTests
             Assert.True(env.Window.MarkdownPreviewPresenter.IsVisible);
 
             bool beforeCollapse = env.MainVm.IsLeftPanelCollapsed;
-            var toggleArgs = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.B, KeyModifiers = KeyModifiers.Control };
+            var toggleArgs = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.B, KeyModifiers = TestPlatform.PrimaryModifier };
             InvokeWindowKeyTunnel(env.Window, toggleArgs);
             await TestVisualTreeExtensions.PumpUiAsync();
             Assert.NotEqual(beforeCollapse, env.MainVm.IsLeftPanelCollapsed);
@@ -232,16 +232,33 @@ public sealed class MarkdownPreviewUiTests
         {
             var tab = env.Workspace.Tabs.Single();
             TextEditor editor = env.Window.GetVisualDescendants().OfType<TextEditor>().First(e => ReferenceEquals(e.DataContext, tab));
-            Assert.Contains(editor.KeyBindings, kb => kb.Gesture is KeyGesture g && g.Key == Key.V
-                && g.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift));
+            if (TestPlatform.IsWindows)
+            {
+                Assert.Contains(editor.KeyBindings, kb => kb.Gesture is KeyGesture g && g.Key == Key.V
+                    && g.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift));
+                Assert.Single(editor.KeyBindings, kb => kb.Gesture is KeyGesture g && g.Key == Key.V
+                    && g.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift));
+            }
+            else
+            {
+                Assert.Contains(editor.KeyBindings, kb => kb.Gesture is KeyGesture g && g.Key == Key.V
+                    && g.KeyModifiers == (KeyModifiers.Meta | KeyModifiers.Shift));
+                Assert.Contains(editor.KeyBindings, kb => kb.Gesture is KeyGesture g && g.Key == Key.V
+                    && g.KeyModifiers == (KeyModifiers.Meta | KeyModifiers.Shift | KeyModifiers.Alt));
+                Assert.Single(editor.KeyBindings, kb => kb.Gesture is KeyGesture g && g.Key == Key.V
+                    && g.KeyModifiers == (KeyModifiers.Meta | KeyModifiers.Shift));
+                Assert.Single(editor.KeyBindings, kb => kb.Gesture is KeyGesture g && g.Key == Key.V
+                    && g.KeyModifiers == (KeyModifiers.Meta | KeyModifiers.Shift | KeyModifiers.Alt));
+            }
 
-            var shiftE = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.E, KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift };
+            KeyModifiers primaryMod = TestPlatform.PrimaryModifier;
+            var shiftE = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.E, KeyModifiers = primaryMod | KeyModifiers.Shift };
             InvokeWindowKeyTunnel(env.Window, shiftE);
             await TestVisualTreeExtensions.PumpUiAsync();
             Assert.False(shiftE.Handled);
             Assert.False(tab.IsPreviewMode);
 
-            var shiftV = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.V, KeyModifiers = KeyModifiers.Control | KeyModifiers.Shift };
+            var shiftV = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.V, KeyModifiers = primaryMod | KeyModifiers.Shift };
             InvokeWindowKeyTunnel(env.Window, shiftV);
             Assert.False(shiftV.Handled);
 
@@ -256,15 +273,14 @@ public sealed class MarkdownPreviewUiTests
             Assert.True(tab.UndoOnce());
             Assert.DoesNotContain("**纯文本原样**", tab.Document.Text);
 
-            var ctrlE = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.E, KeyModifiers = KeyModifiers.Control };
+            var ctrlE = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.E, KeyModifiers = primaryMod };
             InvokeWindowKeyTunnel(env.Window, ctrlE);
             Assert.True(ctrlE.Handled);
-            await WaitForConditionAsync(() => tab.IsPreviewMode, "Ctrl+E 应切入预览态");
-
-            var ctrlE2 = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.E, KeyModifiers = KeyModifiers.Control };
+            await WaitForConditionAsync(() => tab.IsPreviewMode, TestPlatform.IsWindows ? "Ctrl+E 应切入预览态" : "Cmd+E 应切入预览态");
+            var ctrlE2 = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.E, KeyModifiers = primaryMod };
             InvokeWindowKeyTunnel(env.Window, ctrlE2);
             Assert.True(ctrlE2.Handled);
-            await WaitForConditionAsync(() => !tab.IsPreviewMode, "再次 Ctrl+E 应返回编辑态");
+            await WaitForConditionAsync(() => !tab.IsPreviewMode, TestPlatform.IsWindows ? "再次 Ctrl+E 应返回编辑态" : "再次 Cmd+E 应返回编辑态");
 
             await TestVisualTreeExtensions.PumpUiAsync(230);
             env.Presenter.EmitShortcut("togglePreview");
@@ -297,7 +313,7 @@ public sealed class MarkdownPreviewUiTests
             var backButton = presenter.FindByName<Button>("FallbackReturnEditButton");
             Assert.True(fallback.IsVisible);
             Assert.False(presenter.FindByName<Panel>("WebViewHost").IsVisible);
-            Assert.Contains("WebView2", presenter.FindByName<TextBlock>("FallbackMessageText").Text);
+            Assert.Contains(TestPlatform.IsWindows ? "WebView2" : "WKWebView", presenter.FindByName<TextBlock>("FallbackMessageText").Text);
 
             bool returnRequested = false;
             presenter.ReturnToEditRequested += (_, _) => returnRequested = true;
@@ -387,10 +403,11 @@ public sealed class MarkdownPreviewUiTests
                 {
                     RoutedEvent = InputElement.KeyDownEvent,
                     Key = key,
-                    KeyModifiers = KeyModifiers.Control,
+                    KeyModifiers = TestPlatform.PrimaryModifier,
                     Source = env.Window.MarkdownPreviewPresenter
                 };
                 InvokeWindowKeyTunnel(env.Window, rerouted);
+                Assert.False(rerouted.Handled);
             }
 
             await TestVisualTreeExtensions.PumpUiAsync();
@@ -407,7 +424,7 @@ public sealed class MarkdownPreviewUiTests
             {
                 RoutedEvent = InputElement.KeyDownEvent,
                 Key = Key.B,
-                KeyModifiers = KeyModifiers.Control,
+                KeyModifiers = TestPlatform.PrimaryModifier,
                 Source = env.Window.GetVisualDescendants().OfType<TextEditor>().First(e => ReferenceEquals(e.DataContext, tab))
             };
             InvokeWindowKeyTunnel(env.Window, editorArgs);

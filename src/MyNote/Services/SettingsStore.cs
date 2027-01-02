@@ -81,6 +81,7 @@ public sealed class SettingsStore : ISettingsStore, IDisposable
 
             try
             {
+                PosixFilePermissions.SetFileOwnerOnly(_settingsFile);
                 byte[] bytes = await File.ReadAllBytesAsync(_settingsFile, cancellationToken).ConfigureAwait(false);
                 AppSettings? loaded = JsonSerializer.Deserialize<AppSettings>(bytes, SettingsJson.Options);
                 if (loaded == null)
@@ -168,7 +169,7 @@ public sealed class SettingsStore : ISettingsStore, IDisposable
                 string tempFile = Path.Combine(_configDirectory, $".settings-{Guid.NewGuid():N}.tmp");
                 try
                 {
-                    using (var fs = new FileStream(tempFile, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    using (FileStream fs = PosixFilePermissions.CreateOwnerOnlyFileStream(tempFile, FileMode.CreateNew))
                     {
                         await fs.WriteAsync(utf8Bytes, cancellationToken).ConfigureAwait(false);
                         await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
@@ -181,6 +182,7 @@ public sealed class SettingsStore : ISettingsStore, IDisposable
                     }
 
                     File.Move(tempFile, _settingsFile, overwrite: true);
+                    PosixFilePermissions.SetFileOwnerOnly(_settingsFile);
                 }
                 finally
                 {
@@ -222,6 +224,7 @@ public sealed class SettingsStore : ISettingsStore, IDisposable
             string backupName = $"settings.json.corrupt-{DateTime.Now:yyyyMMddHHmmssfff}.bak";
             string backupPath = Path.Combine(_configDirectory, backupName);
             File.Copy(_settingsFile, backupPath, overwrite: false);
+            PosixFilePermissions.SetFileOwnerOnly(backupPath);
             return backupPath;
         }
         catch (Exception ex)

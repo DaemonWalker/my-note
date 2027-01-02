@@ -2,14 +2,15 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(OS)' == 'Windows_NT'">win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' And '$(OS)' == 'Unix'">osx-arm64</RuntimeIdentifier>
     <AssemblyName>MyNote</AssemblyName>
     <RootNamespace>MyNote</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationManifest Condition="'$(RuntimeIdentifier)' == 'win-x64'">app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -34,7 +35,7 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\AppIcon.png" />
-    <Content Include="NativeRuntime\win-x64\*.dll" Link="%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="NativeRuntime\win-x64\*.dll" Condition="'$(RuntimeIdentifier)' == 'win-x64'" Link="%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets\MarkdownPreview\shell.html" LogicalName="MyNote.MarkdownPreview.shell.html" />
     <EmbeddedResource Include="Assets\MarkdownPreview\style.css" LogicalName="MyNote.MarkdownPreview.style.css" />
     <EmbeddedResource Include="Assets\MarkdownPreview\preview.js" LogicalName="MyNote.MarkdownPreview.preview.js" />

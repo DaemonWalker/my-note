@@ -16,7 +16,7 @@
     <Grid RowDefinitions="Auto,Auto,*,Auto">
         <Grid x:Name="SettingsTitleBar" Grid.Row="0" Height="36" Background="{StaticResource SidebarBrush}"
               ColumnDefinitions="*,Auto" PointerPressed="OnTitleBarPointerPressed">
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" Margin="14,0,0,0" VerticalAlignment="Center">
+            <StackPanel x:Name="SettingsTitleBarBrandPanel" Grid.Column="0" Orientation="Horizontal" Spacing="8" Margin="14,0,0,0" VerticalAlignment="Center">
                 <TextBlock Text="设置" FontSize="12.5" FontWeight="SemiBold"
                            Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
                 <TextBlock Text="— MyNote" FontSize="12"

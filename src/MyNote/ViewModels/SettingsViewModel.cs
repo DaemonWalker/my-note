@@ -24,6 +24,7 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly ISettingsStore _settingsStore;
     private readonly ModelProfileManager _profileManager;
     private readonly IChatClient _chatClient;
+    private readonly IPlatformShell _platformShell;
     private bool _suppressActiveProfileSync;
     private bool _suppressSelectionHandler;
     private bool _selectionPromptInProgress;
@@ -32,11 +33,13 @@ public partial class SettingsViewModel : ViewModelBase
         ISettingsStore settingsStore,
         ModelProfileManager? profileManager = null,
         IChatClient? chatClient = null,
-        AppPaths? paths = null)
+        AppPaths? paths = null,
+        IPlatformShell? platformShell = null)
     {
         _settingsStore = settingsStore;
         _profileManager = profileManager ?? new ModelProfileManager(settingsStore);
         _chatClient = chatClient ?? new ChatClient();
+        _platformShell = platformShell ?? new PlatformShell();
         ModelDirectory = paths?.EmbeddingModelDirectory
             ?? Path.Combine(AppPaths.ResolveProductionRoot(), "models", AppPaths.ModelFolderName);
         ProfileItems = new ObservableCollection<ModelProfileListItemViewModel>();
@@ -766,16 +769,11 @@ public partial class SettingsViewModel : ViewModelBase
                 return;
             }
 
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "explorer.exe",
-                Arguments = "\"" + ModelDirectory + "\"",
-                UseShellExecute = true
-            });
+            _platformShell.OpenDirectory(ModelDirectory);
         }
         catch (Exception ex)
         {
-            ModelCheckStatusText = $"打开模型目录失败：{ex.Message}。可手动在资源管理器中打开 {ModelDirectory}";
+            ModelCheckStatusText = $"打开模型目录失败：{ex.Message}。可手动在文件管理器中打开 {ModelDirectory}";
         }
     }
 }

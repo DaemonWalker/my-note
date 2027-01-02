@@ -171,8 +171,8 @@ public sealed class M2WorkspaceUiTests
 
             editor2.TextArea.Focus(NavigationMethod.Unspecified, KeyModifiers.None);
             await TestVisualTreeExtensions.PumpUiAsync();
-            f.Window.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
-            f.Window.KeyRelease(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
+            f.Window.KeyPress(Key.Z, TestPlatform.PrimaryRawModifier, PhysicalKey.Z, "z");
+            f.Window.KeyRelease(Key.Z, TestPlatform.PrimaryRawModifier, PhysicalKey.Z, "z");
             await TestVisualTreeExtensions.PumpUiAsync();
 
             Assert.Equal("第二篇 abc 正文", t2.GetText());
@@ -243,8 +243,8 @@ public sealed class M2WorkspaceUiTests
             await TestVisualTreeExtensions.PumpUiAsync();
             Assert.Same(tab, f.Workspace.RecentNoteTab);
 
-            f.Window.KeyPress(Key.S, RawInputModifiers.Control, PhysicalKey.S, "s");
-            f.Window.KeyRelease(Key.S, RawInputModifiers.Control, PhysicalKey.S, "s");
+            f.Window.KeyPress(Key.S, TestPlatform.PrimaryRawModifier, PhysicalKey.S, "s");
+            f.Window.KeyRelease(Key.S, TestPlatform.PrimaryRawModifier, PhysicalKey.S, "s");
             await WaitUntilAsync(() => tab.SaveCount >= 1 && !tab.IsDirty, "Ctrl+S 应保存最近激活笔记 Tab");
 
             byte[] bytes = await File.ReadAllBytesAsync(expectedNewPath);
@@ -308,8 +308,8 @@ public sealed class M2WorkspaceUiTests
             Assert.True(editor.IsKeyboardFocusWithin || editor.IsFocused || editor.TextArea.IsFocused);
 
             IClipboard clipboard = TopLevel.GetTopLevel(f.Window)!.Clipboard!;
-            f.Window.KeyPress(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
-            f.Window.KeyRelease(Key.C, RawInputModifiers.Control, PhysicalKey.C, "c");
+            f.Window.KeyPress(Key.C, TestPlatform.PrimaryRawModifier, PhysicalKey.C, "c");
+            f.Window.KeyRelease(Key.C, TestPlatform.PrimaryRawModifier, PhysicalKey.C, "c");
             await TestVisualTreeExtensions.PumpUiAsync(50);
             Assert.Equal(marker, await clipboard.TryGetTextAsync());
 

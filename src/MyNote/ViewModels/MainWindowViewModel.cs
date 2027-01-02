@@ -131,7 +131,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _expansionInputDraft = string.Empty;
 
     [ObservableProperty]
-    private string _statusMessage = "就绪（正文手动保存 Ctrl+S，未保存草稿自动防抖缓存）";
+    private string _statusMessage = $"就绪（正文手动保存 {ShortcutText.Save}，未保存草稿自动防抖缓存）";
 
     [ObservableProperty]
     private string _indexStatusText = NoteIndexCoordinator.InitialStatusText;

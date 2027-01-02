@@ -62,6 +62,9 @@ public partial class WorkspaceViewModel
         {
             await RefreshPreviewCoreAsync(tab);
         }
+        catch (OperationCanceledException)
+        {
+        }
         catch (Exception ex)
         {
             _logger?.Log(MyNote.Infrastructure.AppLogLevel.Error, "Markdown 预览生成异常（类型=" + ex.GetType().Name + "）", ex);
@@ -136,11 +139,19 @@ public partial class WorkspaceViewModel
                 {
                     IMarkdownPreviewLoopbackServer loopback = GetOrCreatePreviewLoopbackServer();
                     await Task.Run(loopback.EnsureStarted);
-                    await presenter.EnsurePageLoadedAsync(loopback.PageUri);
+                    bool loaded = await presenter.EnsurePageLoadedAsync(loopback.PageUri);
+                    if (!loaded)
+                    {
+                        return;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
                 }
                 catch (Exception ex)
                 {
-                    _logger?.Log(MyNote.Infrastructure.AppLogLevel.Warn, "预览视图初始化失败（类型=" + ex.GetType().Name + "）");
+                    _logger?.Log(MyNote.Infrastructure.AppLogLevel.Warn, "预览视图初始化失败（类型=" + ex.GetType().Name + "）", ex);
                     ReportStatus("Markdown 预览初始化失败，可切回编辑态继续使用。");
                     return;
                 }

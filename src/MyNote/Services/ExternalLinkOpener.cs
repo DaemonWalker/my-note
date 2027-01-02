@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace MyNote.Services;
 
 public interface IExternalLinkOpener
@@ -9,11 +7,20 @@ public interface IExternalLinkOpener
 
 public sealed class SystemExternalLinkOpener : IExternalLinkOpener
 {
+    private readonly IPlatformShell _shell;
+
+    public SystemExternalLinkOpener()
+        : this(new PlatformShell())
+    {
+    }
+
+    public SystemExternalLinkOpener(IPlatformShell shell)
+    {
+        _shell = shell ?? throw new ArgumentNullException(nameof(shell));
+    }
+
     public void OpenUrl(string url)
     {
-        Process.Start(new ProcessStartInfo(url)
-        {
-            UseShellExecute = true
-        });
+        _shell.OpenHttpUrl(url);
     }
 }

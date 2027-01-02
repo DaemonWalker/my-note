@@ -246,7 +246,7 @@ public sealed class DraftStore : IDisposable
             string tempFile = Path.Combine(_directory, $".{Path.GetFileName(_filePath)}.{Guid.NewGuid():N}.tmp");
             try
             {
-                await using (var fs = new FileStream(tempFile, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
+                using (FileStream fs = PosixFilePermissions.CreateOwnerOnlyFileStream(tempFile, FileMode.CreateNew))
                 {
                     await fs.WriteAsync(jsonBytes, CancellationToken.None).ConfigureAwait(false);
                     await fs.FlushAsync(CancellationToken.None).ConfigureAwait(false);
@@ -264,6 +264,7 @@ public sealed class DraftStore : IDisposable
                 }
 
                 File.Move(tempFile, _filePath, overwrite: true);
+                PosixFilePermissions.SetFileOwnerOnly(_filePath);
                 Interlocked.Exchange(ref _lastCommittedGeneration, generation);
                 lock (_stateSync)
                 {

@@ -4,14 +4,14 @@
 >
 > 当前文档入口：AI 协作见 [AGENTS.md](../AGENTS.md)，工程与最新 UI 契约见 [ENGINEERING.md](ENGINEERING.md)，累计验收结论与未验证项见 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md)。
 >
-> **外观条款更新说明**：本文 2.4、7、9.1 等历史条款中的“编辑器不做 Markdown 语法高亮/渲染预览、不引入 WebView 或渲染库”已被后续调整取代——编辑器现使用 AvaloniaEdit 内置规则做 Markdown 语法着色，并在 **Post-V1 解禁笔记编辑区内单栏 `编辑 ↔ 预览` 切换**（Markdig + `Avalonia.Controls.WebView` / WebView2，详见 [ENGINEERING.md 第 8 节](ENGINEERING.md)）；预览仍为单栏、按需渲染、严格只读，AI 气泡仍纯文本显示。主题为暖纸浅色，主窗口采用 36px 自定义标题栏与可收起左侧栏（`Ctrl+B`）。最新 UI 口径一律以 [ENGINEERING.md](ENGINEERING.md) 第 3 节为准。
+> **外观条款与平台分支更新说明**：本文早期条款中的“编辑器不做 Markdown 语法高亮/渲染预览、不引入 WebView 或渲染库”已被后续调整取代——编辑器现使用 AvaloniaEdit 内置规则做 Markdown 语法着色，并解禁笔记编辑区内单栏 `编辑 ↔ 预览` 切换（`Markdig` + `Avalonia.Controls.WebView`：Windows 用 WebView2，macOS 用 WKWebView，详见 [ENGINEERING.md 第 8 节](ENGINEERING.md)）；预览仍为单栏、按需渲染、严格只读，AI 气泡仍纯文本显示。主题为暖纸浅色、可收起左侧栏。Windows 保持 36px 自定义标题栏与 `Ctrl+...` 快捷键（如 `Ctrl+B`），macOS 使用左侧原生交通灯与 `Cmd+...`（如 `Cmd+B`、`Cmd+E`）。下文业务示例中的 `Ctrl+S`/`Ctrl+Z`/`Ctrl+C` 在 Windows 保持原键位、在 macOS 对应 `Cmd+S`/`Cmd+Z`/`Cmd+C`。最新 UI 与平台分支口径一律以 [ENGINEERING.md 第 3 节](ENGINEERING.md) 为准。
 
 ---
 
 ## 0. 给新对话 AI 的执行约束
 
 - 用户非常重视：**不清楚的需求直接问，不要替用户做产品决定**；只有用户明确说“帮我决定”的事项，才可以给出并采用推荐方案（本文仅 A7、A8 获得过该授权并已定案）。
-- 用户已明确：**第一版只做 Windows**，先跑通完整流程；macOS 适配以后再说。
+- 用户早期明确 V1 第一版先做 Windows 跑通完整流程；**最新决定（2027-01-02）已批准 macOS 本地自用适配**：仅 `osx-arm64`（Apple Silicon）、最低 macOS `15.0`、本机 ad-hoc 签名 `.app`、自用不分发，不做旧 Windows 数据导入（以后由用户自己加同步功能）。Windows 定案保持原样，macOS 分支定案见 §2.1、§2.2 与 §9.5。
 - 用户认为国产模型基本都提供类 OpenAI 接口，兼容性不是问题；厂商预设（DeepSeek、Kimi）、参数选择与协议拼接规则均已定案。
 - 本文第 3、5.1～5.7、8 节保留讨论期或验证期的说明文字，其中标为“候选/示例”但已在 5.8、第 2 节、第 6 节正式确认的参数，**一律以定案标注的值为准**（例如切片参数以 5.8 为准）。
 
@@ -30,8 +30,8 @@
   2. 上下文感知扩写（多轮对话打磨后由用户手动写回笔记）；
   3. 独立 AI 问答（基于本地笔记 RAG 检索后回答，展示参考来源）。
 - V1 使用国内主流大模型服务商的类 OpenAI 接口，支持多配置档案切换、厂商预设与用户自选发送参数。
-- 最终交付为 **Windows 免安装便携文件夹（打成 zip 即可，解压即用）**，新电脑不需要安装 .NET 运行时。
-- 暂不考虑网盘同步、多设备同步；V1 默认在单台 Windows 电脑、单实例下使用。
+- 交付形态：Windows 保持 **免安装便携文件夹（打成 zip 即可，解压即用）**，新 Windows x64 电脑不需要安装 .NET 运行时；macOS 为 **本机自用 ad-hoc 签名 `MyNote.app`**（仅 `osx-arm64`、最低 macOS `15.0`、自包含运行时），不作为对外分发包，目标系统不需预装 .NET。
+- 暂不考虑网盘同步、多设备同步或跨机数据合并；默认在单台电脑（一台 Windows PC 或一台 Mac）上按同一数据目录单实例使用。
 
 ---
 
@@ -39,22 +39,24 @@
 
 ### 2.1 技术栈与运行平台
 
-- **运行平台**：V1 仅 Windows（按 x64 桌面电脑考虑）。
+- **运行平台**：Windows x64 为正式产品基线；新增 macOS 本地自用分支（仅 `osx-arm64` Apple Silicon，最低 `macOS 15.0`，不支持 Intel Mac）。macOS 平台契约已批准并实现，本次在 macOS `27.3.1` 实测；macOS `15.x` 真机/VM 与另一台干净 Mac 验证按用户决定不测；Linux 仍不支持。
+- **Windows 原生清单约束**：仓库保留 `src/MyNote/app.manifest` 源文件（`supportedOS` 含 GUID `{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}`），csproj 仅在 `win-x64` RID 包含 `<ApplicationManifest>`；macOS 不使用该清单，但不可删除或改名源文件。
 - **开发框架**：C# + **.NET 10** + Avalonia UI。
-- **运行时要求**：发布为自包含（Self-Contained）文件夹，不要求目标电脑安装 .NET；接受一个文件夹内含 exe、dll、模型目录等，最终压缩为 zip 便携分发。
-- **笔记编辑器组件**：`AvaloniaEdit`（V1 只编辑纯 Markdown 文本）。
+- **运行时要求**：统一发布为自包含（Self-Contained）形态，不要求目标机器预装 .NET。Windows 保持 `win-x64` 自包含便携目录（内含 exe、dll 等，模型独立放置或运行下载）并压缩为 zip；macOS 为 `osx-arm64` 自包含 `MyNote.app`（`CFBundleExecutable` 指向 `Contents/MacOS/MyNote` 原生 apphost），包内不含模型权重、不写运行数据，ad-hoc 本地签名。
+- **笔记编辑器与预览组件**：`AvaloniaEdit` 编辑纯 Markdown 文本；预览统一使用 `Avalonia.Controls.WebView` 的 `NativeWebView` 与 `Markdig`：Windows 强制 WebView2 适配器并依赖系统 WebView2 Runtime，macOS 使用默认 WKWebView 适配器与默认持久 `WKWebsiteDataStore`。
 - **本地推理方向**：ONNX Runtime（`Microsoft.ML.OnnxRuntime`）+ 本地中文 Embedding 模型 **`bge-small-zh-v1.5`** + 分词器（如 `Microsoft.ML.Tokenizers` 的 BertTokenizer，需与模型配置核对）。**模型精度已确认为 FP32 原版 ONNX**（不使用 INT8 量化，优先保证检索精度与 Python 基准对齐 >0.999）。
 - **存储与检索方向**（技术方案方向）：Markdown 文件是笔记正文的事实来源；SQLite（`Microsoft.Data.Sqlite`）保存向量/索引等本地数据；向量用余弦相似度检索，可用 `TensorPrimitives` 做内存暴力 Top-K，不引入重型向量数据库。
 - **大模型接口**：采用厂商类 OpenAI Chat Completions 接口（`/chat/completions`）。OpenAI .NET SDK 自定义 `Endpoint` 或自定义 HTTP 请求均可作为实现手段（涉及自定义额外 JSON、自定义请求头、厂商私有参数透传时，自行组织 JSON 请求体 + `HttpClient` 往往更直接灵活，具体选型属于技术实现项）。
 
 ### 2.2 数据目录与存储位置
 
-- **不开放自定义数据路径**，程序相关文件都放在 **exe 所在目录**下；子目录布局已确认（`notes/`、`trash/`、`models/bge-small-zh-v1.5/`、`data/`、`config/`、`logs/`，详见第 6 节 P2-2）。
-- 因此程序必须运行在有写权限的目录中，不能假设 `C:\Program Files\` 等受保护目录可写。
-- 笔记放在 exe 目录下的 `notes/` 目录内，按 `YYYY-MM` 格式的年月文件夹组织，例如 `notes/2026-12/`。
+- **数据根目录（平台分支）**：Windows 仍把全部程序数据放在 **exe 所在目录**下（`notes/`、`trash/`、`models/bge-small-zh-v1.5/`、`data/`、`config/`、`logs/`，详见 P2-2），不开放自定义数据路径；macOS 默认根为 `~/Library/Application Support/MyNote`（代码显式拼接 `Library`/`Application Support`/`MyNote` 路径段），子目录布局相同。GUI 均不提供自定义数据根入口；进程环境变量 `MYNOTE_DATA_DIR` 非空可覆盖数据根，仅供开发/测试隔离使用。
+- Windows 因此必须运行在用户有写权限的目录（不能放在 `C:\Program Files\` 等无写权限目录）；macOS 默认数据根位于用户自身 `Library` 目录下，运行时**绝不向 `.app` Bundle 内写文件**，从而保持 `.app` 签名密封。启动数据目录检查失败时通过平台原生中文弹窗报错退出：根/`config` 不可写退出码 **2**，`logs` 不可用退出码 **3**。
+- **单实例锁（共同规则）**：锁文件位于 `data/mynote.lock`。在 `Program.Main` 中先于 `StartupInitializer` 通过 `FileStream`（`FileShare.None`）获取并持有到服务与 logger 释放之后，锁本身不进测试 DI。抢锁失败弹中文提示并返回新增退出码 **4**；锁文件在 `Dispose` 时不删除，进程强杀后锁自动释放，残留锁文件不表示占用。
+- 笔记放在各平台数据根的 `notes/` 目录内，按 `YYYY-MM` 格式的年月文件夹组织，例如 `notes/2026-12/`。
 - 浏览笔记时列出所有月份（不是只显示当前月）。
 - 文件编码统一为 **UTF-8**。
-- 配置、API Key、SQLite 数据等也放在 exe 目录下；**API Key 明文保存在本地配置文件**（如 `config/` 下的 JSON 文件，不做加密），以保证整个便携文件夹打包 zip 复制到其他 Windows 电脑后直接可用（已确认，放弃主密码加密与 DPAPI）。
+- 配置、API Key、SQLite 数据等放在各平台数据根下；**API Key 明文保存在本地 `config/settings.json` 的 `ApiKey` 字段**（定案 **K1** 不做加密、不上 Keychain，放弃主密码加密与 DPAPI）。Windows 便携文件夹整包复制后仍可直接读取使用；macOS 默认数据根的目录权限为 `0700`、`settings.json`（含 `.bak`/`.tmp`）等敏感文件权限为 `0600`（原子写临时文件创建时即 `0600`），环境变量覆盖根或测试指定根时不对调用者既有根目录本身执行 chmod。
 
 ### 2.3 笔记管理、编辑与多标签页
 
@@ -67,11 +69,13 @@
 - **列表排序（已确认）**：浏览笔记时列出所有月份，月份按时间**倒序**（新月份在上）；每个月份内笔记按**最近修改时间倒序**排列。
 - **删除行为（已确认）**：删除前弹确认框；确认后把 `.md` 移入应用自己的 `trash/` 目录（不依赖 Windows 回收站；`trash/` 内文件不在笔记列表显示、不参与向量索引；若移入时重名可自动追加时间戳后缀防止覆盖）。若被删笔记当前正打开着（含带 `*` 的脏草稿），确认后关闭对应 Tab 并丢弃未保存草稿。V1 不单独做回收站恢复界面，需要时用户可直接在 `trash/` 文件夹里找回文件。
 - **重命名与脏草稿（已确认）**：重命名只改磁盘文件名、不动正文；若该笔记当前带未保存的 `*`，提示“请先保存后再重命名”，本次不执行重命名。
-- 不自动保存：用户通过手动保存（如 `Ctrl+S`）写盘。
+
+- **文件名与软链接规则（全平台执行）**：沿用 Windows 安全命名规则（保留设备名集合与检查规则见 `ENGINEERING.md` §5）；长度同时满足 `name.Length <= 200`（UTF-16 码元）与 NFC 后 UTF-8 字节 `<= 240`（含 `.md` 后缀）；文件名、相对路径与索引键统一 `NormalizationForm.FormC`；数据根 `notes/` 内禁止扫描或使用经软链接（符号链接）穿透的目录与文件路径。
+- 不自动保存：用户通过手动保存写盘（Windows `Ctrl+S`、macOS `Cmd+S`）。
 - 未保存状态用 `*` 标识（如标签页标题或文件名后显示 `*`）。
 - **支持多个编辑器 Tab 页**同时打开不同笔记。
 - **关闭时的未保存处理（已确认）**：
-  - **退出整个 APP**：有未保存内容的 Tab **不弹确认框**，直接缓存未保存草稿；下次启动自动恢复上次退出时所有未关闭的 Tab（含干净 Tab 和脏 Tab），选中上次激活的标签，脏 Tab 继续标 `*`。
+  - **退出整个 APP（平台分支）**：Windows 按原规则有未保存内容的 Tab **不弹确认框**，直接缓存未保存草稿后退出。macOS 点原生红钮（或 `Cmd+W`/`Cmd+H`）只隐藏窗口驻留 Dock、保留内存未保存状态，不写退出草稿也不退出进程；通过 `Cmd+Q` 或原生菜单「退出」执行异步收尾，先检查设置窗口是否有未保存方案修改（有则取消本次退出并把设置窗置前，不弹第二个对话框），干净时写入全量草稿后退出码 `0` 结束进程。正常退出后下次启动均自动恢复上次未关闭的 Tab（含干净与脏 Tab）及激活标签。
   - **手动关闭单个带 `*` 的 Tab**：弹出提示框，按钮为 `保存并关闭` / `不保存关闭` / `取消`。
   - 未保存草稿**只在 `Ctrl+S` 写盘后才进入向量索引**，草稿本身不参与语义搜索。
   - 草稿缓存采用**实时/防抖落盘**：编辑器内容变脏并停顿数秒后自动写入本地草稿缓存文件（不修改原 `.md`），软件异常崩溃或断电后重启也能找回；正常退出时再完整写一次缓存。
@@ -85,9 +89,9 @@
 
 - **V1 编辑辅助只做格式化工具栏**（按钮清单已确认 11 项，见 P2-4：标题下拉 H1/H2/H3、加粗、斜体、删除线、行内代码、代码块、引用、无序列表、有序列表、分割线、链接）。
   - 编辑器内仍不做：代码块内部语言级着色、`[[双链]]`、图片插入/粘贴。（Markdown 语法高亮后续已调整为启用 AvaloniaEdit 内置着色；Post-V1 预览内的 `highlight.js` 代码高亮与本地白名单图片显示已按 [ENGINEERING.md 第 8 节](ENGINEERING.md) 解禁。）
-- 编辑区默认是**纯 Markdown 文本编辑**；Post-V1 已解禁同一 Tab 内的单栏 `编辑 ↔ 预览` 切换（按钮或 `Ctrl+E`），仍**不做**左右分栏预览、独立预览 Tab 或边打字边刷新的实时预览。
-- 不考虑同步；外部文件被其他编辑器或网盘改动时的自动刷新/冲突合并**V1 暂不处理**（也不因网盘多实例并发做专门设计）。
-- 暂不考虑自定义本地数据目录路径。
+- 编辑区默认是纯 Markdown 文本编辑；Post-V1 已解禁同一 Tab 内的单栏 `编辑 ↔ 预览` 切换（按钮或快捷键：Windows `Ctrl+E`、macOS `Cmd+E`），仍**不做**左右分栏预览、独立预览 Tab 或边打字边刷新的实时预览。
+- 不考虑同步；本次未新增运行期外部文件 `FileSystemWatcher` 实时监听，外部文件被其他编辑器或网盘改动的自动刷新/冲突合并与已打开 Tab 保存基线冲突检测仍不做（现有外部变动提示仅按启动恢复脏草稿时的落盘字节 SHA-256 比对，未来同步另行设计，届时只同步 `notes/` 内容）。
+- 暂不开放 GUI 自定义本地数据目录路径（开发/测试可通过进程环境变量 `MYNOTE_DATA_DIR` 指定临时数据根）。
 - 暂不做标签、收藏、置顶、移动到其他文件夹、复制笔记（如后续需要再提出）。
 
 ### 2.5 本地向量化与增量索引
@@ -457,11 +461,11 @@ WAL 是 SQLite 的一种日志模式。
 
 #### P0-3 未保存草稿缓存的准确行为（已确认，见 2.3 与第 7 节）
 
-已确认：退出 APP 不弹窗直接缓存所有脏 Tab；手动关闭单个脏 Tab 弹窗（保存并关闭/不保存关闭/取消）；重启恢复上次所有未关闭 Tab 并选中上次激活项；草稿只在 Ctrl+S 写盘后入索引；草稿缓存实时/防抖落盘防崩溃。
+已确认：退出 APP 不弹窗直接缓存所有脏 Tab；手动关闭单个脏 Tab 弹窗（保存并关闭/不保存关闭/取消）；重启恢复上次所有未关闭 Tab 并选中上次激活项；草稿只在 Ctrl+S 写盘后入索引；草稿缓存实时/防抖落盘防崩溃。 平台差异补充：Windows 退出 APP 不弹窗；macOS 红钮/`Cmd+W` 驻留隐藏，`Cmd+Q` 走异步全量写草稿退出（设置窗口有未保存修改时取消退出并聚焦设置窗）。
 
 #### P0-4 笔记管理的边界细节（已确认，见 2.3）
 
-已确认：同月内不重名（不同月可同名），重命名同样检查；新建默认当月、若列表选中某月分组则放该月，自动补 `.md`；月份倒序+月内修改时间倒序；删除移入应用 `trash/` 目录并先弹确认框，正打开的对应 Tab 关闭并丢弃草稿；带 `*` 重命名提示先保存。
+已确认：同月内不重名（不同月可同名），重命名同样检查；新建默认当月、若列表选中某月分组则放该月，自动补 `.md`；月份倒序+月内修改时间倒序；删除移入应用 `trash/` 目录并先弹确认框，正打开的对应 Tab 关闭并丢弃草稿；带 `*` 重命名提示先保存。 文件命名与软链接规则另需满足 §2.3 与 [ENGINEERING.md §5](ENGINEERING.md) 的 200 码元/240 UTF-8 字节上限、NFC 与禁止 `notes/` 软链接要求。
 
 ### P1：AI 问答、检索上下文与模型设置
 
@@ -479,7 +483,7 @@ WAL 是 SQLite 的一种日志模式。
 
 #### P1-4 API Key 保存方式（已确认，见 2.2）
 
-已确认：明文保存在 exe 目录配置文件，不使用密码加密也不使用 DPAPI，优先保证便携迁移直接可用。
+已确认（K1 定案，平台分支细化）：明文保存在数据根下的 `config/settings.json` 配置文件 `ApiKey` 字段中，不使用密码加密、DPAPI 或 Keychain。Windows 存于 exe 目录以保证便携迁移直接可用；macOS 存于默认 `~/Library/Application Support/MyNote/config/settings.json`（或 `MYNOTE_DATA_DIR` 覆盖根）并以 `0600` 文件权限保护。
 
 ### P2：模型下载、打包与次级细节
 
@@ -501,9 +505,9 @@ WAL 是 SQLite 的一种日志模式。
 5. **模型格式（已确认方案 B）**：只下载并使用 **FP32 原版 ONNX**（不做 INT8 选项）。对应的 `vocab.txt` / `tokenizer_config.json`（及 `config.json` / `special_tokens_map.json` 等分词与模型配置文件，以实现核对后的最小必需集为准）必须一并下载/放置到同一模型目录，纳入文件大小与 SHA-256 校验清单。
 6. **手动放置模型（已确认方案 A）**：允许用户手动把模型与词表文件放进指定模型目录跳过下载。启动时检查文件齐全且大小/SHA-256 校验通过则直接进主界面、不弹下载引导；下载引导页注明手动放置目录路径并提供“重新检查”按钮；下载流程只补缺失或校验未通过的文件。
 
-#### P2-2 exe 目录的子目录布局（已确认方案 A）
+#### P2-2 数据根子目录布局（Windows exe 目录已确认方案 A + macOS 分支）
 
-已确认采用以下子目录布局（全部位于 exe 所在目录内，不开放自定义根路径）：
+Windows 已确认采用以下子目录布局（全部位于 exe 所在目录内，不开放自定义根路径）：
 
 ```text
 MyNote/                        (便携根目录，等同 exe 所在目录)
@@ -518,6 +522,20 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
   logs/                        (运行与崩溃日志)
 ```
 
+**macOS 默认数据根与 `.app` 布局（2027-01-02 批准分支）**：
+
+```text
+~/Library/Application Support/MyNote/    (默认数据根，MYNOTE_DATA_DIR 非空时取覆盖根)
+  notes/                               (笔记根目录，下按 YYYY-MM/ 存 .md)
+  trash/                               (删除的 .md，不显示、不入索引)
+  models/bge-small-zh-v1.5/            (FP32 model.onnx 与 4 个配置/词表文件)
+  data/                                (index.db、chat.db、草稿缓存、mynote.lock)
+  config/settings.json                 (应用设置、模型档案与明文 API Key，权限 0600)
+  logs/                                (运行与崩溃日志，权限 0600)
+```
+
+本地 `.app` 自身的目录结构与数据根分离：`MyNote.app/Contents/MacOS/` 平铺自包含可执行产物（原生 arm64 入口 `MyNote`、运行时与 `libonnxruntime.dylib` 等），`Contents/Info.plist` 声明 `LSMinimumSystemVersion = 15.0` 与 ATS 本地网络例外，`Contents/Resources/AppIcon.icns` 为图标；`.app` 包内不创建上述任何数据目录。WebKit 预览网站数据由系统在 `~/Library/WebKit` 下管理，不在 `data/` 下（`data/webview2` 仅 Windows）。
+
 #### P2-3 检索与索引的次级细节
 
 1. 手动保存后后台索引正在更新时，语义搜索先用“最近一次已完成的索引”并显示“索引更新中”，是否接受？（候选方案见 3.1。）**→ 已确认选 B**：不搜旧快照；发起语义搜索时若仍有未完成的索引任务，先**等待当前已排队的索引任务完成后再检索**，保证结果对应最新落盘内容。等待期间显示“正在等待索引更新…”加载提示，并允许用户取消本次搜索等待。
@@ -525,7 +543,7 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
    - **语义搜索结果列表**：同一笔记相邻或位置重叠的命中片段**合并成一条**展示（显示合并后的片段摘要与代表性分数），点击打开原笔记并高亮合并后的连续原文范围。
    - **送给 LLM 的参考片段**（问答 RAG / 扩写参考）：同样先合并相邻/重叠片段、去重后再放进提示词。
    - **单篇占位与候选窗口（按 9.4.4 细化）**：同一篇笔记最多占 Top-K 结果中的 **2 个名额**。检索初始候选窗口取约 `4 × Top-K`（阈值过滤同样适用），按相似度筛选与合并，单篇满 2 跳过往下递补；若因相邻合并/占位导致不足 Top-K 且全库仍有未扫描候选，**扩大窗口继续递补**直到凑满或全库耗尽。低于阈值的次级列表**单独从低于阈值的候选**按分数从高到低取初始窗口，执行相同的排除、合并与单篇占位规则。
-3. 点击搜索结果“打开笔记并高亮片段”后的表现（已确认方案 A）：采用编辑器**原生选中状态（Selection）**选中目标片段、滚动到可见区域并聚焦该笔记 Tab；选中状态**持续保留**，直到用户点击编辑器别处、移动光标或输入文字；选中期间可直接 `Ctrl+C` 复制片段原文。不做几秒自动淡出，也不用独立背景色高亮器。
+3. 点击搜索结果“打开笔记并高亮片段”后的表现（已确认方案 A）：采用编辑器**原生选中状态（Selection）**选中目标片段、滚动到可见区域并聚焦该笔记 Tab；选中状态**持续保留**，直到用户点击编辑器别处、移动光标或输入文字；选中期间可直接复制片段原文（Windows `Ctrl+C`、macOS `Cmd+C`）。不做几秒自动淡出，也不用独立背景色高亮器。
 4. 标题行（如 `# xxx`）本身是否只作为上下文前缀参与向量输入、不单独成片段？**→ 已确认选是**：Markdown 标题行**不单独成片段**，只把笔记标题与所属标题路径拼进向量输入前缀（帮助正文片段获得语义上下文）；检索命中展示与点击高亮的范围均为正文片段（标题路径可作为结果项的附加信息显示，如所属章节，但不计入高亮正文）。即第 5 节“标题是否进入向量输入”一项已确定为**进入**。
 
 #### P2-4 外观与小功能
@@ -556,11 +574,11 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
 
 避免后续开发范围膨胀：
 
-- macOS（以及 Linux）适配、`.app` 打包、签名公证；
-- 网盘同步、多设备同时编辑、外部文件变更冲突合并；
-- 自定义数据根目录路径（全部固定在 exe 目录下）；
+- Linux 平台适配；macOS 本身已按本地自用分支定案支持（仅 `osx-arm64`、最低 15.0、ad-hoc `.app`），但 macOS Developer ID 签名、Apple 公证、DMG 封装、Hardened Runtime 与对外分发流程仍不在范围内，也不支持 Intel Mac；
+- 云同步/网盘、多设备同步与同步协议、外部文件变更冲突合并，以及旧 Windows 数据导入工具（本次均未做，后续由用户自己加同步；未来同步也只针对 `notes/` 内容，不同步 `data/*.db`/`models/`/`logs/`）；
+- GUI 自定义数据根目录路径（Windows 固定 exe 同级、macOS 默认 `~/Library/Application Support/MyNote`；进程环境变量 `MYNOTE_DATA_DIR` 仅限开发/测试覆盖，不是 GUI 自定义入口）；macOS Keychain 存储 API Key（保持 K1 明文 `settings.json`）；运行期外部文件 `FileSystemWatcher` 实时监听（未实现，见 §2.4）；
 - 笔记正文的自动保存（定时或停顿自动写 `.md` 均不做；但**未保存草稿缓存文件**允许防抖自动落盘以防崩溃，退出时写草稿不弹窗）；
-- 退出整个 APP 时因未保存内容弹窗确认（改为直接缓存草稿；手动关闭单个脏 Tab 仍弹窗）；
+- 退出整个 APP 时因未保存笔记内容弹三按钮确认（Windows 直接缓存草稿后退出；macOS `Cmd+Q` 直接写草稿退出，红钮/`Cmd+W`/`Cmd+H` 仅隐藏驻留 Dock。macOS 设置窗口若有未保存档案修改则取消退出并聚焦设置窗，不叠弹第二个对话框，见 `ENGINEERING.md` §3.1）；
 - ~~编辑器 Markdown 渲染预览~~（Post-V1 已按用户明确要求解禁单栏笔记预览，见 [ENGINEERING.md 第 8 节](ENGINEERING.md)；左右分栏/独立预览 Tab 仍不做）；
 - 多语言/中英文切换与本地化资源框架（永久只做简体中文）；
 - V1 深色/浅色主题切换（只做固定的 Solarized Light 护眼主题）；
@@ -583,6 +601,7 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
 5. **模型档案与流式接口**：多档案切换、按勾选字段发送参数、流式输出、停止生成（CancellationToken）、错误提示、厂商私有参数透传方式。
 6. **扩写与问答闭环**：左侧三 Tab、扩写多轮与上下文保留、参考开关、气泡按钮精准写回；问答 RAG、参考来源点击跳转高亮、历史会话持久化。
 7. **Windows 干净环境便携验收**：`dotnet publish -r win-x64 --self-contained true` 文件夹 zip 在无 .NET 环境的 Windows 机器直接运行；断网下编辑与本地语义检索可用；验证 exe 目录写权限、模型缺失下载流程和便携迁移行为。
+8. **macOS 本地自用验收顺序**：在 Apple Silicon 上先 `dotnet build MyNote.sln -c Release`（不带 `-r`），再执行项目级测试 `dotnet test tests/MyNote.Tests/MyNote.Tests.csproj -c Release --filter "Category!=OnlineModelDownload"`（在线下载用例 `Category=OnlineModelDownload` 单独跑），随后执行 `python3 tools/package_macos_local.py` 与 `python3 tools/smoke_macos_local.py --app ...`；最后按需做真人手测（见 `ACCEPTANCE_REPORT.md` §21.4）。macOS `15` 真机/VM 与另一台干净 Mac 验证按用户决定不做。
 
 ---
 
@@ -592,9 +611,10 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
 
 ### 9.1 已探明的本机环境与硬约束（事实，已确认）
 
-- **.NET SDK 现状与定案构建方式**：本机 `C:\Program Files\dotnet\sdk` 只安装了 **SDK `11.0.100`**（运行时 `11.0.0`），没有 .NET 10 SDK。**已定案选方案 A**：不额外安装 .NET 10 SDK，直接用现有 SDK 11 编译 `TargetFramework=net10.0`（NuGet 拉取 `Microsoft.NETCore.App.Ref` 10.x 与自包含运行时包 10.x，`dotnet publish -r win-x64 --self-contained true` 产物为 .NET 10 运行时）；项目加 `global.json` 固定 SDK 版本，必要时显式固定 `RuntimeFrameworkVersion` 补丁版本。**开工第一步先做最小工程自包含发布冒烟测试**；若真遇 SDK 11 编译 `net10.0` 的阻塞 bug 再退回方案 B（装 .NET 10 SDK）。
+- **.NET SDK 现状与定案构建方式（Windows 开发机历史环境）**：本机 `C:\Program Files\dotnet\sdk` 只安装了 **SDK `11.0.100`**（运行时 `11.0.0`），没有 .NET 10 SDK。**已定案选方案 A**：不额外安装 .NET 10 SDK，直接用现有 SDK 11 编译 `TargetFramework=net10.0`（NuGet 拉取 `Microsoft.NETCore.App.Ref` 10.x 与自包含运行时包 10.x，`dotnet publish -r win-x64 --self-contained true` 产物为 .NET 10 运行时）；项目加 `global.json` 固定 SDK 版本，必要时显式固定 `RuntimeFrameworkVersion` 补丁版本。**开工第一步先做最小工程自包含发布冒烟测试**；若真遇 SDK 11 编译 `net10.0` 的阻塞 bug 再退回方案 B（装 .NET 10 SDK）。
+- **macOS 本机环境补充（2027-01-02 实测）**：适配机为 Apple Silicon `arm64`、macOS `27.3.1`；SDK 实装 `11.0.101`（`global.json` 为 `11.0.100` 并启用 `latestPatch`），编译 `net10.0`；系统 `/usr/bin/python3` 版本为 `3.9.6`。macOS 包仅支持 `osx-arm64`，`Info.plist` 的 `LSMinimumSystemVersion` 为 `15.0`。选定最低 15 的依据是 .NET 10 官方矩阵当前列出 macOS 15/26/27（macOS 14 不在矩阵内，12/13 需重编或替换低版本 ONNX）。本次在 `macOS 27.3.1` 验证；`macOS 15` 真机/VM 验证按用户决定不做、不列为待办。
 - **分词器/推理栈约束（2026-12-23 用户进一步明确）**：**App 运行时与单元测试执行全程零 Python**——推理只用 `Microsoft.ML.OnnxRuntime`，分词只用 `Microsoft.ML.Tokenizers`（`BertTokenizer` 读 `vocab.txt`），App 不打包、不调用 Python。但**开发期间允许使用 Python** 一次性生成参考向量基准 JSON（例如用 `tools/` 下一次性脚本调 HuggingFace `tokenizers` + `onnxruntime` 算好存 JSON，脚本不进发布产物；测试工程运行时只读该 JSON，不需要 Python）。注意：本机当前只有残缺的 `py` 启动器、无可用完整 Python，届时用 Python 生成基准需安装开发用 Python；为保持基准环境轻量，只安装所需的 `onnxruntime` 和 `tokenizers`，不安装 PyTorch/transformers。
-- **UI 渲染约束（Post-V1 更新）**：**AI 气泡**仍为纯文本显示，使用 `SelectableTextBlock`（支持鼠标部分划选复制原始 Markdown 子串），问答/扩写面板不引入 Markdown 渲染或 WebView；**笔记编辑器默认编辑态**为 AvaloniaEdit 纯文本，Post-V1 起允许在笔记 Tab 内按需单栏切换只读预览，为此引入 MIT 的 `Markdig 1.3.2` 与 `Avalonia.Controls.WebView 12.1.2`（Windows 上使用系统 WebView2 Runtime，不捆绑 WebView2 Runtime、缺运行时不影响编辑主功能）。完整规格与边界见 [ENGINEERING.md 第 8 节](ENGINEERING.md)。
+- **UI 渲染约束（Post-V1 与平台分支更新）**：**AI 气泡**仍为纯文本显示（`SelectableTextBlock`，支持部分划选复制原始 Markdown 子串），问答/扩写面板不引入 Markdown 渲染或 WebView；**笔记编辑器默认编辑态**为 AvaloniaEdit 纯文本（已启用语法着色），笔记 Tab 内可单栏按需切换只读预览。预览引入 MIT 的 `Markdig 1.3.2` 与 `Avalonia.Controls.WebView 12.1.2`：Windows 用系统 WebView2 Runtime（不捆绑、缺运行时不影响编辑主功能、`UserDataFolder` 在 `data/webview2/`）；macOS 用系统 WKWebView（不设 `AdapterPreference`、使用默认持久 `WKWebsiteDataStore`，WebKit 数据由系统管理，不需要 WebView2 Runtime）。完整规格见 [ENGINEERING.md 第 8 节](ENGINEERING.md)。
 - **网络环境**：开发环境网络不受限，可正常执行 NuGet restore、模型下载（含约 95 MB 的 `bge-small-zh-v1.5` FP32 ONNX 本体）和开发期 Python/依赖下载。默认下载源优先走 ModelScope 国内 CDN，失败时按既定规则切换 hf-mirror 备用源；模型文件齐全且校验通过后复用本地文件，不联网检查更新。国内访问 `huggingface.co` 直连超时失败、`modelscope.cn` 国内 CDN 直连正常为此前实测事实。本机 NuGet 源访问 `api.nuget.org` 会 301 跳转到镜像 `nuget.azure.cn`，包拉取跟随重定向即可。
 
 ### 9.2 已拍板的技术方案（逐项确认结论）
@@ -618,7 +638,7 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
    - BaseUrl 拼接、URL 实时预览、测试连接均按 2.9 已定规则执行。
 
 4. **草稿缓存清理时机与恢复防坑（已定，细化 2.3 草稿规则）**
-   - **只在三种情况删除对应笔记的脏草稿内容记录**：① 该笔记 `Ctrl+S` 写盘成功；② 手动关闭脏 Tab 选择“不保存关闭”；③ 删除该笔记并确认、对应 Tab 关闭且草稿被丢弃。**正常退出软件写完全量草稿后绝不清空草稿缓存。**干净 Tab 的打开状态元数据随关闭/保存同步更新，与脏草稿正文记录逻辑区分。
+   - **只在三种情况删除对应笔记的脏草稿内容记录**：① 该笔记手动保存（Windows `Ctrl+S`、macOS `Cmd+S`）写盘成功；② 手动关闭脏 Tab 选择“不保存关闭”；③ 删除该笔记并确认、对应 Tab 关闭且草稿被丢弃。**正常退出软件写完全量草稿后绝不清空草稿缓存。**干净 Tab 的打开状态元数据随关闭/保存同步更新，与脏草稿正文记录逻辑区分。
    - 草稿记录内容：原笔记路径、未保存正文、干净 Tab 打开状态/激活 Tab 标识、以及上次成功载入/保存时原 `.md` 的 **UTF-8 文件字节 SHA-256** 基准。存储于 `data/`，采用**原子写入 + 单写者串行提交 + 单调 `generation`**：所有防抖写与清理/退出写进入同一串行队列，每次状态变更/清理递增代次，提交前在锁内丢弃低于最新代次的任务，防止在途旧防抖写在清理完成后重新生成已删草稿。
    - **重启恢复兜底**：若草稿对应的原 `.md` 已被外部删除，仍把草稿恢复为打开状态，并用界面内提示告知原文件不存在、未写回任何磁盘文件。
    - **外部变动提示（已定，用户批准的非模态小交互）**：重启恢复草稿时若检测到原 `.md` 文件字节 SHA-256 与基准不一致（被外部程序改过），不弹模态框、不做自动合并，照常恢复草稿内容并标 `*`，同时显示界面内非阻塞提示条（如“磁盘文件在外部有变动，当前恢复的是你未保存的草稿内容”）。基准一致则不显示提示。
@@ -659,9 +679,9 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
 
 以下规则与各里程碑式样书共同构成强制契约；涉及产品交互的扩写引用/新对话规则已在 2.7、2.8.1 定案。
 
-1. **Git 与持久化验收记录**：M0-1 若工作区不是 Git 仓库则先 `git init`，`.gitignore` 排除 `bin/`、`obj/`、`publish/`、根 `/models/`、测试临时数据和个人 `notes/`/`config` 私密文件，不误排基准 JSON。V1 各里程碑验收证据已汇总至 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md)，原 M0～M5 分阶段报告归档于 Git tag `v1.0.0`（含 API 签名清单、命令结果摘要、自动化证据、发布冒烟和未验证项）。验收分自动化测试、可重复发布 exe 冒烟、人工手测三层；AI 未做的手测必须写“未验证”。
-2. **开发模型唯一长期基准路径**：生产 AppPaths 始终指向 exe 同级 `models/bge-small-zh-v1.5/`。开发/测试唯一长期模型目录为仓库根 `models/bge-small-zh-v1.5/`；测试通过只读环境变量 `MYNOTE_TEST_MODEL_DIR` 或该默认路径查找，禁止复制模型到测试 `bin/`。正式模型下载测试以开发基准目录为目标；`dotnet run` 或发布冒烟目录中的临时模型副本验收后清理，发布 zip 不重复携带开发权重。
-3. **统一 `ISettingsStore`**：M0/M1 建立原子读写的 `config/settings.json` 存储与初版 schema（Top-K、阈值及是否启用阈值、自定义模型下载根地址、预留档案列表/激活 ID）。M3 检索设置、M4 档案与自定义模型下载源、M6 设置整合都复用同一存储；自定义模型下载源只在统一设置页提供输入框，格式为按远端相对路径组织的**根地址**，M1 阻塞引导页不加该输入框。
+1. **Git 与持久化验收记录**：M0-1 若工作区不是 Git 仓库则先 `git init`，`.gitignore` 排除 `bin/`、`obj/`、`publish/`、根 `/models/`、测试临时数据和个人 `notes/`/`config` 私密文件，不误排基准 JSON。V1 各里程碑验收证据已汇总至 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md)，原 M0～M5 分阶段报告归档于 Git tag `v1.0.0`（含 API 签名清单、命令结果摘要、自动化证据、发布冒烟和未验证项）。验收分三层：① 自动化测试；② 发布产物进程级冒烟（Windows 发布 exe/zip；macOS 本地 ad-hoc `.app` 进程与真实 WK 冒烟，含前后 `codesign` 验签）；③ 真人手测/其他 OS 或硬件环境/真实收费 API。AI 未做的手测必须写“未验证”。本次 macOS 适配证据与未验证清单见 `ACCEPTANCE_REPORT.md` §21（基线 commit `d1b941a` + 未提交工作区，无新 tag）。
+2. **开发模型唯一长期基准路径**：生产模型目录位于平台数据根下的 `models/bge-small-zh-v1.5/`（Windows 数据根固定为 exe 同级，macOS 默认 `~/Library/Application Support/MyNote` 或开发/测试环境变量 `MYNOTE_DATA_DIR` 覆盖根）。开发/测试唯一长期模型目录为仓库根 `models/bge-small-zh-v1.5/`；测试通过只读环境变量 `MYNOTE_TEST_MODEL_DIR` 或该默认路径查找，禁止复制模型到测试 `bin/`。正式模型下载测试以开发基准目录为目标；`dotnet run` 或发布冒烟目录中的临时模型副本验收后清理，发布 zip 或 `.app` 均不重复携带开发权重（硬链接仅限同卷临时隔离测试目录）。
+3. **统一 `ISettingsStore`**：M0/M1 建立原子读写、位于数据根 `config/` 下的 `settings.json` 存储与初版 schema（Top-K、阈值及是否启用阈值、自定义模型下载根地址、预留档案列表/激活 ID）。M3 检索设置、M4 档案与自定义模型下载源、M6 设置整合都复用同一存储；自定义模型下载源只在统一设置页提供输入框，格式为按远端相对路径组织的**根地址**，M1 阻塞引导页不加该输入框。
 4. **M3 检索过滤、候选与等待**：
    - 检索接口支持可选排除过滤（路径、偏移范围、正文哈希）与可选包含路径白名单 `SemanticSearchOptions.IncludedRelativePaths`，均在相邻/重叠合并与 Top-K 单篇占位**之前**应用并递补：供扩写排除源选区自身并限定当前源笔记路径；包含路径为单一笔记时单篇占位上限放宽为 Top-K（不受默认单篇 2 条限制）。
    - 默认全库搜索（未设 `IncludedRelativePaths`）主候选窗口初始约 `4×Top-K`，相邻合并/单篇最多 2 条后不足 Top-K 且全库仍有候选时迭代扩大窗口直至凑满或耗尽；低分列表单独从 `score < threshold` 候选（同受路径白名单过滤）按分数从高到低取窗口后独立做同样合并/占位，不能只用主候选池剩余项。
@@ -672,3 +692,15 @@ MyNote/                        (便携根目录，等同 exe 所在目录)
    - 非流式零文本取消不写空 `assistant` 消息；同一生成期间禁用并发发送/编辑重发/重新生成；无激活档案或 BaseUrl/ModelName 缺失时提示去设置，不发请求。
 6. **HTTP/SSE 落地细节**：流式空闲计时由底层字节 `Stream.ReadAsync` 每次读到任意字节即重置（心跳注释字节同样有效），再增量解析 SSE；自定义 Header 用 `TryAddWithoutValidation` 并区分请求头/内容头；`ApiKey` 非空时默认 `Authorization: Bearer ...`（空则不发默认 Authorization），自定义同名 Header 可覆盖；测试连接以 ExtraJson 浅覆盖后的最终 `stream` 值决定响应解析方式；DeepSeek/Kimi 模型与参数预设在代码中以带来源 URL 和核对日期的快照常量保存。
 7. **默认阈值校准依据**：仓库提供固定非隐私校准 fixture（测试笔记集 + 查询及标注的相关片段），M3 对候选阈值扫描并记录召回/误召或分数分布依据后选定工程默认阈值，报告明确这是工程校准值而非用户拍死值。
+
+### 9.5 macOS 本地自用分支批准定案（2027-01-02，Windows 原契约不变）
+
+用户已明确批准以下 macOS 分支定案；工程实现与平台分支细则统一见 [ENGINEERING.md](ENGINEERING.md)，实测与未验证边界见 [ACCEPTANCE_REPORT.md](ACCEPTANCE_REPORT.md) 第 21 节：
+
+- **范围与分发**：仅 `osx-arm64`（Apple Silicon），最低 macOS `15.0`，本地 ad-hoc 签名 `.app`（`codesign --force --sign -`），仅本机自用不分发；不开 Hardened Runtime、不公证、不打 DMG、不做 Developer ID。不做旧 Windows 数据导入（后续同步由用户自己加）。`.app` 内不写运行数据、不带模型权重。
+- **数据根与权限**：默认根 `~/Library/Application Support/MyNote`，受管子目录 `0700`，`settings.json`/草稿/日志/SQLite/锁文件 `0600`（临时文件创建即 `0600`）；`MYNOTE_DATA_DIR` 仅开发/测试覆盖环境变量，不 chmod 覆盖根本身。API Key 保持 **K1** 明文 `settings.json` 的 `ApiKey` 字段，不上 Keychain。
+- **单实例与退出码**：锁文件 `data/mynote.lock` 仅在 `Program.Main` 获取并先于 `StartupInitializer`；正常退出 `0`、异常 `1`、根/`config` 不可写 `2`、`logs` 不可用 `3` 保持不变，锁冲突新增退出码 **4**；`Dispose` 不删锁文件。
+- **窗口与菜单生命周期**：XAML 仍写 `BorderOnly` 供 Windows；macOS 运行时设 `WindowDecorations.Full`（原生交通灯、品牌左移 76px、隐藏右侧自绘三按钮），`ShutdownMode.OnExplicitShutdown`。红钮、`Cmd+W`、菜单「隐藏」仅 `Hide()` 驻留 Dock（同时隐藏可见设置窗不弹脏确认），Dock 图标 `Reopen` 恢复原主窗实例。`Cmd+Q`/Apple 菜单退出走 `RequestMacQuit` 与 `TryShutdown(0)`，进入 `CompleteMacQuitAsync`（有脏设置则先置前并取消退出；干净则写草稿持久化后执行 `Shutdown(0)`）。程序代码主动 `Close()` 仍走原持久化路径。
+- **原生菜单与快捷键**：左上角扁平 6 项原生菜单（含分隔符）在 `App.Initialize` 挂载一次，设 `Gesture` 与 `Click` 而不设 `Command`，退出项必走异步 `RequestMacQuit()` 链；不建带复制粘贴手势的全局 Edit 菜单。Windows `Ctrl+S/Ctrl+E/Ctrl+B/Ctrl+Shift+V` 不变；macOS 为 `Cmd+S/Cmd+E/Cmd+B/Cmd+,/Cmd+W`，纯文本粘贴 `Cmd+Shift+V` 与 `Cmd+Option+Shift+V`，另补 `Cmd+Shift+Z` 重做。Tunnel 与输入框 Enter/Esc 首行遇 `Key.ImeProcessed` 立即 `return` 不置 `Handled`；`preview.js` 按 `isMac` 识别 Meta/Ctrl 修饰键。文案经 `ShortcutText` 生成，编辑器字体 Windows `Consolas, Microsoft YaHei UI`、macOS `Menlo, PingFang SC`。
+- **预览、网络与原生封装**：macOS 预览使用 `NativeWebView` 默认的 WKWebView 适配器，不设 `AdapterPreference`，采用默认持久 `WKWebsiteDataStore`。WK 环境设 `UpgradeKnownHostsToHTTPS=false`、`LimitsNavigationsToAppBoundDomains=false`，并统一设 `EnableDevTools=false`；`ScriptHandlerMessageName` 保持默认 `postAvWebViewMessage`。非沙盒运行，ATS 只开 `NSAllowsLocalNetworking`；TLS 采用系统 SecTrust 信任。`ChatClient` 的 `ProxyUrl` 留空时直连，`ModelDownloadService` 保留默认代理。原生错误弹窗走 `/usr/bin/osascript`，外链和目录打开走 `IPlatformShell` 且拒绝 `file://`。预览加载代次与超时/取消规则见 `ENGINEERING.md` §8.8。
+- **验收边界**：第①层自动化与第②层本地 `.app` 冒烟已在 macOS `27.3.1` 通过；真人交互与 Windows 回归仍按第①/②/③层规则区分为未验证（见 `ACCEPTANCE_REPORT.md` §21.4）；macOS 15 真机/VM 与另一台干净 Mac 环境测试按用户决定不做。

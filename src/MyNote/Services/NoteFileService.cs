@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using MyNote.Infrastructure;
 using MyNote.Models;
@@ -19,7 +20,8 @@ public static class NotePathUtility
     {
         "CON", "PRN", "AUX", "NUL",
         "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+        "CONIN$", "CONOUT$"
     };
 
     public static bool IsValidMonthName(string? month)
@@ -42,7 +44,12 @@ public static class NotePathUtility
             throw new NoteOperationException("笔记文件名不能为空，请输入标题或文件名。");
         }
 
-        string name = userInput.Trim();
+        if (userInput[^1] is ' ' or '.')
+        {
+            throw new NoteOperationException("笔记文件名不能以空格或点号结尾。");
+        }
+
+        string name = NotePathPolicy.NormalizeFileName(userInput.Trim());
         if (name.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
         {
             name = name[..^3] + ".md";
@@ -60,7 +67,12 @@ public static class NotePathUtility
 
         if (name.Length > 200)
         {
-            throw new NoteOperationException("笔记文件名过长（含 .md 后缀不能超过 200 个字符）。");
+            throw new NoteOperationException("笔记文件名长度超限（含 .md 后缀不能超过 200 个字符）。");
+        }
+
+        if (Encoding.UTF8.GetByteCount(name) > 240)
+        {
+            throw new NoteOperationException("笔记文件名长度超过 UTF-8 编码上限（含 .md 后缀不能超过 240 字节）。");
         }
 
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
@@ -70,14 +82,16 @@ public static class NotePathUtility
             throw new NoteOperationException("笔记文件名包含 Windows 非法字符或路径分隔符（不能包含 / \\ : * ? \" < > | 及控制字符）。");
         }
 
-        if (name.EndsWith(' ') || name.EndsWith('.'))
+        if (stem.EndsWith(' ') || stem.EndsWith('.'))
         {
             throw new NoteOperationException("笔记文件名不能以空格或点号结尾。");
         }
 
-        if (ReservedDeviceNames.Contains(stem))
+        int dotIndex = stem.IndexOf('.');
+        string firstSegment = dotIndex >= 0 ? stem[..dotIndex] : stem;
+        if (ReservedDeviceNames.Contains(stem) || ReservedDeviceNames.Contains(firstSegment))
         {
-            throw new NoteOperationException($"“{stem}”是 Windows 保留设备名，请换一个文件名。");
+            throw new NoteOperationException($"“{(ReservedDeviceNames.Contains(stem) ? stem : firstSegment)}”是 Windows 保留设备名，请换一个文件名。");
         }
 
         return name;
@@ -93,8 +107,12 @@ public static class NotePathUtility
     {
         string notesFull = Path.GetFullPath(notesDirectory);
         string noteFull = Path.GetFullPath(notePath);
-        string relative = Path.GetRelativePath(notesFull, noteFull);
-        string normalized = relative.Replace('\\', '/');
+        if (!NotePathPolicy.IsUnderDirectory(notesFull, noteFull, allowEqual: false))
+        {
+            throw new NoteOperationException("笔记路径不在 notes 目录内。");
+        }
+
+        string normalized = NotePathPolicy.NormalizeRelativePath(Path.GetRelativePath(notesFull, noteFull));
         ValidateRelativePath(normalized);
         return normalized;
     }
@@ -104,12 +122,12 @@ public static class NotePathUtility
         ValidateRelativePath(relativePath);
         string notesFull = Path.GetFullPath(notesDirectory);
         string candidate = Path.GetFullPath(Path.Combine(notesFull, relativePath.Replace('/', Path.DirectorySeparatorChar)));
-        string rootPrefix = notesFull.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if (!candidate.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+        if (!NotePathPolicy.IsUnderDirectory(notesFull, candidate, allowEqual: false))
         {
             throw new NoteOperationException("笔记相对路径试图逃逸 notes 目录。");
         }
 
+        EnsureNoSymlink(notesFull, candidate);
         return candidate;
     }
 
@@ -126,10 +144,28 @@ public static class NotePathUtility
             throw new NoteOperationException($"笔记相对路径“{relativePath}”必须只包含一层 YYYY-MM 目录。");
         }
 
-        string normalizedName = NormalizeFileName(parts[1]);
-        if (!string.Equals(normalizedName, parts[1], StringComparison.Ordinal))
+        if (!parts[1].EndsWith(".md", StringComparison.OrdinalIgnoreCase))
         {
             throw new NoteOperationException($"笔记相对路径文件名“{parts[1]}”不合法。");
+        }
+
+        string normalizedName = NormalizeFileName(parts[1]);
+        string inputStem = NotePathPolicy.NormalizeFileName(parts[1][..^3]);
+        if (!string.Equals(normalizedName[..^3], inputStem, StringComparison.Ordinal))
+        {
+            throw new NoteOperationException($"笔记相对路径文件名“{parts[1]}”不合法。");
+        }
+    }
+
+    public static void EnsureNoSymlink(string rootDirectory, string fullPath)
+    {
+        try
+        {
+            NotePathPolicy.EnsureNoSymlinkSegments(rootDirectory, fullPath);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new NoteOperationException(ex.Message, ex);
         }
     }
 
@@ -197,7 +233,7 @@ public sealed class NoteFileService : INoteFileService
     {
         var result = new List<NoteMonthGroupData>();
         string notesRoot = Path.GetFullPath(_paths.NotesDirectory);
-        if (!Directory.Exists(notesRoot))
+        if (!Directory.Exists(notesRoot) || NotePathPolicy.HasReparsePointOrLink(notesRoot))
         {
             return result;
         }
@@ -206,32 +242,27 @@ public sealed class NoteFileService : INoteFileService
         {
             cancellationToken.ThrowIfCancellationRequested();
             string month = Path.GetFileName(dir);
-            if (!NotePathUtility.IsValidMonthName(month))
+            if (!NotePathUtility.IsValidMonthName(month) || NotePathPolicy.HasLinkSegments(notesRoot, dir))
             {
                 continue;
             }
 
             var notes = new List<NoteInfo>();
-            foreach (string file in Directory.EnumerateFiles(dir, "*.md", SearchOption.TopDirectoryOnly))
+            foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.TopDirectoryOnly))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!file.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+                if (!file.EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                    || NotePathPolicy.HasLinkSegments(notesRoot, file))
                 {
                     continue;
                 }
 
                 string fileName = Path.GetFileName(file);
-                string tempCheck;
                 try
                 {
-                    tempCheck = NotePathUtility.NormalizeFileName(fileName);
+                    NotePathUtility.NormalizeFileName(fileName);
                 }
                 catch (NoteOperationException)
-                {
-                    continue;
-                }
-
-                if (!string.Equals(tempCheck, fileName, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -273,6 +304,8 @@ public sealed class NoteFileService : INoteFileService
             string fileName = NotePathUtility.NormalizeFileName(userFileName);
             string monthDir = ResolveMonthDirectory(month);
             string targetPath = Path.Combine(monthDir, fileName);
+            string notesRoot = Path.GetFullPath(_paths.NotesDirectory);
+            NotePathUtility.EnsureNoSymlink(notesRoot, targetPath);
 
             if (NotePathUtility.ExistsCaseInsensitive(monthDir, fileName))
             {
@@ -282,6 +315,7 @@ public sealed class NoteFileService : INoteFileService
             try
             {
                 Directory.CreateDirectory(monthDir);
+                NotePathUtility.EnsureNoSymlink(notesRoot, targetPath);
                 byte[] emptyUtf8 = SafeFileWriter.Utf8NoBom.GetBytes(string.Empty);
                 using (var fs = new FileStream(targetPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
@@ -315,6 +349,8 @@ public sealed class NoteFileService : INoteFileService
         => Task.Run(() =>
         {
             string sourcePath = Path.GetFullPath(notePath);
+            string notesRoot = Path.GetFullPath(_paths.NotesDirectory);
+            NotePathUtility.EnsureNoSymlink(notesRoot, sourcePath);
             string relativeOld = NotePathUtility.ToNotesRelativePath(_paths.NotesDirectory, sourcePath);
             string month = relativeOld.Split('/')[0];
             string monthDir = ResolveMonthDirectory(month);
@@ -327,6 +363,7 @@ public sealed class NoteFileService : INoteFileService
             string normalizedName = NotePathUtility.NormalizeFileName(newFileName);
             string sourceName = Path.GetFileName(sourcePath);
             string targetPath = Path.GetFullPath(Path.Combine(monthDir, normalizedName));
+            NotePathUtility.EnsureNoSymlink(notesRoot, targetPath);
 
             if (string.Equals(sourceName, normalizedName, StringComparison.Ordinal))
             {
@@ -370,6 +407,8 @@ public sealed class NoteFileService : INoteFileService
         => Task.Run(() =>
         {
             string sourcePath = Path.GetFullPath(notePath);
+            string notesRoot = Path.GetFullPath(_paths.NotesDirectory);
+            NotePathUtility.EnsureNoSymlink(notesRoot, sourcePath);
             string relative = NotePathUtility.ToNotesRelativePath(_paths.NotesDirectory, sourcePath);
             if (!File.Exists(sourcePath))
             {
@@ -377,19 +416,25 @@ public sealed class NoteFileService : INoteFileService
             }
 
             string trashDir = Path.GetFullPath(_paths.TrashDirectory);
+            NotePathUtility.EnsureNoSymlink(trashDir, trashDir);
             Directory.CreateDirectory(trashDir);
             string fileName = Path.GetFileName(sourcePath);
-            string stem = Path.GetFileNameWithoutExtension(fileName);
+            string stem = NotePathPolicy.NormalizeFileName(Path.GetFileNameWithoutExtension(fileName));
             string targetPath = Path.Combine(trashDir, fileName);
 
             int attempt = 0;
-            while (File.Exists(targetPath) || NotePathUtility.ExistsCaseInsensitive(trashDir, Path.GetFileName(targetPath)))
+            while (File.Exists(targetPath) || Directory.Exists(targetPath)
+                || NotePathPolicy.HasReparsePointOrLink(targetPath)
+                || NotePathUtility.ExistsCaseInsensitive(trashDir, Path.GetFileName(targetPath)))
             {
                 attempt++;
                 string suffix = $"{_clock():yyyyMMddHHmmssfff}" + (attempt > 1 ? $"_{attempt}" : string.Empty);
-                targetPath = Path.Combine(trashDir, $"{stem}_{suffix}.md");
+                int maxStemBytes = Math.Max(0, 255 - Encoding.UTF8.GetByteCount(suffix) - 4);
+                string truncatedStem = TruncateUtf8(stem, maxStemBytes);
+                targetPath = Path.Combine(trashDir, $"{truncatedStem}_{suffix}.md");
             }
 
+            NotePathUtility.EnsureNoSymlink(trashDir, targetPath);
             try
             {
                 File.Move(sourcePath, targetPath, overwrite: false);
@@ -407,12 +452,34 @@ public sealed class NoteFileService : INoteFileService
     public async Task SaveContentAsync(string notePath, string content, CancellationToken cancellationToken = default)
     {
         string fullPath = Path.GetFullPath(notePath);
+        string notesRoot = Path.GetFullPath(_paths.NotesDirectory);
+        NotePathUtility.EnsureNoSymlink(notesRoot, fullPath);
         string relative = NotePathUtility.ToNotesRelativePath(_paths.NotesDirectory, fullPath);
         await Task.Run(async () =>
         {
+            NotePathUtility.EnsureNoSymlink(notesRoot, fullPath);
             await SafeFileWriter.WriteUtf8NoBomAtomicAsync(fullPath, content, cancellationToken).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
 
         _notifier.PublishSaved(fullPath, relative);
+    }
+
+    private static string TruncateUtf8(string stem, int maxBytes)
+    {
+        var builder = new StringBuilder();
+        int bytes = 0;
+        foreach (Rune rune in stem.EnumerateRunes())
+        {
+            int runeBytes = rune.Utf8SequenceLength;
+            if (bytes + runeBytes > maxBytes)
+            {
+                break;
+            }
+
+            builder.Append(rune.ToString());
+            bytes += runeBytes;
+        }
+
+        return builder.ToString();
     }
 }

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MyNote.Infrastructure;
 
 namespace MyNote.Services;
 
@@ -30,7 +31,7 @@ public static class SafeFileWriter
         string tempFile = Path.Combine(directory, $".{Path.GetFileName(targetPath)}.{Guid.NewGuid():N}.tmp");
         try
         {
-            await using (var fs = new FileStream(tempFile, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
+            using (FileStream fs = PosixFilePermissions.CreateOwnerOnlyFileStream(tempFile, FileMode.CreateNew))
             {
                 await fs.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
                 await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
@@ -39,6 +40,7 @@ public static class SafeFileWriter
 
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(tempFile, targetPath, overwrite: true);
+            PosixFilePermissions.SetFileOwnerOnly(targetPath);
         }
         finally
         {
